@@ -7,6 +7,7 @@ import {
   composerDraft,
   composerText,
   createDraftStore,
+  DRAFT_MAX_CHARS,
   draftKeys,
   embedsToEdit,
   embedsToSend,
@@ -25,7 +26,7 @@ import {
   type DraftStore,
   type RowLine,
 } from '@estiva-app/conversation'
-import { contentFormatOf, decodeNevent, decodeNpub, encodeNaddr, findNostrUris, toRenderTree, type EditorDocument, type Embed, type Imeta } from '@estiva-app/protocol'
+import { contentFormatOf, decodeNevent, decodeNpub, findNostrUris, toRenderTree, type EditorDocument, type Embed, type Imeta } from '@estiva-app/protocol'
 import {
   caretOnOpen,
   Chip,
@@ -84,9 +85,11 @@ import { COMMENTS_HASH, pagePath } from '../route'
 import { uploadFile } from '../relay/blobs'
 import { FileCard } from './CommentFiles'
 import { heldFields, releaseHeld, useHeldTyping } from '../auth/heldTyping'
+import { useOpenThreads } from '../launcher/openPage'
 import { knownName, useMentionPeople } from './people'
 import { useThreads } from './useThreads'
 import { useMarkRead } from './useMarkRead'
+import { useReportFailure } from '@/lib/failureReports'
 
 /** The newest of these comments, in ms; undefined when there are none. */
 function newestAt(items: readonly { at: number }[]): number | undefined {
@@ -521,6 +524,7 @@ function useEntry({ comment, names, now, nameOf, pictures, bots, page, viewer, o
   const [deleteRefused, setDeleteRefused] = useState<string>()
   // A refused ✕ leaves the card and says why, as a refused reaction does.
   const [removeRefused, setRemoveRefused] = useState<string | null>(null)
+  useReportFailure(deleteRefused || removeRefused ? 'not-deleted' : undefined)
   const removing = useRef(false)
   const removeSentCard = async (value: string) => {
     // One ✕ at a time: a second click before the answer would write the same edit again.
@@ -726,8 +730,7 @@ function messageLinkOf(quoted: CommentItem, nameOf: (pubkey: string) => string |
   const name = nameOf(quoted.by) ?? 'Someone'
   const picture = pictures[quoted.by]
   const bot = bots[quoted.by]
-  const [kind, pubkey, ...d] = (here ?? '').split(':')
-  const page = here ? `${pagePath({ kind: Number(kind), address: here, naddr: encodeNaddr({ kind: Number(kind), pubkey, identifier: d.join(':'), relays: [] }) })}${COMMENTS_HASH}` : ''
+  const page = here ? `${pagePath({ kind: Number(here.split(':')[0]), address: here })}${COMMENTS_HASH}` : ''
   return {
     state: 'ready',
     linked: {
@@ -922,6 +925,7 @@ function ThreadComment(props: ThreadProps) {
   const { thread, where, editor, names, pictures, bots, now, people, onResolve, onReopen, closed } = props
   const { entry } = useThreadEntries(props)
   const [resolveRefused, setResolveRefused] = useState<string>()
+  useReportFailure(resolveRefused ? 'not-resolved' : undefined)
   // Its comment gone, the thread has nothing to resolve or reopen (SPEC §6.5).
   const gone = !thread.root
   const named = (pubkey: string) => people.nameOf(pubkey) ?? names[pubkey] ?? 'Someone'
@@ -1055,11 +1059,32 @@ export interface CommentsColumnProps {
    * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-reply-is-read-only-when-its-thread-is-opened.md
    */
   topic?: boolean
+  /** Changed when ⌘K put words in the box's draft (KIN-5): the box is drawn again, holding them. */
+  draftNonce?: number
+}
+
+/** Words for the page's new comment, held as its box's draft: ⌘K's Draft a comment (KIN-5). The box shows them once drawn again. */
+export function holdCommentDraft(address: string, text: string): 'started' | 'new' | null {
+  /*
+    A comment already started keeps its words, and its urgent mentions: the answer goes after them (KIN-5 review).
+    Says whether one was, or null when the words could not be held (storage refused, or too long for a draft, which
+    would drop what was started): then nothing changes, and the box says it did not work.
+  */
+  const key = draftKeys.object(address)
+  const store = draftStore()
+  const held = store.readDraft(key)
+  const started = held?.text.trim()
+  const next = started ? `${started}\n\n${text}` : text
+  if (next.length > DRAFT_MAX_CHARS) return null
+  store.write(key, next, held?.urgent ?? [])
+  if (store.read(key) !== next) return null
+  return started ? 'started' : 'new'
 }
 
 /** The comments column of a Leaf document, or a topic's conversation. */
-export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false }: CommentsColumnProps) {
+export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0 }: CommentsColumnProps) {
   const { threads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
+  useReportFailure(failed ? 'not-loaded' : undefined)
   const reading = topic && !hidden && threads !== null
   useMarkRead(reading ? [fileContext(doc.address)] : [], reading ? newestAt(threads.flatMap((t) => (t.root ? [t.root] : []))) : undefined)
   const { showToast } = useToast()
@@ -1075,6 +1100,12 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   // A highlight chosen in the text: its card comes into view in the column, each time; and the thread a sign-in ending
   // held open, once the comments are read (AUT-5).
   const [shown, setShown] = useState<{ id: string } | null>(() => (held?.active ? { id: held.active } : null))
+  // ⌘K reads the page's comments, and a cited one opens here (KIN-5).
+  const showThread = useCallback((id: string) => {
+    setActive(id)
+    setShown({ id })
+  }, [])
+  useOpenThreads(doc.address, threads, showThread)
   const [editingId, setEditingId] = useState<string | null>(held?.editing?.id ?? null)
   const typed = useRef<JSONContent | null>(held?.editing?.body ?? null)
   const edits = useMemo<OpenEdit>(
@@ -1227,7 +1258,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   }
   const reopen = async (thread: Thread) => {
     const result = await resolve(thread, false)
-    if (!result.ok) showToast({ label: refusalSentence('reopened', result.reason), type: 'error' })
+    if (!result.ok) showToast({ label: refusalSentence('reopened', result.reason), type: 'error', failure: 'not-saved' })
   }
   const viewer = viewerPubkey() ?? undefined
   const toggleReaction = async (comment: CommentItem, emoji: string, mine?: string): Promise<WriteResult> => {
@@ -1339,7 +1370,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
             box={
               // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
               <Box
-                key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}`}
+                key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}`}
                 placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : 'Comment on this document…'}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}

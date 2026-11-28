@@ -24,7 +24,7 @@ import { projections as manifests } from '../relay/manifests'
 import { links } from '../comments/links'
 import { linkedKindOf } from './linked'
 import { query, queryWithMatches } from '../relay/bridge'
-import { PROJECT_KIND, projectFields } from '../relay/projectFields'
+import { searchedKinds } from '../relay/fileReads'
 
 type ReferenceSection = ReturnType<NonNullable<ReferenceTriggerOptions['sections']>>[number]
 
@@ -49,15 +49,24 @@ let openFile: string | null = null
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
 
-// Projects, once switched, are found by a word in their current fields, as Ship's `[` finds them (ALO-6); a deleted
-// one is in no search.
+// Projects, issues and pages are found by a word in their current fields, as Ship's `[` finds them (ALO-6, ISS-6,
+// ALL-4); a deleted one is in no search, and the relay answers only a reader of the file's team.
 const search = referenceSearch({
   search: async (text) => {
-    const fields = await projectFields()
-    const byFields = fields?.search ? { kinds: [PROJECT_KIND], query: queryWithMatches } : undefined
-    return searchFileReferences(text, query, { cache: manifests, ...(fields ? { listRead: true } : {}), ...(byFields ? { byFields } : {}) })
+    const kinds = await searchedKinds()
+    return searchFileReferences(text, query, { cache: manifests, ...(kinds.length ? { byFields: { kinds, query: queryWithMatches } } : {}) })
   },
 })
+
+/** Files from every app for what was typed, ranked as `[` ranks them: ⌘K's file search (KIN-5). Asks the relay once typing pauses. */
+export function fileHits(typed: string): readonly ReferenceCandidate[] {
+  return rankReferences({ messages: [], files: search.hits(typed), query: typed, ownKinds: [KIND.DOCUMENT] }).files
+}
+
+/** Told when a search answer lands. */
+export function subscribeFileHits(listener: () => void): () => void {
+  return search.subscribe(listener)
+}
 
 /**
  * Called while `[`'s list is open; told when the Folder's files or a search answer changes, or what an app link

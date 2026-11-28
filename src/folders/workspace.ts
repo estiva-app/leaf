@@ -5,6 +5,7 @@ import {
   planPlaceFile,
   resolveFolderContents,
   resolveForeignObject,
+  resolveForeignRoots,
   topLevelFolders,
   type FolderContents,
   type FolderSummary,
@@ -15,6 +16,8 @@ import { buildDocument, encodeNaddr, KIND, type PublishResult } from '@estiva-ap
 import { summaryText } from '../document/summary'
 import { publish, viewerPubkey } from '../relay/bridge'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
+import { isFileKind } from '../relay/fileReads'
+import { markRowOnly } from '../relay/rowOnly'
 
 /*
   Leaf's reads of the workspace: the same interop calls Peek's and Ship's trees
@@ -44,15 +47,27 @@ export async function readFolders(read: QueryFn = query): Promise<FolderSummary[
  * Everything in one Folder, whichever app owns it. Throws when it could not be read. `includeArchived` keeps the
  * archived files, each marked, which the read finds archived anyway.
  */
-export function readFolder(id: string, read: QueryFn = query, options: { includeArchived?: boolean } = {}): Promise<FolderContents> {
-  return resolveFolderContents(id, read, people.viaRelay(read), manifests, options)
+export async function readFolder(id: string, read: QueryFn = query, options: { includeArchived?: boolean } = {}): Promise<FolderContents> {
+  // Each file costs its current values, not every change (ISS-6, ALL-4), as in Peek's tree: a page opens by its
+  // address, with its current text.
+  const contents = await resolveFolderContents(id, read, people.viaRelay(read), manifests, options)
+  markRowOnly(contents.files.filter((file) => isFileKind(file.address)))
+  return contents
 }
 
 /**
  * What another app's file lists under it — a project's issues — read when its
- * row opens, as Peek reads them. Empty when its app declares no list.
+ * row opens, as Peek reads them. Empty when its app declares no list. By the
+ * list read: each issue's first record and its fields' current changes, never
+ * every change ever made to it (ISS-6).
  */
-export async function readChildren(naddr: string): Promise<ForeignObject[]> {
+export async function readChildren(naddr: string, address?: string): Promise<ForeignObject[]> {
+  if (address) {
+    const [file] = await resolveForeignRoots([address], query, manifests, { children: true })
+    const children = file?.children ?? []
+    markRowOnly(children)
+    return children
+  }
   const file = await resolveForeignObject(naddr, query, people.viaRelay(query), 0, manifests)
   return file?.children ?? []
 }

@@ -1,17 +1,19 @@
+import type { ForeignObject } from '@estiva-app/interop'
 import {
   AppProvider,
   AppShell,
   EmptyState,
+  ErrorBoundary,
   IdentityMenu,
   NavItem,
-  NavTree,
   Sidebar,
   ToastProvider,
   TooltipProvider,
   useToast,
   type Identity,
 } from '@estiva-app/ui'
-import { IconFilePlus, IconHome } from '@tabler/icons-react'
+import { CrashOnPurpose, ScreenSteps } from '@/lib/errorReports'
+import { IconHome } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { beginSignOut, heldToken, whoAmI } from './auth/estivaId'
 import { useReopenHeld } from './auth/heldTyping'
@@ -19,25 +21,34 @@ import { APP_TITLE, ID_CONFIG, RELAY_URL } from './config'
 import { heldUnder, NewDocumentDialog, type NewDocumentUnder } from './folders/NewDocumentDialog'
 import { naddrOf } from './fileAddress'
 import { fileKey, findArchivedAt, findDocument, findFile, findFileAt, groupsOf, isDocument, titleOf } from './folders/tree'
+import { useTeamsYouAreIn } from './folders/teamsYouAreIn'
+import { TeamsTree } from './folders/TeamsTree'
 import { useWorkspace } from './folders/useWorkspace'
 import { createDocument, listDocument, takesNewDocuments } from './folders/workspace'
+import { isRowOnly } from './relay/rowOnly'
 import { useReferencePage } from './document/referencePicker'
 import { profileOf } from './document/save'
 import { useRecent } from './home/useRecent'
 import { FilePage } from './pages/FilePage'
 import { useSidebarFold } from './frame/folds'
 import { useFileByAddress } from './pages/useFileByAddress'
-import { rememberPath, useOwnerPath, usePathAddress } from './pages/usePathAddress'
+import { rememberPath, usePathAddress } from './pages/usePathAddress'
+import { useLinkWords } from './linkWords'
 import { ExploreTopicsPage } from './pages/ExploreTopicsPage'
 import { HomePage } from './pages/HomePage'
 import { TopicPage } from './pages/TopicPage'
 import { viewerPubkey } from './relay/bridge'
 import { declaredManifests } from './relay/manifests'
 import { useRelayState } from './relay/useRelayState'
-import { documentPath, dOf, navigate, newDocumentFolderOf, pagePath, replace, routeOf, usePathname } from './route'
+import { documentPath, dOf, navigate, newDocumentFolderOf, pagePath, replace, routeOf, usePathname, type Route } from './route'
+import { useKeptLauncher } from '@estiva-app/launcher'
+import { LeafLauncher } from './launcher/LeafLauncher'
+import { captureOpenPage } from './launcher/openPage'
 import { useTabTitle } from './tabTitle'
 import { TopicsSection } from './topics/TopicsSection'
+import { useInitiativeLitUnder } from './topics/openedFrom'
 import { useSidebarTopics } from './topics/useSidebarTopics'
+import { useReportFailure } from '@/lib/failureReports'
 
 /** A document that was made but its Folder does not list yet: shown in its place until the listing is retried. */
 type Unlisted = { address: string; folder: string; folderName: string }
@@ -55,6 +66,16 @@ export function App() {
 
 /** Where New document holds its fields through a passkey trip (AUT-5). */
 const NEW_DOCUMENT_HOLD = 'new-document'
+
+/**
+ * Which page is open, as the page boundary's key: the kind of page and the
+ * object it shows, never the address (a rename changes the slug, and must not
+ * draw the open document again).
+ */
+function pageKey(route: Route): string {
+  const which = 'd' in route ? route.d : 'naddr' in route ? route.naddr : 'ref' in route ? route.ref : ''
+  return `${route.page}:${which}`
+}
 
 /** The frame: the package's AppShell in its inset manner, the Folders tree in the sidebar, and the page open. */
 function Frame() {
@@ -100,10 +121,14 @@ function Frame() {
   }, [signedIn])
 
   const { folders, children, opened, setOpen, setFolderOpen } = workspace
+  const linkWords = useLinkWords()
   const groups = useMemo(
-    () => groupsOf(folders, { children, opened, setOpen, setFolderOpen }),
-    [folders, children, opened, setOpen, setFolderOpen],
+    // Drawn again when the manifests are read: a row's link takes its word from them (LIN-5).
+    () => groupsOf(folders, { children, opened, setOpen, setFolderOpen }, linkWords.words),
+    [folders, children, opened, setOpen, setFolderOpen, linkWords.words],
   )
+  // Which teams you are in: those first, the rest folded under Other teams (Katerina, 23 November, as Peek's Teams column).
+  const yours = useTeamsYouAreIn(useMemo(() => folders?.map(({ folder }) => folder.id), [folders]))
   const reading = workspace.folders === null || workspace.folders.some((f) => f.contents === null && !f.failed)
   // Your topics, read once the Folders are, so the page's text is not behind them (LTN-2).
   const inTree = (address: string) => findFileAt(folders, children, address)?.file ?? null
@@ -116,9 +141,10 @@ function Frame() {
   // A document's own link is read by its `d` at once, beside the tree, so its text shows before the tree is read
   // (APP-3) — and an archived page, which every listing drops, still opens by its link (LED-4).
   const named = usePathAddress(
-    route.page === 'path' ? route : route.page === 'document' && !listedDocument ? { word: 'document', ref: route.d } : null,
+    // A page the tree read for its row only (ALL-4) is read by its `d` too: the tree's copy has no text to open.
+    route.page === 'path' ? route : route.page === 'document' && (!listedDocument || isRowOnly(listedDocument.file)) ? { word: 'document', ref: route.d } : null,
   )
-  const open =
+  const found =
     route.page === 'file'
       ? findFile(folders, children, route.naddr)
       : route.page === 'document'
@@ -126,24 +152,34 @@ function Frame() {
         : route.page === 'path' && named.address
           ? findFileAt(folders, children, named.address)
           : null
+  // A project or issue the tree read for its row only (ISS-6) has no text or actions: the page reads it by its address.
+  const open = found && isRowOnly(found.file) ? null : found
   // `[` on the open page offers its Folder's files, as the tree read them.
-  useReferencePage({ address: open?.file.address, folder: open?.folder.contents?.files })
+  // The tree's copy names the Folder even when the page reads the file again by address.
+  useReferencePage({ address: found?.file.address, folder: found?.folder.contents?.files })
   // The file opened by its address, read on its own while the tree is still read and until the tree lists it (APP-3):
   // the tree's copy takes over then, keyed the same, so the open editor stays.
   const naddr = route.page === 'file' ? route.naddr : named.address ? naddrOf(named.address) : null
   const byAddress = useFileByAddress(naddr && !open ? naddr : null)
   /*
-    The address bar holds the link every app reads (SPEC §7.7). A document opened by its old `/f/<naddr>` link gets
-    its own link, block included; another app's file gets its own app's path on Leaf's host, slug refreshed, so
-    swapping the host opens it there (RFC 0.5 §7.7 rule 4).
+    The address bar holds the link every app reads (SPEC §7.7). A document opened by its `/o/<naddr>` gets its own
+    link, block included; another app's file gets its own app's path on Leaf's host, slug refreshed, so swapping the
+    host opens it there (RFC 0.5 §7.7 rule 4).
   */
   const shown = route.page === 'file' || route.page === 'path' ? (open?.file ?? byAddress.file) : null
   const readable = shown && !shown.unreachable ? shown : null
-  const elsewhere = readable && !isDocument(readable) ? readable : null
-  const ownerPath = useOwnerPath(elsewhere)
-  const relink = readable && isDocument(readable) ? pagePath({ ...readable, title: readable.slots.title?.value }) : elsewhere ? ownerPath : null
+  // Another app's file waits for the manifests, which name its word: until then the writer could only give its `/o/`.
+  // A startup read that failed is asked again here, as the page's own read of them once did.
+  const waitsForWords = Boolean(readable && !isDocument(readable) && !linkWords.read)
   useEffect(() => {
-    if (!relink || relink === window.location.pathname) return
+    if (waitsForWords) void declaredManifests().catch(() => null)
+  }, [waitsForWords])
+  const relink = readable && (isDocument(readable) || linkWords.read) ? pagePath({ ...readable, title: readable.slots.title?.value }, linkWords.words) : null
+  useEffect(() => {
+    // `/` is `pagePath`'s answer for an address no file can have (TES-4): stay on the page it is open at.
+    if (!relink || relink === '/' || relink === window.location.pathname) return
+    // A kind with no word keeps the address it was reached at (SPEC §7.7 rule 4).
+    if (relink.startsWith('/o/')) return
     if (shown?.address) rememberPath(relink, shown.address)
     replace(`${relink}${window.location.hash}`)
   }, [relink, shown])
@@ -156,9 +192,19 @@ function Frame() {
   */
   const current = open ? fileKey(open.file) : onPage ? fileKey(onPage) : route.page === 'file' ? route.naddr : undefined
   const under = onPage?.parentRef ? findFileAt(folders, children, onPage.parentRef) : null
-  useTabTitle(route.page === 'home' ? 'Home' : route.page === 'topics' ? 'Explore topics' : route.page === 'topic' ? null : onPage && !onPage.unreachable ? titleOf(onPage) : undefined)
+  // One place is lit (Katerina, 23 November: "you have 2 selections in the sidebar"): a file clicked under an initiative is
+  // lit there, and the teams' tree neither lights nor opens for it, as Peek lights a row only in the column it was opened
+  // from; opened any other way, it is lit in its team.
+  const fileNow = (file: ForeignObject) => (file.address && inTree(file.address)) || file
+  const litUnder = useInitiativeLitUnder(topics, current, fileNow)
+  useTabTitle(route.page === 'home' ? 'Home' : route.page === 'topics' ? 'Explore initiatives' : route.page === 'topic' ? null : onPage && !onPage.unreachable ? titleOf(onPage) : undefined)
   const summaries = (workspace.folders ?? []).map((f) => f.folder)
   const takers = summaries.filter(takesNewDocuments)
+  // ⌘K (KIN-5): one box for the whole app, about the page open when it was opened, hidden rather than thrown away while
+  // it holds a sentence or an answer; the top bar's search opens it and carries its dot. New document, where a team takes one.
+  // The story's "In Launch team": said when there is one team it can go in; with more, the dialog asks which.
+  const newDocument = takers.length ? { onNewDocument: () => setMaking(true), ...(takers.length === 1 ? { newDocumentIn: takers[0].name } : {}) } : {}
+  const kept = useKeptLauncher(captureOpenPage, (box) => <LeafLauncher {...box} {...newDocument} />)
   // New document open with text in it when the sign-in ended: open again after the tap, once its Folders are read.
   // Under the page it was opened under, when it was, as the dialog held it.
   useReopenHeld(takers.length ? NEW_DOCUMENT_HOLD : undefined, () => setMaking(heldUnder(NEW_DOCUMENT_HOLD) ?? true))
@@ -167,6 +213,8 @@ function Frame() {
     nothing: Home says the Folders could not be read, and the link stays in the address bar for the reload.
   */
   const settled = workspace.folders !== null && !workspace.failed
+  // Drawn rather than toasted: the sidebar's "could not be read", and a document made but not listed (PROD-5).
+  useReportFailure(workspace.failed ? 'not-loaded' : unlisted ? 'not-added' : undefined)
   const handoffFolder = handoff && settled ? takers.find((f) => f.id === handoff) : undefined
   const refused = !!handoff && settled && !handoffFolder
 
@@ -175,7 +223,7 @@ function Frame() {
     if (!refused || toldRefused.current) return
     toldRefused.current = true
     // A Folder this person cannot read, or one that takes no document: nothing is written.
-    showToast({ label: 'You can’t add a document to that team.', type: 'error' })
+    showToast({ label: 'You can’t add a document to that team.', type: 'error', failure: 'not-created' })
     replace('/')
   }, [refused, showToast])
 
@@ -192,7 +240,7 @@ function Frame() {
     const go = handoff ? replace : navigate
     const result = await createDocument({ folder, title, summary, parent: inside && { address: inside.address, folder: inside.folder } })
     if (!result.ok && !result.made) {
-      showToast({ label: result.reason, type: 'error' })
+      showToast({ label: result.reason, type: 'error', failure: 'not-created' })
       return false
     }
     if (!result.ok) {
@@ -214,7 +262,7 @@ function Frame() {
   async function relist(made: Unlisted) {
     const result = await listDocument({ folder: made.folder, address: made.address })
     if (!result.ok) {
-      showToast({ label: result.reason, type: 'error' })
+      showToast({ label: result.reason, type: 'error', failure: 'not-added' })
       return
     }
     await workspace.reloadFolder(made.folder)
@@ -263,6 +311,10 @@ function Frame() {
       <AppShell
         variant="inset"
         logo={APP_TITLE}
+        onSearch={signedIn ? kept.toggle : undefined}
+        searchPlaceholder="Search Leaf..."
+        searchStatus={kept.searchStatus}
+        searchStatusLabel={kept.searchStatusLabel}
         navOpen={sidebarOpen}
         onNavOpenChange={setSidebarOpen}
         identity={<IdentityMenu me={me} signedIn={signedIn} idBase={ID_CONFIG?.base} onSignOut={signedIn ? beginSignOut : undefined} />}
@@ -272,27 +324,35 @@ function Frame() {
             {signedIn && (
               <TopicsSection
                 topics={topics}
-                current={current}
+                {...(litUnder && current ? { lit: { topic: litUnder, file: current } } : {})}
                 topicNow={route.page === 'topic' ? route.d : undefined}
                 exploreNow={route.page === 'topics'}
-                fileNow={(file) => (file.address && inTree(file.address)) || file}
+                fileNow={fileNow}
               />
             )}
-            <NavTree
-              title="Teams"
-              titleActions={
-                takers.length ? [{ icon: <IconFilePlus size={16} stroke={1.5} />, tooltip: 'New document', onClick: () => setMaking(true) }] : undefined
-              }
-              groups={workspace.failed ? [] : groups}
-              selected={current}
-              selectedParent={under ? fileKey(under.file) : undefined}
-              emptyMessage={workspace.failed ? 'Your teams could not be read. Reload to try again.' : 'No teams yet.'}
+            <TeamsTree
+              groups={groups}
+              {...(yours ? { yours } : {})}
+              failed={!!workspace.failed}
+              selected={litUnder ? undefined : current}
+              selectedParent={!litUnder && under ? fileKey(under.file) : undefined}
+              openTeam={litUnder ? undefined : open?.folder.folder.id}
+              {...(takers.length ? { onNewDocument: () => setMaking(true) } : {})}
             />
           </Sidebar>
         }
       >
-        {main}
+        <ScreenSteps />
+        {/* A page that crashes shows "Something went wrong … try again" in
+            its place, and the sidebar keeps working (PROD-4). Keyed by the
+            page and the object it shows, never the address: a rename changes
+            the slug, and must not draw the open document again. */}
+        <ErrorBoundary key={pageKey(route)}>
+          <CrashOnPurpose />
+          {main}
+        </ErrorBoundary>
       </AppShell>
+      {kept.launcher}
       {(making || handoffFolder) && (
         <NewDocumentDialog
           folders={takers}

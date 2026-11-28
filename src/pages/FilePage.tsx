@@ -6,10 +6,11 @@ import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { IconLayoutSidebarRight, IconMessage, IconMessageOff } from '@tabler/icons-react'
-import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NoAccessNotice, PageHeader, Panel, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
+import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
 import { InlineText, type InlineTextHandle } from '@estiva-app/ui/editor'
-import { CommentsColumn, heldComments } from '../comments/CommentsColumn'
+import { CommentsColumn, heldComments, holdCommentDraft } from '../comments/CommentsColumn'
+import { insertBlock, useOpenPage } from '../launcher/openPage'
 import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
 import { PageSummary } from '../document/PageSummary'
@@ -27,7 +28,7 @@ import { OverviewPanel } from './OverviewPanel'
 import { PageSkeleton } from './PageSkeleton'
 import { useSideColumn, type Shown } from './sideColumn'
 import { DocumentMenu, listedInOf, useSetArchived } from './DocumentMenu'
-import { FileTopicsOf } from './FileTopics'
+import { FileTopicsOf, takesInitiatives } from './FileTopics'
 import { archivedNoticeOf, deletedNoticeOf } from './archive'
 import { navigate } from '../route'
 import { Members } from './Members'
@@ -133,10 +134,14 @@ function DocumentView({
   const writes = writableFields(file)
   // Any file archived, itself or with the closest archived file above it at any depth (interop's walk, PEEKM-2), Leaf's
   // own pages included: its fields and its comments wait for it to be unarchived (SPEC §6.5), from the ⋯ menu (LED-4).
-  // A deleted project (SPEC §6.5) is read-only too: its link still opens, on the kit's notice of who deleted it (ALO-6).
+  // A deleted project or issue (SPEC §6.5) is read-only too: its link still opens, on the kit's notice of who deleted it
+  // and its Restore (ALO-6, ISS-6).
   const locked = isArchived(file) || !!file.deleted
   const { field: fieldLine, comment: commentLine, above } = useArchivedLines(file, own)
-  const setArchived = useSetArchived(file, listedInOf(file, folders), onChanged)
+  const listedIn = listedInOf(file, folders)
+  const setArchived = useSetArchived(file, listedIn, onChanged)
+  // The team whose list holds it: the one chip after its name, as Peek draws a Ship or Leaf file (Katerina, 18 November, D7).
+  const team = listedIn ? folders?.find((folder) => folder.id === listedIn)?.name : undefined
   // Every archived file shows the kit's notice, Peek's and Ship's, in the line's place (a3257366), once the file above
   // it is read. Another app's file too, with no Unarchive and no Open (Katerina, 4 November): the same card in every
   // app, and Leaf cannot unarchive another app's file. A Leaf page's offers Unarchive, or opens the page above it is
@@ -150,8 +155,9 @@ function DocumentView({
       onOpenParent={aboveHref ? () => openAbove(aboveHref) : undefined}
     />
   )
-  // Restore for anyone its own app lets delete it: Ship's declared Delete and Restore write the `deleted` field.
-  const restorable = !!file.deleted && file.actions.some((action) => !action.declaredBy && action.field === 'deleted')
+  // Restore for anyone its own app lets delete it: Leaf's own Delete, and another app's declared Delete, write the
+  // `deleted` field, so its Restore sets it back to empty (ALL-8).
+  const restorable = !!file.deleted && (own || file.actions.some((action) => !action.declaredBy && action.field === 'deleted'))
   const deletedNotice = file.deleted && (
     <DeletedNotice
       {...deletedNoticeOf(file.deleted, (pubkey) => directory[pubkey]?.displayName, me)}
@@ -159,7 +165,13 @@ function DocumentView({
         restorable
           ? async () => {
               const result = await setDeleted(target.current, false)
-              if (!result.ok) showToast({ label: 'Could not restore it. Try again.', type: 'error' })
+              if (!result.ok) showToast({ label: 'Could not restore it. Try again.', type: 'error', failure: 'not-restored' })
+              // The team that lists it is read again, as a delete reads it, so its tree draws it with the pages under it
+              // back beneath it (ALL-4).
+              else {
+                const listedIn = listedInOf(target.current, folders)
+                if (listedIn) void onChanged?.(listedIn)
+              }
             }
           : undefined
       }
@@ -181,7 +193,7 @@ function DocumentView({
       unadded.current = result.refused
       if (result.refused.length > 0) {
         const names = result.refused.map((pubkey) => knownName(pubkey) ?? 'someone').join(', ')
-        showToast({ label: `Could not add ${names}. Leaf tries again when you next save.`, type: 'error' })
+        showToast({ label: `Could not add ${names}. Leaf tries again when you next save.`, type: 'error', failure: 'not-added' })
       }
       return true
     },
@@ -192,17 +204,17 @@ function DocumentView({
   useEffect(() => {
     named.current = title
   }, [title])
-  const leftUnsaved = useCallback(() => showToast({ label: `Your last changes to ${named.current} were not saved.`, type: 'error' }), [showToast])
+  const leftUnsaved = useCallback(() => showToast({ label: `Your last changes to ${named.current} were not saved.`, type: 'error', failure: 'not-saved' }), [showToast])
   async function rename(value: string): Promise<boolean> {
     const next = value.trim()
     if (!next || next === title) return true
     // Archived while it was being typed: read-only now, nothing is written, and it says so (PEEKM-8).
     if (locked) {
-      showToast({ label: `Not renamed. ${fieldLine ?? 'It was archived.'}`, type: 'error' })
+      showToast({ label: `Not renamed. ${fieldLine ?? 'It was archived.'}`, type: 'error', failure: 'not-renamed' })
       return false
     }
     const result = await saveField(target.current, 'title', next)
-    if (!result.ok) showToast({ label: 'Could not rename it. Try again.', type: 'error' })
+    if (!result.ok) showToast({ label: 'Could not rename it. Try again.', type: 'error', failure: 'not-renamed' })
     return result.ok
   }
   // The summary: the folded `summary` field, which interop draws as `subtitle` (SPEC §6.12, §7.2). A slot cut at
@@ -267,6 +279,40 @@ function DocumentView({
     setDraft(anchor)
     if (anchor && !comments.open) comments.onOpenChange(true)
   }
+  /*
+    ⌘K about this page (KIN-5): it reads the editor's blocks, and turns an answer into a new comment (the box holding
+    the words, unsent) or a block where the cursor was, else under the passage it cites first (Miky, KIN-5 kickoff and
+    the approved story). An archived or read-only page is offered neither.
+  */
+  const [draftNonce, setDraftNonce] = useState(0)
+  // A page whose blocks have no ids still takes a comment on the whole document.
+  const commentable = !locked
+  const address = opened.address
+  useOpenPage(
+    address
+      ? {
+          address,
+          title,
+          editor,
+          canComment: commentable,
+          canEdit: !locked && !!editor?.isEditable,
+          showComments: () => {
+            if (!comments.open) comments.onOpenChange(true)
+          },
+          draftComment: (text: string, blocks: string[] | null) => {
+            if (!commentable) return false
+            // A comment already started keeps its place too: only an empty box moves to the cited block.
+            const held = holdCommentDraft(address, text)
+            if (!held) return false
+            setDraftNonce((n) => n + 1)
+            if (held === 'new') setDraft(blocks && addressable ? { blocks } : null)
+            if (!comments.open) comments.onOpenChange(true)
+            return true
+          },
+          insert: (text: string, after: string | null) => insertBlock(editor, locked, text, after),
+        }
+      : null,
+  )
   // Who is in it and its last edit (LED-6), in Leaf's words, the exact time in its tooltip. In a narrow window the last
   // edit heads the ⋯ menu; a file with no menu keeps it in the bar.
   const edited = facts.lastEdit === undefined ? undefined : lastEditLine(facts.lastEdit, me, (pubkey) => directory[pubkey]?.displayName, now)
@@ -276,23 +322,32 @@ function DocumentView({
     const answers = await Promise.all(people.map((person) => setMember(file, person, true)))
     facts.reread()
     if (answers.every(Boolean)) return true
-    showToast({ label: 'Could not add everyone. Try again.', type: 'error' })
+    showToast({ label: 'Could not add everyone. Try again.', type: 'error', failure: 'not-added' })
     return false
   }
   async function setMine(member: boolean): Promise<boolean> {
     const ok = !!me && (await setMember(file, me, member))
     facts.reread()
-    if (!ok) showToast({ label: member ? 'Could not join. Try again.' : 'Could not leave. Try again.', type: 'error' })
+    if (!ok) showToast({ label: member ? 'Could not join. Try again.' : 'Could not leave. Try again.', type: 'error', failure: member ? 'not-joined' : 'not-left' })
     return ok
   }
   // The page's bar is the kit's PageHeader (ONE-5, step 5), in the panel's own bar's place, so the bar and the
-  // scrolling text are one panel as before: the name, cut to one line; another app's file with "Open" right after it;
+  // scrolling text are one panel as before: the name, cut to one line; its team's chip, then, for another app's file, "Open";
   // then its last edit, who is in it, and the page's own buttons, each where the kit puts it (Katerina, 3 November).
   // A Leaf page's ⋯ menu is last (LED-4).
   const header = (
     <PageHeader
       title={title}
-      after={opener && file.appName ? <OpenIn opener={opener} appName={file.appName} /> : undefined}
+      after={
+        team || (opener && file.appName) ? (
+          <>
+            {/* Its team, the one chip, then Open, in Peek's order (Katerina, 17 November). The kit's TeamChip with no
+                link: Leaf has no team page (18 November). */}
+            {team && <TeamChip name={team} />}
+            {opener && file.appName && <OpenIn opener={opener} appName={file.appName} />}
+          </>
+        ) : undefined
+      }
       time={time}
       members={<Members members={facts.members} me={me} directory={directory} readOnly={locked} onSetMine={setMine} onAdd={addMembers} />}
       actions={
@@ -369,9 +424,6 @@ function DocumentView({
             {deletedNotice || notice}
             {/* A page whose file above has no address to open keeps its line, so the way back is still named. */}
             {own && archive?.with && !aboveHref && fieldLine && <FieldLine tone="helper">{fieldLine}</FieldLine>}
-            {/* Under the owning app's row, as the Per app prototype draws a file's Topics after its Status (TOP-6); an archived
-                page's notice stays first, straight under its title. */}
-            <FileTopicsOf address={file.address} />
             <LiveDocument
               readOnly={locked}
               value={body?.value ?? ''}
@@ -409,6 +461,7 @@ function DocumentView({
             onDraft={setDraft}
             closed={locked ? (commentLine ?? '') : undefined}
             hidden={!comments.open}
+            draftNonce={draftNonce}
           />
         </div>
       </div>
@@ -418,7 +471,8 @@ function DocumentView({
         <>
           <Divider orientation="vertical" />
           <div className="flex flex-none flex-col" data-overview-column>
-            <OverviewPanel />
+            {/* Its Initiatives in it, as Ship's Overview holds a project's (Katerina, 23 November); none for a file no initiative can list. */}
+            <OverviewPanel topics={takesInitiatives(file.address) ? <FileTopicsOf address={file.address} /> : undefined} />
           </div>
         </>
       )}

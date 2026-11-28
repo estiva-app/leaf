@@ -23,7 +23,6 @@ export const DEFAULT_APP_URL = 'http://localhost:5173/'
 const DOCUMENT = String(KIND.DOCUMENT)
 const CHANGE = 1851
 const COMMENT = 1111
-const DELETION = 5
 /** NIP-29's group metadata — a Folder, as interop reads one. */
 const FOLDER = '39000'
 
@@ -67,9 +66,9 @@ export function manifestContent() {
         id: 'add-document',
         label: 'New document',
         description:
-          'Start a document in a team: a title and, if you like, a one- or two-sentence summary. Everyone who ' +
-          'can read the team can read and change it, and the team lists it straight away. Write its text ' +
-          'afterwards with describe.',
+          'Start a document in a team: a title and, if you like, a one- or two-sentence summary and its first ' +
+          'text. Everyone who can read the team can read and change it, and the team lists it straight away. ' +
+          'Change its text afterwards with describe.',
         effect: 'writes',
         appliesTo: FOLDER,
         emits: { kind: KIND.DOCUMENT, placement: 'h', listed: true },
@@ -79,6 +78,13 @@ export function manifestContent() {
             title: { type: 'string' },
             // The root's `summary` tag, the seed `summarize` folds over (SPEC §6.12). Plain text, so no `format`.
             summary: { type: 'string' },
+            /*
+              The new document's text (KIN-9): another app's ⌘K starts a document with the answer you just read. It is
+              `content`, so a consumer writes the root with none and the text as its first `description` change, as
+              Leaf's own describe writes it (SPEC §7.3, §6.10), in the block format Leaf saves.
+              why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-new-files-text-is-its-first-change.md
+            */
+            description: { type: 'string', target: 'content', format: BLOCK_DOCUMENT_FORMAT },
           },
           required: ['title'],
         },
@@ -152,10 +158,17 @@ export function manifestContent() {
       {
         id: 'delete',
         label: 'Delete',
-        description: 'Ask the relay to delete this document. Only its author may; its comments stay as separate events.',
+        // A `deleted` change, as Ship's Delete (SPEC §6.5, ALL-8): the relay keeps every file in order and refuses a
+        // `kind:5` of one, so the action is the field. A consumer asks before writing it, as for any destructive action.
+        // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/the-old-way-goes-once-miky-has-looked.md
+        description:
+          'Delete this document, or bring a deleted one back: `true` deletes, an empty value restores. Anyone in its ' +
+          'team may. A deleted document leaves every list and search but keeps its id and its history, and the pages ' +
+          'under it stay where they are; its comments stay as separate events.',
         effect: 'destructive',
         appliesTo: [DOCUMENT],
-        emits: { kind: DELETION, listed: true },
+        emits: { kind: CHANGE, field: 'deleted' },
+        input: { type: 'string', enum: 'deleted' },
       },
     ],
     vocabularies: {
@@ -163,13 +176,18 @@ export function manifestContent() {
         { value: '', label: 'Active', colour: 'neutral' },
         { value: 'true', label: 'Archived', colour: 'muted' },
       ],
+      deleted: [
+        { value: '', label: 'Restored', colour: 'neutral' },
+        { value: 'true', label: 'Deleted', colour: 'muted' },
+      ],
     },
   }
 }
 
 /**
  * The unsigned `kind:31990`: `d`, the kind it claims, NIP-89's `web` tag —
- * where "Open in Leaf" goes, Leaf's `/f/<naddr>` route — and the `urls` shape
+ * where "Open in Leaf" goes, the `/o/<naddr>` every app answers (SPEC §7.7
+ * rule 3; LIN-5), which Leaf replaces with the file's own link — and the `urls` shape
  * of a document's own link. Since LTX-4 its content also declares the
  * `document` aspect (SPEC §7.8).
  */
@@ -177,13 +195,14 @@ export function buildManifest(pubkey: string, createdAtMs: number, appUrl = DEFA
   const tags: NostrTag[] = [
     ['d', MANIFEST_D_TAG],
     ['k', DOCUMENT],
-    ['web', `${appUrl.replace(/\/+$/, '')}/f/<bech32>`, 'naddr'],
+    ['web', `${appUrl.replace(/\/+$/, '')}/o/<bech32>`, 'naddr'],
     /*
       `urls` is inbound (SPEC §7.7): how any app reads a pasted Leaf link back
       to its document, drawing the page's chip, and with `#block-<id>` that
       block's live part — Ship's issue links in the same shape. The block menu's
       Copy link builds from it. The `/f/<naddr>` links Leaf gave out before are
-      not declared: §7.7 keeps bech32 out of an app URL, so only Leaf opens them.
+      not declared, and no app opens them since the stored ones were rewritten
+      (LIN-8).
     */
     ['urls', `${appUrl.replace(/\/+$/, '')}/document/<slug>-<d>#block-<block>`, DOCUMENT],
   ]

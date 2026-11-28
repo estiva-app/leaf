@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { openingWords } from '@estiva-app/conversation'
-import { KIND, referenceToPointer } from '@estiva-app/protocol'
+import { referenceToPointer } from '@estiva-app/protocol'
 import type { ForeignObject } from '@estiva-app/interop'
 import { linkStateFrom, loadingShapeOf, thingKindOf, useToast, type LinkState, type LinkedFromOptions, type LinkedKind, type LoadingShape } from '@estiva-app/ui'
 import { links } from '../comments/links'
@@ -27,7 +27,8 @@ import { isTopicAddress, topicOpener } from '../topics/topicLinks'
 const KIND_WORDS: Record<number, { kind: LinkedKind; noun: string }> = {
   30850: { kind: 'project', noun: 'Project' },
   30851: { kind: 'issue', noun: 'Issue' },
-  30840: { kind: 'topic', noun: 'Topic' },
+  // An initiative, the apps' word for kind 30840 since 16 November (Katerina, 18 November, A6). `topic` stays the code's name.
+  30840: { kind: 'topic', noun: 'Initiative' },
   30842: { kind: 'page', noun: 'Document' },
 }
 
@@ -107,9 +108,9 @@ export function linkStateOf(
  */
 function conversationOf(file: ForeignObject, opens: string, written?: string): string {
   if (isTopicAddress(file.address)) return awayOf(file, written) || opens
-  if (!file.address || !sharesText(file) || (file.kind !== KIND.DOCUMENT && !file.naddr)) return opens
+  if (!file.address || !sharesText(file)) return opens
   const title = file.slots.title?.isPubkey ? undefined : file.slots.title?.value
-  return `${pagePath({ kind: file.kind, address: file.address, naddr: file.naddr, title })}${COMMENTS_HASH}`
+  return `${pagePath({ kind: file.kind, address: file.address, title })}${COMMENTS_HASH}`
 }
 
 /** A read file's comment count and where it opens, once counted (5ebf2756); nothing for a file with nowhere to open. */
@@ -158,7 +159,7 @@ export function useFileChoices(
     choose({ on: read, actionId, value })
     const result = await saveCardChoice(read, actionId, value)
     // The picker goes back to what the relay holds, so say why rather than let it look like a slip.
-    if (!result.ok) showToast({ label: result.reason, type: 'error' })
+    if (!result.ok) showToast({ label: result.reason, type: 'error', failure: 'not-saved' })
     if (reread) await reread()
     if (!result.ok || reread) choose(null)
   }

@@ -1,6 +1,7 @@
 import { createProjectionCache, MANIFEST_TTL_MS, type QueryFn } from '@estiva-app/interop'
 import type { SignedEvent } from '@estiva-app/protocol'
 import { query } from './bridge'
+import { setLinkWords } from '../linkWords'
 
 /**
  * Every resolve's manifest cache, one per tab: the tree, the page and its references open together, so one cache
@@ -25,6 +26,8 @@ export function declaredManifests(): Promise<SignedEvent[]> {
   const read = query([{ kinds: [KIND_MANIFEST], limit: DECLARED_LIMIT }]).then(
     (found) => {
       if (found.length === 0 && manifests?.read === read) manifests = null
+      // Every link Leaf writes takes its words from this read (LIN-5); an empty one keeps the last words.
+      if (found.length) setLinkWords(found)
       return [...found].sort((a, b) => b.created_at - a.created_at)
     },
     (error: unknown) => {
@@ -44,7 +47,9 @@ export function declaredManifests(): Promise<SignedEvent[]> {
  * Anything else, a failed or empty declared read, or one that filled its limit, goes to the relay as before.
  */
 export function withDeclaredManifests(read: QueryFn): QueryFn {
-  return async (filters) => {
+  // `read`'s times read goes with it: a deleted file is read by its current changes (aa0ddf0c).
+  return Object.assign(served, read.times ? { times: read.times } : {})
+  async function served(filters: Record<string, unknown>[]): Promise<SignedEvent[]> {
     if (filters.length === 0 || !filters.every(isServed)) return read(filters)
     const newest = await declaredManifests().catch(() => null)
     if (!newest?.length || newest.length >= DECLARED_LIMIT) return read(filters)

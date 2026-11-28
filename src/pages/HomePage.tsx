@@ -6,6 +6,8 @@ import { relayLabel } from '../config'
 import { exactly, whenOf } from '../home/recent'
 import type { HomeRow, Recent } from '../home/useRecent'
 import { pagePath } from '../route'
+import { useLinkWords } from '../linkWords'
+import { useReportFailure } from '@/lib/failureReports'
 
 export interface HomePageProps {
   /** The relay this build is set to, or `null` when the app runs alone. */
@@ -51,6 +53,9 @@ function placeAndWho(r: HomeRow): string {
 export function HomePage({ relay, state, name, recent = null, onNew, now }: HomePageProps) {
   // Home is drawn afresh each time it opens, so "now" is when it opened.
   const [opened] = useState(() => Date.now())
+  // A card's link takes its word from the manifests, drawn again once they are read (LIN-5).
+  const { words } = useLinkWords()
+  useReportFailure(state === 'failed' ? 'not-reached' : recent === 'failed' ? 'not-loaded' : undefined)
   if (!relay || state === 'off') {
     const line = !relay
       ? 'Running alone: no relay is set. Set VITE_RELAY_URL in .env.local to connect.'
@@ -76,15 +81,16 @@ export function HomePage({ relay, state, name, recent = null, onNew, now }: Home
   return (
     <div className="flex min-h-0 flex-1 [contain:size]">
       <div className="flex min-w-0 flex-1 flex-col">
-        <Panel title="Home" bodyClassName="px-12 pt-10 pb-24">
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
+        <Panel title="Home" bodyClassName="px-6 py-5">
+          {/* The page's whole width, 24px in and 20px down, as Ship's and Peek's lists (Katerina, 23 November: "not compact, fix Leaf"). */}
+          <div className="flex w-full flex-col gap-2">
             <SectionHeader title="Recent" hover="none" />
             {recent === null ? (
               <SkeletonList rows={4} />
             ) : (
               recent.map((r) => (
                 // The summary is one line under the title, and the row keeps to one line without it (the short-summary story's LeafRecentRow).
-                <Card key={r.address} href={pagePath(r)} hover="fill" quietUntilHover className={cn('flex gap-3 px-3 py-2', r.summary ? 'items-start' : 'items-center')}>
+                <Card key={r.address} href={pagePath(r, words)} hover="fill" quietUntilHover className={cn('flex gap-3 px-3 py-2', r.summary ? 'items-start' : 'items-center')}>
                   <span className={cn('flex shrink-0', r.summary && 'pt-0.5')}>
                     <KindIcon kind={r.type ? thingKindOf(r.kind) : 'file'} />
                   </span>

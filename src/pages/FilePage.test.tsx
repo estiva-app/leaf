@@ -1,10 +1,11 @@
 import { BODY_SLOT, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { blockIds, descriptionTextToBlockDocument, serializeBlockDocument, type PublishResult, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 import { ToastProvider } from '@estiva-app/ui'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Editor } from '@tiptap/react'
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { drawOnce } from '../test/drawOnce'
 
 const ME = 'a'.repeat(64)
 const FOLDER = 'a78e60b1-a41f-48c9-bcb0-6ceacdee8c69'
@@ -23,8 +24,11 @@ let profiles: SignedEvent[] = []
 vi.mock('../relay/bridge', () => ({
   viewerPubkey: () => ME,
   // The page's changes, only to a read that asks for them by its address.
-  query: async (filters: { kinds?: number[]; '#a'?: string[]; '#k'?: string[]; authors?: string[] }[]) =>
-    // An app's manifest the relay never answers for: its author is HANGS.
+  query: async (filters: { kinds?: number[]; fields?: string; '#a'?: string[]; '#d'?: string[]; '#k'?: string[]; authors?: string[] }[]) =>
+    // The page's open read (ALL-8): its first record, no field changed yet — what its Delete follows.
+    filters[0]?.fields === 'newest' && filters[0]['#d']?.join() === 'page-1'
+      ? [{ kind: 30842, pubkey: ME, created_at: 1, id: 'e'.repeat(64), sig: '', content: '', tags: [['d', 'page-1'], ['title', 'Friday notes'], ['h', FOLDER]] }]
+      : // An app's manifest the relay never answers for: its author is HANGS.
     filters[0]?.authors?.includes('e'.repeat(64))
       ? new Promise<never>(() => {})
       : filters[0]?.kinds?.[0] === 0
@@ -38,11 +42,28 @@ vi.mock('../relay/bridge', () => ({
       : filters[0]?.kinds?.[0] === 1851 && filters[0]['#a']?.includes(`30842:${'a'.repeat(64)}:page-1`)
         ? changes
         : [],
+  // A change written in order (ALL-8): what reaches the relay, signed.
+  changeWriter: {
+    sign: async (event: UnsignedEvent) => ({ ...event, id: 'f'.repeat(64), sig: '' }),
+    publish: async (event: UnsignedEvent) => {
+      published.push(event)
+      return { eventId: 'f'.repeat(64), ...(answers.shift() ?? { ok: true }) }
+    },
+  },
   publish: async (event: UnsignedEvent) => {
     published.push(event)
     return answers.shift() ?? { ok: true }
   },
 }))
+
+// Drawn once before any test's clock starts: `drawOnce` says why. Ahead of this file's own imports, so the
+// copy those load is the one a test's own `import()` finds.
+await drawOnce(async () => {
+  const fresh = await import('./FilePage')
+  const fixtures = await import('./fixtures/shipFiles')
+  return <ToastProvider><fresh.FilePage file={fixtures.shipIssue()} loading={false} /></ToastProvider>
+}, () => screen.getByRole('textbox', { name: 'Document' }))
+published.length = 0
 
 const { FilePage } = await import('./FilePage')
 const { PROFILES, shipIssue, shipProject } = await import('./fixtures/shipFiles')
@@ -57,6 +78,8 @@ function doc(summary?: string): ForeignObject {
     address: ADDRESS,
     folder: FOLDER,
     naddr: 'naddr1page',
+    // Its first record, which a first change to a field follows (ALL-8).
+    eventId: 'e'.repeat(64),
     slots: { title: { value: 'Friday notes' }, ...(summary ? { subtitle: { value: summary } } : {}) },
   } as unknown as ForeignObject
 }
@@ -155,6 +178,8 @@ describe('a Ship issue opened in Leaf (LEAF-13)', () => {
 
   it('saves its text when you leave it: one block-document change on `description`, at the issue, in its own Folder', async () => {
     const issue = shipIssue()
+    // As an issue opened by its address is held (`readDocument`): its save follows the change holding the text it shows.
+    ;(await import('../document/save')).noteRead(issue)
     render(<ToastProvider><FilePage file={issue} loading={false} /></ToastProvider>)
     const box = await documentBox()
     write(box, 'Rewritten in Leaf.')
@@ -292,7 +317,7 @@ describe('an archived file is read-only, its comments included (PEEKM-8)', () =>
   it('a Ship issue archived itself: the kit’s card says who and when, with no Unarchive, no Open and no line over its text; the comment line is the one every app shows', async () => {
     profiles = PROFILES
     render(<ToastProvider><FilePage file={shipIssue({ archived: true })} loading={false} /></ToastProvider>)
-    expect(await screen.findByText(/^Archived by Miky · /)).toBeTruthy()
+    expect(await screen.findByText(/^Archived by Ana Duarte · /)).toBeTruthy()
     expect(screen.getByText('Archived. Unarchive it to comment.')).toBeTruthy()
     expect(screen.queryByText('Archived. Unarchive it in Ship to edit.')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Unarchive' })).toBeNull()
@@ -307,7 +332,7 @@ describe('an archived file is read-only, its comments included (PEEKM-8)', () =>
     manifests = [manifestEvent({ kind: 31990, pubkey: 'c'.repeat(64), created_at: 1_700_000_000, tags: [['d', 'estiva-ship'], ['k', '30850'], ['k', '30851']], content: JSON.stringify(shipManifest) })]
     roots = [{ kind: 30850, pubkey: ME, created_at: 1_700_000_000, tags: [['d', 'ltx'], ['name', 'Leaf edits any file\'s text'], ['h', FOLDER]], content: '', id: 'f'.repeat(64), sig: '' } as SignedEvent]
     render(<ToastProvider><FilePage file={archived(shipIssue(), shipProject().address)} loading={false} /></ToastProvider>)
-    expect(await screen.findByText(/^Archived with its project “Leaf edits any file's text” by Miky · /)).toBeTruthy()
+    expect(await screen.findByText(/^Archived with its project “Leaf edits any file's text” by Ana Duarte · /)).toBeTruthy()
     expect(screen.getByText('Unarchive the project to comment.')).toBeTruthy()
     expect(screen.queryByText('Unarchive the project in Estiva Ship to edit.')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open project' })).toBeNull()
@@ -546,14 +571,17 @@ describe('the Overview, in the comments’ place (ONE-5, step 5)', () => {
     return !!empty && !empty.closest('[hidden]')
   }
 
-  it('the header’s side-panel button shows it, empty for now, pressed while it is shown; hiding it brings the comments back', async () => {
+  it('the header’s side-panel button shows it, holding the page’s Initiatives, pressed while it is shown; hiding it brings the comments back', async () => {
     await reload(doc())
     await waitFor(() => expect(shownComments()).toBe(true))
     expect(screen.queryByText('Overview')).toBeNull()
+    // Not under the title any more (Katerina, 23 November): in the Overview, as Ship's.
+    expect(document.querySelector('[data-file-topics]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show side panel' }))
-    // The kit's empty line for one part of a page, under the panel's name.
     expect(screen.getByText('Overview')).toBeTruthy()
-    expect(screen.getByText('Nothing here yet.')).toBeTruthy()
+    const overview = document.querySelector<HTMLElement>('[data-overview-column]')!
+    expect(within(overview).getByText('Initiatives')).toBeTruthy()
+    expect(screen.queryByText('Nothing here yet.')).toBeNull()
     expect(shownComments()).toBe(false)
     expect(screen.getByRole('button', { name: 'Hide side panel' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Show comments' })).toBeTruthy()
@@ -588,15 +616,23 @@ describe('Delete from a page’s ⋯ menu (LED-4)', () => {
     render(<ToastProvider><FilePage file={doc()} loading={false} /></ToastProvider>)
     fireEvent.click(await screen.findByRole('button', { name: 'More' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    expect(await screen.findByText('It leaves every list, in Leaf, Peek and Ship. Copies someone already has are not erased.')).toBeTruthy()
+    expect(await screen.findByText('It leaves every list and search. Its link still opens it, with Restore, and so does Peek’s Archive → Deleted.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Delete page' }))
   }
 
-  it('sends the kind:5 naming the page, then opens Home and says it was deleted', async () => {
+  it('writes the page’s deleted change after its first record, then opens Home and says it was deleted', async () => {
     await confirmDelete()
     expect(await screen.findByText('Deleted “Friday notes”')).toBeTruthy()
-    expect(published[0].kind).toBe(5)
-    expect(published[0].tags).toContainEqual(['a', ADDRESS])
+    expect(published).toHaveLength(1)
+    const [change] = published
+    expect([change.kind, tag(change, 'a'), tag(change, 'field'), tag(change, 'value'), tag(change, 'h'), tag(change, 'prev')]).toEqual([
+      1851,
+      ADDRESS,
+      'deleted',
+      'true',
+      FOLDER,
+      'e'.repeat(64),
+    ])
     expect(window.location.pathname).toBe('/')
   })
 
@@ -617,7 +653,7 @@ describe('Delete from a page’s ⋯ menu (LED-4)', () => {
     render(<ToastProvider><FilePage file={archived(doc())} loading={false} /></ToastProvider>)
     fireEvent.click(await screen.findByRole('button', { name: 'More' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    expect(await screen.findByText('It leaves every list, in Leaf, Peek and Ship. Copies someone already has are not erased.')).toBeTruthy()
+    expect(await screen.findByText('It leaves every list and search. Its link still opens it, with Restore, and so does Peek’s Archive → Deleted.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Archive instead' })).toBeNull()
   })
 
@@ -625,7 +661,7 @@ describe('Delete from a page’s ⋯ menu (LED-4)', () => {
     answers = [{ ok: false, reason: 'blocked' }]
     await confirmDelete()
     expect((await screen.findAllByText('Nothing was deleted. Try again.')).length).toBeGreaterThan(0)
-    expect(published.map((e) => e.kind)).toEqual([5])
+    expect(published.map((e) => [e.kind, tag(e, 'field')])).toEqual([[1851, 'deleted']])
     expect(screen.getByRole('button', { name: 'Delete page' })).toBeTruthy()
     expect(window.location.pathname).toBe('/document/friday-notes-page-1')
   })
@@ -854,11 +890,22 @@ describe('Move from a page’s ⋯ menu (LED-5)', () => {
     expect((await screen.findAllByText('Nothing was moved: the teams changed since you opened this. Try again.')).length).toBeGreaterThan(0)
     // Meanwhile someone moved it to Ops; the dialog is still open on the same choice.
     folderEvents = stateOf(OPS) as unknown as SignedEvent[]
-    fireEvent.click(screen.getByRole('button', { name: 'Move' }))
+    // The toast is drawn before the dialog offers Move again: wait for the button, not only for the words.
+    fireEvent.click(await screen.findByRole('button', { name: 'Move' }))
     expect(await screen.findByText('Moved to Steer')).toBeTruthy()
     expect(published.map((e) => [e.kind, tag(e, 'h'), tag(e, 'op'), tag(e, 'from')])).toEqual([
       [1852, STEER, 'move', FOLDER],
       [1852, STEER, 'move', OPS],
     ])
+  })
+})
+
+describe('the team a page is in, in its bar (D7)', () => {
+  it('names the team whose list holds the page once, as the chip with the team icon after its name', async () => {
+    const folders = [{ id: FOLDER, name: 'Launch team', hasState: true, addresses: [ADDRESS] }] as unknown as FolderSummary[]
+    render(<ToastProvider><FilePage file={doc()} loading={false} folders={folders} /></ToastProvider>)
+    const named = await screen.findAllByText('Launch team')
+    expect(named).toHaveLength(1)
+    expect(named[0].closest('a, span, div')?.parentElement?.querySelector('svg.tabler-icon-users')).toBeTruthy()
   })
 })

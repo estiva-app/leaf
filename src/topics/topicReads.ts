@@ -2,7 +2,7 @@ import { activityTopics, readTopicActivity, type ReadTopic, type TopicsRead } fr
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { heldTopics, loadTopics } from '../document/fileTopics'
 import { query, viewerPubkey } from '../relay/bridge'
-import { timesRead } from '../relay/projectFields'
+import { times } from '../relay/fileReads'
 import { readMuted } from './muted'
 import { readTopicMembers } from './topicMembers'
 
@@ -114,13 +114,13 @@ function perTopicRead<T>(read: (topics: ReadTopic[]) => Promise<ReadonlyMap<stri
  * Each topic's newest activity, the one rule Peek, Ship and Leaf order topics by (interop's `readTopicActivity`,
  * TOPI-10): the sidebar's five and Your topics, and Explore's Active.
  */
-const activity = perTopicRead<number>(async (topics) => (await readTopicActivity(query, activityTopics(topics), await timesRead())).at)
+const activity = perTopicRead<number>(async (topics) => (await readTopicActivity(query, activityTopics(topics), { times })).at)
 
 /**
- * How many people each topic lists: Explore's Members. Read once per topic in a tab, not again on return: it reads each
- * topic's whole roster and changes, and a count a minute old orders nothing.
+ * Who each initiative lists, by key: Explore's Members, its faces and its number. Read once per initiative in a tab, not
+ * again on return: it reads each one's whole roster and changes, and a list a minute old orders nothing.
  */
-const members = perTopicRead<number | undefined>((topics) => readTopicMembers(topics), { onReturn: false })
+const members = perTopicRead<string[] | undefined>((topics) => readTopicMembers(topics), { onReturn: false })
 
 export const useTopicActivity = activity.useRead
 export const useTopicMembers = members.useRead

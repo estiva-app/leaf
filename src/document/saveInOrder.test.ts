@@ -28,21 +28,12 @@ vi.mock('../relay/bridge', () => ({
     },
   },
 }))
-// The switch is protocol's `projectFieldsOf`, tested there; here it is on, as `?fields=on` on a fenced Folder makes it.
-vi.mock('../relay/projectFields', () => ({
-  PROJECT_KIND: 30850,
-  isProject: (address?: string) => !!address?.startsWith('30850:'),
-  byFields: async (address?: string) => !!address?.startsWith('30850:'),
-  projectFields: async () => ({ text: true }),
-  openReadOption: async () => ({ openRead: [30850] }),
-}))
-
-import { saveField, saveText, setDeleted, noteRead, onMerged } from './save'
+import { saveCardChoice, saveField, saveText, setDeleted, noteRead, onMerged } from './save'
 
 const OWNER = 'b'.repeat(64)
 const THEM = 'c'.repeat(64)
 const FOLDER = '05ed05b2-0687-4be9-a096-7ab21d79fad4'
-const ADDRESS = `30850:${OWNER}:p1`
+let ADDRESS = `30850:${OWNER}:p1`
 const ROOT = { id: 'f'.repeat(64), kind: 30850, pubkey: OWNER, created_at: 1_760_000_000, tags: [['d', 'p1'], ['h', FOLDER]], content: '', sig: '' } as SignedEvent
 const tag = (event: { tags: string[][] }, name: string) => event.tags.find((t) => t[0] === name)?.[1]
 const doc = (...paragraphs: [string, string][]) =>
@@ -76,7 +67,16 @@ beforeEach(() => {
   relay.sent = []
 })
 
-describe('a project read by its fields, saved from Leaf (ALO-6)', () => {
+// A project and an issue (ALO-6, ISS-6): the same saves.
+describe.each([
+  ['project', 30850],
+  ['issue', 30851],
+])('a %s read by its fields, saved from Leaf', (noun, kind) => {
+  beforeEach(() => {
+    ADDRESS = `${kind}:${OWNER}:p1`
+    ROOT.kind = kind
+  })
+
   it('names the change a title follows, and the first record for its first change', async () => {
     const file = opened('')
     expect(await saveField(file, 'title', 'Renamed')).toEqual({ ok: true })
@@ -86,6 +86,15 @@ describe('a project read by its fields, saved from Leaf (ALO-6)', () => {
     expect(tag(sent, 'O')).toBe('p1')
   })
 
+  it('writes a status picked on its card in order, with what the status means last (EAC-5)', async () => {
+    const file = opened('')
+    const card = { ...file, archived: undefined, parentField: undefined, actions: [{ id: 'set-status', field: 'status', control: 'select', options: [{ value: 'planned', stage: 'open' }, { value: 'completed', stage: 'done' }] }] }
+    expect(await saveCardChoice(card as never, 'set-status', 'completed')).toEqual({ ok: true })
+    const [sent] = relay.sent
+    expect(tag(sent, 'prev')).toBe(ROOT.id)
+    expect(sent.tags.at(-1)).toEqual(['stage', 'status', 'done'])
+  })
+
   it('sets a title again on top of one someone else saved since it was opened, asking nobody', async () => {
     const file = opened('')
     const their = theirs('title', 'Their name', ROOT.id)
@@ -93,6 +102,19 @@ describe('a project read by its fields, saved from Leaf (ALO-6)', () => {
     expect(relay.sent).toHaveLength(2)
     expect(tag(relay.sent[1], 'prev')).toBe(their.id)
     expect(tag(newest(ADDRESS, 'title')!, 'value')).toBe('My name')
+  })
+
+  it(`writes the first words of a ${noun} nobody has changed since it was made, after its first record (ISS-6)`, async () => {
+    // Read with no change at all: no `prevs`, and no body, since its text is empty.
+    ROOT.tags = [['d', 'p1'], ['h', FOLDER]]
+    const file = { address: ADDRESS, folder: FOLDER, eventId: ROOT.id, slots: {} }
+    noteRead(file as never)
+    const words = doc(['b1', 'First words'])
+    expect(await saveText(file as never, { content: words, format: FORMAT }, { content: '' })).toEqual({ ok: true, refused: [] })
+    const [sent] = relay.sent
+    expect(tag(sent, 'field')).toBe('description')
+    expect(tag(sent, 'prev')).toBe(ROOT.id)
+    expect(tag(sent, 'value')).toBe(words)
   })
 
   it("merges a text onto someone's newer save of another block, keeping both", async () => {
@@ -136,7 +158,7 @@ describe('a project read by its fields, saved from Leaf (ALO-6)', () => {
     expect(newest(ADDRESS, 'description')!.id).toBe(their.id)
   })
 
-  it('restores a deleted project with the deleted field set empty, after the delete', async () => {
+  it(`restores a deleted ${noun} with the deleted field set empty, after the delete`, async () => {
     const del = theirs('deleted', 'true', ROOT.id)
     const file = opened('', { deleted: del.id })
     expect(await setDeleted(file, false)).toEqual({ ok: true })

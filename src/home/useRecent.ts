@@ -1,12 +1,12 @@
 import { isArchived, type ForeignObject } from '@estiva-app/interop'
 import { useEffect, useMemo, useState } from 'react'
-import { nameOf, onSaved, readDocuments } from '../document/save'
+import { nameOf, onSaved, readFileRows } from '../document/save'
 import { summaryText } from '../document/summary'
-import { naddrOf } from '../fileAddress'
 import { isDocument, isListed, titleOf, typeOf } from '../folders/tree'
 import type { WorkspaceFolder } from '../folders/useWorkspace'
 import { query, viewerPubkey } from '../relay/bridge'
-import { isProject, projectFields } from '../relay/projectFields'
+import { isFileKind, times } from '../relay/fileReads'
+import { isRowOnly } from '../relay/rowOnly'
 import { ownSavesFilter, rankRecent, recentFilters, textTargets, type Page, type RecentRow } from './recent'
 
 /** One of Home's rows as it draws: the row, and the name of who changed it last. */
@@ -39,8 +39,25 @@ function rowOf(file: ForeignObject, place: string, folderId: string): Page {
 export function pagesOf(folders: WorkspaceFolder[] | null): Page[] | null {
   if (!folders || folders.some((f) => f.contents === null && !f.failed)) return null
   return folders.flatMap(({ folder, contents }) =>
-    (contents?.files ?? []).filter((f) => isDocument(f) && !f.unreachable && f.address && f.naddr).map((f) => rowOf(f, folder.name ?? folder.id, folder.id)),
+    (contents?.files ?? []).filter((f) => isDocument(f) && !f.unreachable && f.address && f.naddr).map((f) => pageRowOf(f, folder.name ?? folder.id, folder.id)),
   )
+}
+
+/**
+ * A page as one of Home's rows. One the tree read by the list read (ALL-4) names its title's and summary's current
+ * changes, and its text's comes from the times read ({@link withEdits}), so Home reads those by id and never every
+ * save made to the page: 12.96 MB of QA-1's cold open on 20 Nov.
+ */
+function pageRowOf(file: ForeignObject, place: string, folderId: string): Page {
+  const row = rowOf(file, place, folderId)
+  if (!isRowOnly(file) || !file.prevs) return row
+  return { ...row, changes: EDITS.map((field) => file.prevs![field]).filter((id): id is string => !!id) }
+}
+
+/** `rows`, each that names its current changes given its newest text change too, from the times read. */
+export async function withEdits(rows: Page[]): Promise<Page[]> {
+  const edits = await editsOf(rows.filter((row) => row.changes))
+  return rows.map((row) => (edits.has(row.address) ? { ...row, changes: [...new Set([...(row.changes ?? []), ...edits.get(row.address)!])] } : row))
 }
 
 /**
@@ -49,13 +66,14 @@ export function pagesOf(folders: WorkspaceFolder[] | null): Page[] | null {
  * that lists it, an issue's by the Folder that lists its project. A Folder the tree has not read leaves the place
  * blank, never a Folder's id.
  */
-export function otherRowOf(file: ForeignObject | null, folders: WorkspaceFolder[], byFields = false): Page | null {
+export function otherRowOf(file: ForeignObject | null, folders: WorkspaceFolder[]): Page | null {
   // A deleted project is gone from Home as from every list (SPEC §6.5, ALO-6).
   if (!file || !isListed(file) || isArchived(file) || file.deleted || !file.address || !file.naddr || !file.folder) return null
   const lister = (address: string | undefined) => folders.find(({ contents }) => contents?.files.some((f) => f.address === address))?.folder
   const where = lister(file.address) ?? lister(file.parentRef)
   const row = rowOf(file, where?.name ?? '', file.folder)
-  if (!byFields || !isProject(file.address) || !file.prevs) return row
+  // A file of the relay's file kinds names its current changes (ISS-6).
+  if (!isFileKind(file.address) || !file.prevs) return row
   const changes = EDITS.map((field) => file.prevs![field]).filter((id): id is string => !!id)
   return { ...row, changes }
 }
@@ -71,8 +89,37 @@ async function othersOf(folders: WorkspaceFolder[], me: string | null): Promise<
   if (!me) return []
   const targets = textTargets(await query([ownSavesFilter(me)]))
   if (targets.length === 0) return []
-  const [read, fields] = await Promise.all([readDocuments(targets.map(naddrOf)), projectFields()])
-  return targets.map((t) => otherRowOf(read[naddrOf(t)] ?? null, folders, !!fields)).filter((row): row is Page => row !== null)
+  const read = await readFileRows(targets)
+  const rows = targets.map((t) => otherRowOf(read[t] ?? null, folders)).filter((row): row is Page => row !== null)
+  // A row read by the list read names no text change (§6.13): its newest edits come from the times read.
+  const edits = await editsOf(rows.filter((row) => row.changes && read[row.address] && isRowOnly(read[row.address]!)))
+  return rows.map((row) => (edits.has(row.address) ? { ...row, changes: [...new Set([...(row.changes ?? []), ...edits.get(row.address)!])] } : row))
+}
+
+/**
+ * The newest title, summary and text change of each of `rows`, by id, from the relay's times read (SPEC §6.13): when
+ * each changed, without the changes. Home reads those changes by id, as it reads a whole-read file's. Empty when it
+ * fails: the row then ranks by the changes it names.
+ *
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-relay-may-answer-when-a-file-changed-without-the-change.md
+ */
+export async function editsOf(rows: Pick<Page, 'address'>[]): Promise<Map<string, string[]>> {
+  if (rows.length === 0) return new Map()
+  const byKind = new Map<number, string[]>()
+  for (const { address } of rows) {
+    const [kind, , d] = address.split(':')
+    byKind.set(Number(kind), [...(byKind.get(Number(kind)) ?? []), d])
+  }
+  const answers = await times([...byKind].map(([kind, ds]) => ({ fields: 'times', kinds: [kind], '#d': ds }))).catch(() => [])
+  const edits = new Map<string, string[]>()
+  for (const file of answers) {
+    const newest = EDITS.flatMap((field) => {
+      const changes = file.changes.filter((change) => change.fields.includes(field))
+      return changes.length ? [changes.reduce((a, b) => (b.created_at > a.created_at ? b : a)).id] : []
+    })
+    if (newest.length) edits.set(file.a, newest)
+  }
+  return edits
 }
 
 /**
@@ -95,14 +142,14 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
     const me = viewerPubkey()
     // Your pages' changes are read beside the other apps' files, not after them, and your pages still list when
     // those files or their changes could not be read.
-    const pageEvents = pages.length === 0 ? Promise.resolve([]) : query(recentFilters(pages))
+    const pageEvents = pages.length === 0 ? Promise.resolve({ rows: pages, events: [] }) : withEdits(pages).then(async (rows) => ({ rows, events: await query(recentFilters(rows)) }))
     const others = othersOf(folders, me).then(
       async (others) => ({ others, events: others.length === 0 ? [] : await query(recentFilters(others)) }),
       () => ({ others: [] as Page[], events: [] }),
     )
-    const read = Promise.all([pageEvents, others]).then(([events, more]) => ({
-      files: [...pages, ...more.others],
-      events: [...events, ...more.events],
+    const read = Promise.all([pageEvents, others]).then(([own, more]) => ({
+      files: [...own.rows, ...more.others],
+      events: [...own.events, ...more.events],
     }))
     void read.then(
       async ({ files, events }) => {
