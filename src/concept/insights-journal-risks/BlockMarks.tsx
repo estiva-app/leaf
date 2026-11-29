@@ -8,27 +8,28 @@
  * editor, not inside a block: each level with its block's first line, 8px past its right edge, where Jan's CSS label
  * stood. The layer scrolls with the page, so it is measured again only when the page's blocks change size or move.
  * Jan's faint wash and right edge stay the CSS they were (`blockLineCss`, shared with Peek and Ship), without its
- * drawn label; "Changed" stays a grey word.
+ * drawn label; a block changed since your last visit keeps its grey edge, and a grey icon in the button's place.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { IconButton } from '@estiva-app/ui'
+import { IconPencil } from '@tabler/icons-react'
+import { IconButton, WithTooltip } from '@estiva-app/ui'
 import { blockLineCss, wordIcon, wordTone, type MarkWord } from './MarkAs'
 
 /** The wash and edge on each marked block, and "Changed" on a changed one: the shared CSS, its drawn label taken off. */
 export function blockWashCss(marks: Record<string, MarkWord>, changed: string[] = []): string {
-  const noLabel = Object.keys(marks).map((id) => `[data-block-id="${id}"]::after{content:none}`)
+  const noLabel = [...Object.keys(marks), ...changed].map((id) => `[data-block-id="${id}"]::after{content:none}`)
   return [blockLineCss(marks, changed, 'gutter'), ...noLabel].join('\n')
 }
 
-/** Where each marked block's button stands, in the layer's own coordinates. */
-type Spot = { id: string; word: MarkWord; top: number; left: number }
+/** Where each marked block's button stands, in the layer's own coordinates; `word` absent for a changed block. */
+type Spot = { id: string; word?: MarkWord; top: number; left: number }
 
 /** The buttons beside the marked blocks of the editor inside `root`. */
-export function BlockMarkButtons({ root, marks, onOpen }: { root: RefObject<HTMLElement | null>; marks: Record<string, MarkWord>; onOpen: (id: string) => void }) {
+export function BlockMarkButtons({ root, marks, changed = [], onOpen }: { root: RefObject<HTMLElement | null>; marks: Record<string, MarkWord>; changed?: string[]; onOpen: (id: string) => void }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const [spots, setSpots] = useState<Spot[]>([])
-  const key = JSON.stringify(marks)
+  const key = JSON.stringify([marks, changed.filter((id) => !marks[id])])
   // The body's editor, the one holding the blocks (the title is an editor of its own); once the page has drawn it.
   const editorAt = useRef<HTMLElement | null>(null)
   const [found, setFound] = useState(0)
@@ -64,7 +65,7 @@ export function BlockMarkButtons({ root, marks, onOpen }: { root: RefObject<HTML
     const measure = () => {
       const at = layer.getBoundingClientRect()
       setSpots(
-        Object.entries(JSON.parse(key) as Record<string, MarkWord>).flatMap(([id, word]) => {
+        [...Object.entries((JSON.parse(key) as [Record<string, MarkWord>, string[]])[0]), ...(JSON.parse(key) as [Record<string, MarkWord>, string[]])[1].map((id) => [id, undefined] as const)].flatMap(([id, word]) => {
           const block = editor.querySelector<HTMLElement>(`[data-block-id="${id}"]`)
           if (!block) return []
           const r = block.getBoundingClientRect()
@@ -88,11 +89,21 @@ export function BlockMarkButtons({ root, marks, onOpen }: { root: RefObject<HTML
     <>
       {spots.map((s) => (
         <span key={s.id} className="absolute" style={{ top: s.top, left: s.left }}>
-          <IconButton variant="muted" tooltip={s.word} aria-label={`Open ${s.word}`} onClick={() => onOpen(s.id)}>
-            <span className="flex" style={wordTone(s.word)}>
-              {wordIcon(s.word, 16)}
-            </span>
-          </IconButton>
+          {s.word ? (
+            <IconButton variant="muted" tooltip={s.word} aria-label={`Open ${s.word}`} onClick={() => onOpen(s.id)}>
+              <span className="flex" style={wordTone(s.word)}>
+                {wordIcon(s.word, 16)}
+              </span>
+            </IconButton>
+          ) : (
+            // What changed since your last visit opens nothing: an icon in the button's place, its words on hover. Jan's grey
+            // "Changed" no longer fits the margin in Leaf's frame, and an icon is the marks' own rule (Miky, 18 Nov).
+            <WithTooltip label="Changed since your last visit" wrapperClassName="flex size-6 items-center justify-center">
+              <span className="flex text-text-muted">
+                <IconPencil size={16} stroke={1.5} aria-label="Changed since your last visit" />
+              </span>
+            </WithTooltip>
+          )}
         </span>
       ))}
     </>,

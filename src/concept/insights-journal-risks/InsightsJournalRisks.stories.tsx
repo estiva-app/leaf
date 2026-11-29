@@ -308,7 +308,7 @@ function Marking({ children, blocks = {}, comments = {}, changed = [], open: ope
           <div ref={page} className="contents">
             {children}
           </div>
-          <BlockMarkButtons root={page} marks={labels} onOpen={openItem} />
+          <BlockMarkButtons root={page} marks={labels} changed={changed} onOpen={openItem} />
           {picker}
           {notice && (
             <MarkedNotice
@@ -459,7 +459,7 @@ export const MarkedHighlightAndToDo: Story = {
   play: showBlock('n3'),
 }
 
-/** A marked callout above a paragraph changed since your last visit: "Question" in red, "Changed" in grey, both in the margin. */
+/** A marked callout above a paragraph changed since your last visit: Question in its colour, the change in grey, both in the margin. */
 export const MarkedBesideChanged: Story = { render: page({ n5: marked('risk', 'Question', item('r3').title, 'open') }, { changed: ['n7'] }), play: showBlock('n6') }
 
 /** The label opened: the Decision beside the page, in the comments' place; ✕ brings the comments back. */
