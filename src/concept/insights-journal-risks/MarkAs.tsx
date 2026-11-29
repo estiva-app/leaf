@@ -53,6 +53,9 @@ function SubRowKey({ keys }: { keys: string }) {
     if (!row || !edge) return
     const el = document.createElement('span')
     el.style.display = 'flex'
+    // 24px from the words at the least (the row's own 8px gap and 16px more): a menu as narrow as its rows, Leaf's block
+    // menu, widens to it rather than set the key against "Mark as" (Katerina, 29 Nov).
+    el.style.marginLeft = '16px'
     row.insertBefore(el, edge)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- concept only: the host exists only once the row has drawn.
     setHost(el)

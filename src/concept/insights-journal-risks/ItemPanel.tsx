@@ -8,7 +8,7 @@
  */
 import { useState } from 'react'
 import { IconX } from '@tabler/icons-react'
-import { Divider, IconButton, Panel, ReplyCard } from '@estiva-app/ui'
+import { Divider, IconButton, InlineChip, Panel, ReplyCard, RichText, type RichTextRun } from '@estiva-app/ui'
 import { CommentBox } from '@estiva-app/ui/editor'
 import { whenOf } from '../../home/recent'
 import { ItemContent, ItemFields, ItemWords, fromTool } from './ItemDetail'
@@ -25,6 +25,22 @@ function talkOn(item: Item): { id: string; author: Person; ago: number; text: st
   if (item.word === 'Blocker') return [{ id: 'c1', author: CLAUDE, ago: 24 * 60 * MINUTE, text: 'Still blocked: I can’t add Katerina to Design until this is done.' }]
   if (item.type === 'journal') return [{ id: 'c1', author: KATERINA, ago: 20 * MINUTE, text: '@Miky why not keep Folders under each team, folded?' }]
   return [{ id: 'c1', author: KATERINA, ago: 20 * MINUTE, text: 'Agreed, I hit this again today.' }]
+}
+
+/**
+ * A comment's words as Leaf's comments draw them: the kit's RichText, each person named in them a reference it draws as
+ * Leaf draws one, the kit's InlineChip, a person's tag, inside the sentence.
+ */
+function Words({ text }: { text: string }) {
+  const inline: RichTextRun[] = text.split(/(@(?:Miky|Katerina|Claude)\b)/).flatMap((part, i): RichTextRun[] =>
+    part ? [i % 2 ? { text: part, marks: [], reference: `person:${part.slice(1)}` } : { text: part, marks: [] }] : [],
+  )
+  return (
+    <RichText
+      blocks={[{ type: 'paragraph', inline }]}
+      renderReference={(reference) => <InlineChip tone="person">{`@${reference.slice('person:'.length)}`}</InlineChip>}
+    />
+  )
 }
 
 /** The item in the comments' place: what it is, the item, its comments and a box for one more. */
@@ -59,7 +75,7 @@ export function ItemPanel({ item, me = 'miky', onClose }: { item: Item; me?: str
         {talk.length ? (
           talk.map((c) => (
             <ReplyCard key={c.id} id={c.id} author={{ name: c.author.name, ...(c.author.bot ? { bot: true } : {}) }} time={whenOf(now - c.ago, now)} at={now - c.ago} readOnly>
-              {c.text}
+              <Words text={c.text} />
             </ReplyCard>
           ))
         ) : (

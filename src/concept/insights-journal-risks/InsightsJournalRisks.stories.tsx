@@ -287,7 +287,9 @@ function Marking({ children, blocks = {}, comments = {}, changed = [], open: ope
   // time; a thread's marked replies inside its comment.
   const commentHooks = {
     menu: (id: string, body: string) => <MarkAsRows mark={marks[id]} onMark={(w) => mark(id, body, w)} onOpen={() => openItem(id)} />,
-    menuAfter: (id: string) => <MarkAfterRows mark={marks[id]} onUnmark={() => unmark(id)} />,
+    // Only a marked comment or reply has it: an element that draws nothing still counts as rows to the kit's menu, which
+    // then draws a divider with nothing under it (Katerina, 29 Nov; Peek's the same).
+    menuAfter: (id: string) => (drawsLine(marks[id]) ? <MarkAfterRows mark={marks[id]} onUnmark={() => unmark(id)} /> : null),
     below: (id: string) => {
       const lines: MarkedReply[] = SIDEBAR_REPLIES.filter(() => id === SIDEBAR).flatMap((r) => {
         const m = marks[r.id]

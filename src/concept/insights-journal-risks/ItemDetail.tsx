@@ -7,7 +7,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import { IconArchive, IconExternalLink, IconHourglass, IconSparkles, IconUsers } from '@tabler/icons-react'
-import { Button, Card, Link, LinkPickers, Select, cn } from '@estiva-app/ui'
+import { Button, Card, Link, LinkPickers, Property, Select } from '@estiva-app/ui'
 import { PanelSection, Quiet } from './PanelParts'
 import { STATUSES, type Status } from './MarkAs'
 import { AcceptReject, ItemTag, JournalExtras, SourceAsMarked, acceptedStatus } from './ItemParts'
@@ -51,13 +51,15 @@ const fadesIn = (item: Item) => FADE_DAYS - Math.min(daysSince(item.day), ...use
 
 /**
  * A highlight's notice — archived, deleted, changed by a loop — in the look of the kit's ArchivedNotice and DeletedNotice
- * (Katerina, 29 Nov, point 9: one look, Jan's words kept): the inset card, a muted 16px icon, the line in body-2-strong,
+ * (Katerina, 29 Nov, point 9: one look, Jan's words kept): the inset card, 12px on all four sides (the kit's own are
+ * 16px at the sides, and an icon's drawing, narrower than its 16px box, then stood further in from the left than from
+ * the top — Katerina, 29 Nov), a muted 16px icon, the line in body-2-strong,
  * what follows in its own words, and the way back as a small outlined button. The kit's two say "Unarchive" and have no
  * place for a reason, so the concept draws the same card with Jan's words.
  */
 export function HighlightNotice({ icon, title, children, action }: { icon: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
-    <Card fill="inset" className="flex items-start gap-3 px-4 py-3">
+    <Card fill="inset" className="flex items-start gap-3 p-3">
       <span className="mt-0.5 flex shrink-0 text-text-muted">{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-body-2-strong text-text-primary">{title}</span>
@@ -78,14 +80,22 @@ function LoopChange({ change }: { change: NonNullable<Item['changed']> }) {
   return (
     <HighlightNotice
       icon={<IconSparkles size={16} stroke={1.5} />}
-      title={`${change.by} ${change.what}`}
+      title={
+        <>
+          {change.by} <span className="text-body-2 text-text-secondary">{change.what}</span>
+        </>
+      }
       action={
         <Button variant="outlined" size="small" onClick={() => setUndone(true)}>
           Undo
         </Button>
       }
     >
-      <span className="text-caption text-text-muted">{`${change.why} · ${change.ago}`}</span>
+      <span className="text-caption text-text-muted">
+        {/* The time held to the last word (a no-break space): a line never starts with its dot. */}
+        {change.why}
+        <span className="whitespace-nowrap">{' '}· {change.ago}</span>
+      </span>
     </HighlightNotice>
   )
 }
@@ -116,9 +126,10 @@ export function ItemUses({ item }: { item: Item }) {
   return (
     <PanelSection title="Used" count={uses.length}>
       {uses.length ? (
-        <div className="flex flex-col gap-2">
+        // A use's title, its details 4px under it; the next use 12px on (Katerina, 29 Nov: more room under the title).
+        <div className="flex flex-col gap-3">
           {uses.map((u) => (
-            <span key={u.what} className="flex min-w-0 flex-col gap-0.5 text-body-2">
+            <span key={u.what} className="flex min-w-0 flex-col gap-1 text-body-2">
               <Link href="#" variant="quiet">
                 {u.what}
               </Link>
@@ -142,16 +153,6 @@ export function ItemIdentity({ item }: { item: Item }) {
       {item.type === 'risk' && item.word !== 'Blocker' && <SeverityMark severity={item.severity} />}
       <ItemTag item={item} />
     </span>
-  )
-}
-
-/** One row of an item's details: its label, quiet, in a fixed column, and the value beside it — a list the reader scans. */
-function DetailRow({ label, top = false, children }: { label: string; top?: boolean; children: ReactNode }) {
-  return (
-    <div className={cn('flex min-h-8 gap-3', top ? 'items-start py-1.5' : 'items-center')}>
-      <span className="w-16 shrink-0 text-caption text-text-muted">{label}</span>
-      <span className="flex min-w-0 flex-1 items-center gap-2">{children}</span>
-    </div>
   )
 }
 
@@ -224,26 +225,27 @@ export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; ti
       )}
       {archived && <Archived left={left} onRestore={() => setRestored(true)} />}
       {item.changed && <LoopChange change={item.changed} />}
-      {/* Its details, as label and value, under the kit's section header. */}
+      {/* Its details under the kit's section header: the kit's Property, its row layout — "a details panel" — as the kit's
+          own panel lays them out, 8px apart, the values in the caption size (Katerina, 29 Nov: the right component). */}
       <PanelSection title="Details">
-        <div className="flex flex-col">
-          <DetailRow label="Team">
-            <span className="flex min-w-0 items-center gap-1.5 text-body-2 text-text-primary">
-              <IconUsers size={14} stroke={1.5} className="shrink-0 text-text-secondary" aria-hidden />
+        <div className="flex flex-col gap-2">
+          <Property label="Team">
+            <span className="flex min-w-0 items-center gap-1.5 text-caption text-text-primary">
+              <IconUsers size={12} stroke={1.5} className="shrink-0 text-text-secondary" aria-hidden />
               <span className="truncate">{item.team}</span>
             </span>
-          </DetailRow>
-          <DetailRow label="About">
-            <span className="min-w-0 truncate text-body-2 text-text-primary">{item.about ? item.about.title : 'the team’s own'}</span>
-          </DetailRow>
-          {/* Why the AI marked it, in its own words: the black box opened (Miky, 19 Nov). */}
+          </Property>
+          <Property label="About">
+            <span className="min-w-0 truncate text-caption text-text-primary">{item.about ? item.about.title : 'the team’s own'}</span>
+          </Property>
+          {/* Why the AI marked it, in its own words: the black box opened (Miky, 19 Nov). Its label stays at the first line. */}
           {item.why && (
-            <DetailRow label="Why" top>
-              <span className="flex min-w-0 items-start gap-1.5 text-body-2 text-text-secondary">
-                <IconSparkles size={14} stroke={1.5} className="mt-0.5 shrink-0 text-text-muted" />
+            <Property label="Why" className="items-start">
+              <span className="flex min-w-0 items-start gap-1.5 text-caption text-text-secondary">
+                <IconSparkles size={12} stroke={1.5} className="mt-px shrink-0 text-text-muted" />
                 {item.why}
               </span>
-            </DetailRow>
+            </Property>
           )}
         </div>
       </PanelSection>
@@ -259,7 +261,7 @@ function QuestionPhase({ item, me, onDecide, deciding = false }: { item: Item; m
   const [open, setOpen] = useState(deciding)
   if (item.decidedIn)
     return (
-      <Card fill="inset" className="flex flex-col gap-0.5 px-4 py-3">
+      <Card fill="inset" className="flex flex-col gap-0.5 p-3">
         <span className="text-body-2 text-text-muted">Decided, in the Journal</span>
         <Link href="#" variant="quiet">
           {item.decidedIn}
@@ -267,7 +269,7 @@ function QuestionPhase({ item, me, onDecide, deciding = false }: { item: Item; m
       </Card>
     )
   return (
-    <Card fill="inset" className="flex items-center justify-between gap-3 px-4 py-3">
+    <Card fill="inset" className="flex items-center justify-between gap-3 p-3">
       <span className="text-body-2 font-medium text-text-primary">{needs(item, me)}</span>
       {item.step === 'decide' && item.decider?.key === me && (
         <Button variant="primary" size="small" onClick={() => setOpen(true)}>
@@ -287,7 +289,7 @@ function QuestionPhase({ item, me, onDecide, deciding = false }: { item: Item; m
 /** A Blocker's wait: what stops, and who has to act, for how long. */
 function BlockerWait({ item }: { item: Item }) {
   return (
-    <Card fill="inset" className="flex flex-col gap-1 px-4 py-3">
+    <Card fill="inset" className="flex flex-col gap-1 p-3">
       {item.blocks && (
         <span className="text-body-2">
           <span className="text-text-muted">Stops: </span>
@@ -311,7 +313,7 @@ export function ItemContent({ item, me = 'miky', words = true, onDecide, decidin
       {item.word === 'Question' && item.status !== 'proposed' && <QuestionPhase item={item} me={me} onDecide={onDecide} deciding={deciding} />}
       {item.word === 'Blocker' && item.status !== 'proposed' && <BlockerWait item={item} />}
       {item.visual && (
-        <Card fill="inset" className="flex flex-col px-4 py-3">
+        <Card fill="inset" className="flex flex-col p-3">
           <InsightVisual visual={item.visual} />
         </Card>
       )}
