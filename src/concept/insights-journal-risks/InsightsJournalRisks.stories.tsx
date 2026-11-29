@@ -1,32 +1,51 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { SURE, suggestFor, useTypedMark } from './TypedMark'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { mocked } from 'storybook/test'
-import { BODY_SLOT, type ForeignObject } from '@estiva-app/interop'
+import type { Editor } from '@tiptap/react'
+import { mocked, userEvent, waitFor, within } from 'storybook/test'
+import { IconTrash } from '@tabler/icons-react'
+import { BODY_SLOT, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { serializeBlockDocument, type SignedEvent } from '@estiva-app/protocol'
-import { Toast, ToastProvider } from '@estiva-app/ui'
+import { AppProvider, MenuItem, MenuSeparator, ToastProvider, useToast } from '@estiva-app/ui'
 import { ConceptComment } from '../../comments/CommentsColumn'
 import type { CommentItem, Thread } from '../../comments/comments'
 import { useThreads } from '../../comments/useThreads'
 import { ConceptBlockRows } from '../../document/LiveDocument'
+import { whenOf } from '../../home/recent'
 import { query, viewerPubkey } from '../../relay/bridge'
-import { FilePage } from '../../pages/FilePage'
+import { ConceptSide, FilePage } from '../../pages/FilePage'
 import { answer, factsOf } from '../../pages/fixtures/relay'
-import { KATERINA, MIKY, PROFILES, threadsOn } from '../../pages/fixtures/shipFiles'
-import { ConceptSide } from '../../pages/FilePage'
-import { MarkAsRows, MarkedLine, MarkedNotice, TYPE_OF, blockLineCss, drawsLine, markedBlockAt, useMarkHover, type ItemType, type Mark, type MarkWord } from './MarkAs'
-import { ITEMS, KATERINA as KATERINA_P, TEAM, type Item } from './fixtures'
+import { KATERINA, MIKY, threadsOn } from '../../pages/fixtures/shipFiles'
+import { BlockMarkButtons, blockWashCss } from './BlockMarks'
 import { ItemPanel } from './ItemPanel'
+import { LeafFrame, leafPage, type StoryInitiative, type StoryTeam } from './LeafFrame'
+import { InHeader, MarkedLines, tipOf, type MarkedReply } from './LeafComments'
+import { MarkAfterRows, MarkAsRows, MarkChip, MarkedNotice, TYPE_OF, drawsLine, type ItemType, type Mark, type MarkWord } from './MarkAs'
+import { ITEMS, KATERINA as KATERINA_P, MIKY as MIKY_P, PROJECT, TEAM, type Item, type Person } from './fixtures'
+import { SURE, suggestFor, useTypedMark } from './TypedMark'
+import katerinaPhoto from './assets/katerina.png'
+import mikyPhoto from './assets/miky.png'
 
 /*
-  CONCEPT — Insights, Journal and Risks in Leaf (prototype issue 009bc509). Leaf's real FilePage, as Pages/File page
-  draws it, with the block menu's Mark as… (through ConceptBlockRows) and a comment's ⋯ Mark as… (through
-  ConceptComment). Marking is at once: the title starts as the block's or comment's first line and is edited in the notice, which offers Open.
+  CONCEPT — Insights, Journal and Risks in Leaf (prototype issue 009bc509), on today's Leaf (main merged in, kit
+  0.128.1) and in Leaf's whole frame, as the app draws it (Katerina, 29 Nov, point 7). Leaf's real FilePage, with the
+  block menu's Mark as… (through ConceptBlockRows), a comment's and a reply's ⋯ Mark as…, their chip after the time and
+  a thread's marked replies inside its comment (through ConceptComment), as Peek's messages have them (point 6). The
+  menus, the panel, the chip, the notice and the toasts are the same files as Peek's (MarkAs, ItemDetail, ItemParts).
+  Marking is at once: the title starts as the block's or comment's first line and is edited in the notice, which offers Open.
 */
 
 const FOLDER = '05ed05b2-0687-4be9-a096-7ab21d79fad4'
+const DESIGN = '05ed05b2-0687-4be9-a096-7ab21d79fad5'
+const SALES = '05ed05b2-0687-4be9-a096-7ab21d79fad6'
 const ROOT = 'e'.repeat(63) + '1'
 const item = (id: string) => ITEMS.find((i) => i.id === id)!
+
+/** The two people of these stories, with a face each (Katerina, 29 Nov, Peek's: photos, not initials). */
+const NAMES: Record<string, string> = { [MIKY]: 'Miky', [KATERINA]: 'Katerina' }
+const PERSON: Record<string, Person> = { [MIKY]: MIKY_P, [KATERINA]: KATERINA_P }
+const PICTURES: Record<string, string> = { Miky: mikyPhoto, Katerina: katerinaPhoto }
+const profile = (pubkey: string): SignedEvent => ({ id: pubkey.slice(0, 63) + '0', sig: '0'.repeat(128), pubkey, kind: 0, created_at: 1_763_000_000, tags: [], content: JSON.stringify({ name: NAMES[pubkey], picture: PICTURES[NAMES[pubkey]] }) })
+const PROFILES = [profile(MIKY), profile(KATERINA)]
 
 /*
   Katerina's "Navigation notes" as a real page holds them (Miky, 16 Nov: "whole paragraph, a table, a bullet list,
@@ -97,6 +116,21 @@ function navigationNotes(): ForeignObject {
   } as unknown as ForeignObject
 }
 
+/** The page's team, as the app hands FilePage its teams: its one chip after the name says Estiva HQ. */
+const FOLDERS = [{ id: FOLDER, name: TEAM, hasState: true, addresses: [`30842:${KATERINA}:navigation-notes`] }] as unknown as FolderSummary[]
+
+/** Leaf's sidebar for these stories: your two teams, one other, and three initiatives, the first listing this page. */
+const TEAMS: StoryTeam[] = [
+  { id: FOLDER, name: TEAM, pages: [navigationNotes(), leafPage(KATERINA, 'cross-app-navigation-concepts', 'Cross-app navigation concepts', FOLDER), leafPage(MIKY, 'weekly-notes', 'Weekly notes', FOLDER)] },
+  { id: DESIGN, name: 'Design', pages: [leafPage(KATERINA, 'type-scale-notes', 'Type scale notes', DESIGN)] },
+  { id: SALES, name: 'Sales', pages: [leafPage(MIKY, 'pricing-questions', 'Pricing questions', SALES)] },
+]
+const INITIATIVES: StoryInitiative[] = [
+  { address: `30840:${KATERINA}:universal-navigation`, title: 'Universal Navigation', files: [navigationNotes()] },
+  { address: `30840:${MIKY}:friday-meetings`, title: 'Friday Meetings', files: [] },
+  { address: `30840:${MIKY}:release-notes`, title: 'Release notes', files: [] },
+]
+
 /** A whole-page comment as the column holds it, with its own id. */
 function comment(id: string, by: string, body: string, minutesAgo: number): CommentItem {
   const at = Math.floor(Date.now() / 1000) - minutesAgo * 60
@@ -106,46 +140,97 @@ function comment(id: string, by: string, body: string, minutesAgo: number): Comm
 
 const SIDEBAR = 'd'.repeat(62) + '01'
 const BELONGS = 'd'.repeat(62) + '02'
+const reply = (n: number) => 'd'.repeat(61) + `r${n}`
 // threadsOn's own comment (Katerina's question, 42 minutes ago) has the id 'c'×62 + '42' and stays unmarked here.
 
+/**
+ * The thread under Miky's comment, in the words Peek's thread has (point 6: the same in both apps): Katerina's
+ * decision and Miky's concern in it are marked; the plain replies between are not.
+ */
+const SIDEBAR_REPLIES: CommentItem[] = [
+  comment(reply(1), KATERINA, 'Topics is fine. Initiatives feels big for a two-week project.', 85),
+  comment(reply(2), MIKY, 'An initiative holds several projects; a project stays a project.', 80),
+  comment(reply(3), KATERINA, 'Let’s go with Teams and Topics at the top and drop Folders from the sidebar completely.', 50),
+  comment(reply(4), MIKY, 'Agreed.', 45),
+  comment(reply(5), MIKY, 'What is new in Ship and Leaf needs more thinking before we build it.', 30),
+]
+const REPLY_MARKS = (): Record<string, Mark> => ({
+  [reply(3)]: marked('journal', 'Decision', 'The sidebar shows Teams and Topics, never Folders'),
+  [reply(5)]: marked('risk', 'Concern', 'Ship and Leaf “what is new” needs more thinking', 'accepted'),
+})
+
 /** The page's comments: threadsOn's thread, and two more with real words — Miky's on the sidebar, Katerina's on where a file belongs. */
-function threads(file: ForeignObject) {
+function threads(file: ForeignObject, replies = false) {
   const state = threadsOn(file)
   const more: Thread[] = [
-    { id: SIDEBAR, root: comment(SIDEBAR, MIKY, item('i2').source!.quote, 90), replies: [], resolved: false },
+    { id: SIDEBAR, root: comment(SIDEBAR, MIKY, item('i2').source!.quote, 90), replies: replies ? SIDEBAR_REPLIES : [], resolved: false },
     { id: BELONGS, root: comment(BELONGS, KATERINA, item('i1').source!.quote, 60), replies: [], resolved: false },
   ]
   return { ...state, threads: [...more, ...(state.threads ?? [])] }
 }
+/** Every comment and reply of the page, by id: what a mark on one opens, and who wrote it. */
+const COMMENTS: Record<string, CommentItem> = Object.fromEntries(threads(navigationNotes(), true).threads.flatMap((t) => (t.root ? [t.root, ...t.replies] : t.replies)).map((c) => [c.id, c]))
 
 const firstLine = (text: string) => text.split(/(?<=[.!?])\s/)[0].slice(0, 80)
 const marked = (type: ItemType, word: MarkWord, title: string, status: Mark['status'] = 'accepted'): Mark => ({ type, word, title, href: '#', status })
 
 /**
- * The concept hooks around the real page: Mark as… in the block menu and in a comment's ⋯; a marked block's label in
- * its right margin, clear of the block handle; the label opens the item in the comments' place; the notice.
+ * The item a mark opens: a block's own, else the fixture of its title, else one made from the mark as Mark as… makes
+ * it — its source the block, comment or reply it was made from, in this page.
  */
-function Marking({ children, blocks = {}, comments = {}, changed = [], open: open0 }: { children: ReactNode; blocks?: Record<string, Mark>; comments?: Record<string, Mark>; changed?: string[]; open?: string }) {
+function itemFor(id: string, mark: Mark, words: string, what: 'block' | 'comment', author: Person, markedBy: Person = MIKY_P): Item {
+  if (ITEM_OF[id] && what === 'block') return ITEM_OF[id]
+  const source = { app: 'Leaf' as const, what, place: 'Navigation notes', author, quote: words }
+  const known = ITEMS.find((i) => i.title === mark.title)
+  if (known) return { ...known, status: mark.status, source }
+  return { id: `leaf-${id}`, type: mark.type, word: mark.word, title: mark.title, status: mark.status, at: 'Today', day: '2026-11-19', team: TEAM, about: { kind: 'project', title: PROJECT }, markedBy, source }
+}
+
+/**
+ * The concept hooks around the real page: Mark as… in the block menu and in a comment's or reply's ⋯; a marked block's
+ * button in its right margin; a comment's chip after its time and its thread's marked replies; the item beside the
+ * page, in the comments' place; the notice and the toasts, bottom-left where Leaf's own stand.
+ */
+function Marking({ children, blocks = {}, comments = {}, changed = [], open: open0, viewer }: { children: ReactNode; blocks?: Record<string, Mark>; comments?: Record<string, Mark>; changed?: string[]; open?: string; viewer: string }) {
   const [marks, setMarks] = useState<Record<string, Mark | undefined>>({ ...blocks, ...comments })
-  const [open, setOpen] = useState<string | undefined>(open0)
-  const [notice, setNotice] = useState<{ word: MarkWord; id: string }>()
-  // The title starts from the block's first line and is edited in the notice (record: an item shows its source as marked).
-  const mark = (id: string, text: string, word: MarkWord) => (setMarks((m) => ({ ...m, [id]: marked(TYPE_OF[word], word, firstLine(text)) })), setNotice({ word, id }))
-  const retitle = (id: string, title: string) => setMarks((m) => (m[id] ? { ...m, [id]: { ...m[id], title } } : m))
-  const unmark = (id: string) => setMarks((m) => ({ ...m, [id]: undefined }))
-  const rows = (id: string, text: string) => <MarkAsRows mark={marks[id]} onMark={(w) => mark(id, text, w)} onUnmark={() => unmark(id)} />
-  // Marking as you write (trial, Miky 19 Nov): a symbol alone in a block and Enter, or Ctrl/⌘ + . and a symbol, marks
-  // the block the caret is in, a new one included.
-  const page = useRef<HTMLDivElement>(null)
   const marksNow = useRef(marks)
   marksNow.current = marks
-  const [typed, setTyped] = useState<string[]>([])
+  const page = useRef<HTMLDivElement>(null)
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [notice, setNotice] = useState<{ word: MarkWord; id: string }>()
+  const { showToast } = useToast()
+  // What a block's or comment's mark opens, and whom it is by.
+  const sourceOf = (id: string): { words: string; what: 'block' | 'comment'; author: Person } => {
+    const c = COMMENTS[id]
+    if (c) return { words: c.body, what: 'comment', author: PERSON[c.by] ?? MIKY_P }
+    // A line written here by whoever reads (marked as they wrote it) is theirs; the page's own blocks are Katerina's.
+    const words = page.current?.querySelector(`[data-block-id="${id}"]`)?.textContent || typed[id] || textOf[id] || ''
+    return { words, what: 'block', author: textOf[id] ? KATERINA_P : (PERSON[viewer] ?? MIKY_P) }
+  }
+  const [opened, setOpened] = useState<Item | undefined>(() => (open0 && marks[open0] ? itemFor(open0, marks[open0]!, textOf[open0] ?? '', 'block', KATERINA_P) : undefined))
+  const openItem = (id: string) => {
+    const m = marksNow.current[id]
+    if (!m) return
+    const s = sourceOf(id)
+    setOpened(itemFor(id, m, s.words, s.what, s.author, PERSON[viewer] ?? MIKY_P))
+  }
+  // The title starts from the block's first line and is edited in the notice (record: an item shows its source as marked).
+  const mark = (id: string, words: string, word: MarkWord, quiet = false) => {
+    setMarks((m) => ({ ...m, [id]: marked(TYPE_OF[word], word, firstLine(words)) }))
+    if (!quiet) setNotice({ word, id })
+  }
+  const retitle = (id: string, title: string) => setMarks((m) => (m[id] ? { ...m, [id]: { ...m[id], title } } : m))
+  const unmark = (id: string) => setMarks((m) => ({ ...m, [id]: undefined }))
+  const markerOf = () => (viewer === MIKY ? 'you' : 'Miky')
+
+  // Marking as you write (trial, Miky 19 Nov): a symbol alone in a block and Enter, or Ctrl/⌘ + . and a symbol, marks
+  // the block the caret is in, a new one included.
   const picker = useTypedMark(page, {
     block: '[data-block-id]',
     onMark: (w, el) => {
       const id = el.dataset.blockId
       if (!id) return
-      setTyped((t) => [...t, id])
+      setTyped((t) => ({ ...t, [id]: el.textContent ?? '' }))
       mark(id, el.textContent || 'A new block', w)
     },
     onUnmark: (el) => {
@@ -156,8 +241,8 @@ function Marking({ children, blocks = {}, comments = {}, changed = [], open: ope
     },
   })
   // The model's suggestion when you pause in a block (Miky, 19 Nov; a document has no send): sure marks the block at
-  // once, with Undo; unsure is only offered, and goes when you ignore it. A block is offered once.
-  const [suggestion, setSuggestion] = useState<{ id: string; text: string; word: MarkWord; sure: boolean }>()
+  // once, with Undo; unsure is only offered, and goes when you ignore it. A block is offered once. Both are the kit's
+  // neutral toast, bottom-left (Katerina, 29 Nov, point 4), never over the words being written.
   const offered = useRef<string[]>([])
   useEffect(() => {
     const root = page.current
@@ -169,47 +254,72 @@ function Marking({ children, blocks = {}, comments = {}, changed = [], open: ope
       const el = (n?.nodeType === Node.ELEMENT_NODE ? (n as Element) : n?.parentElement)?.closest('[data-block-id]') as HTMLElement | null
       const id = el?.dataset.blockId
       t = setTimeout(() => {
-        const text = el?.textContent ?? ''
-        const s = suggestFor(text)
+        const words = el?.textContent ?? ''
+        const s = suggestFor(words)
         if (!id || !s || marksNow.current[id] || offered.current.includes(id)) return
         offered.current.push(id)
-        setTyped((all) => [...all, id])
-        if (s.confidence >= SURE) mark(id, text, s.word)
-        setSuggestion({ id, text, word: s.word, sure: s.confidence >= SURE })
+        setTyped((all) => ({ ...all, [id]: words }))
+        if (s.confidence >= SURE) {
+          mark(id, words, s.word, true)
+          showToast({ label: `Suggested: this block is marked as ${s.word}.`, type: 'neutral', actionLabel: 'Undo', onAction: () => unmark(id), durationMs: 0 })
+        } else showToast({ label: `Mark this block as ${s.word}?`, type: 'neutral', actionLabel: 'Mark', onAction: () => mark(id, words, s.word), durationMs: 10_000 })
       }, 900)
     }
     root.addEventListener('input', read)
     return () => (root.removeEventListener('input', read), clearTimeout(t))
   })
-  useEffect(() => {
-    if (!suggestion || suggestion.sure) return
-    const t = setTimeout(() => setSuggestion(undefined), 10_000)
-    return () => clearTimeout(t)
-  }, [suggestion])
-  const labels = Object.fromEntries(Object.entries(marks).flatMap(([id, m]) => (m && drawsLine(m) && (textOf[id] || typed.includes(id)) ? [[id, m.word]] : [])))
-  const opened = open ? ITEM_OF[open] : undefined
-  const hover = useMarkHover(labels, 'gutter')
+
+  const labels = Object.fromEntries(Object.entries(marks).flatMap(([id, m]) => (m && drawsLine(m) && (textOf[id] || id in typed) ? [[id, m.word]] : [])))
+  // A block's menu: Mark as…, or Open and, apart and last, Delete highlight in the look of that menu's own Delete
+  // (Katerina, 29 Nov, Q3: red, its bin icon, after a line; the kit adds Leaf's rows only after Comment).
+  const blockRows = (id: string) => (
+    <>
+      <MarkAsRows mark={marks[id]} onMark={(w) => mark(id, sourceOf(id).words, w)} onOpen={() => openItem(id)} />
+      {drawsLine(marks[id]) && (
+        <>
+          <MenuSeparator />
+          <MenuItem label="Delete highlight" destructive leading={<IconTrash size={16} stroke={1.5} />} onClick={() => unmark(id)} />
+        </>
+      )}
+    </>
+  )
+  // A comment's and a reply's, as Peek's message: the rows in its ⋯, Delete highlight before Delete, the chip after the
+  // time; a thread's marked replies inside its comment.
+  const commentHooks = {
+    menu: (id: string, body: string) => <MarkAsRows mark={marks[id]} onMark={(w) => mark(id, body, w)} onOpen={() => openItem(id)} />,
+    menuAfter: (id: string) => <MarkAfterRows mark={marks[id]} onUnmark={() => unmark(id)} />,
+    below: (id: string) => {
+      const lines: MarkedReply[] = SIDEBAR_REPLIES.filter(() => id === SIDEBAR).flatMap((r) => {
+        const m = marks[r.id]
+        return m && drawsLine(m) ? [{ id: r.id, name: NAMES[r.by] ?? 'Someone', picture: PICTURES[NAMES[r.by] ?? ''], text: r.body, time: whenOf(r.at, Date.now()), mark: m, by: markerOf() }] : []
+      })
+      return lines.length ? <MarkedLines replies={lines} onOpenItem={(r) => openItem(r.id)} /> : null
+    },
+    wrap: (id: string, card: ReactNode) => {
+      const m = marks[id]
+      return <InHeader label={m && drawsLine(m) ? <MarkChip word={m.word} tooltip={tipOf(m, markerOf())} onOpen={() => openItem(id)} /> : null}>{card}</InHeader>
+    },
+  }
   return (
-    <ConceptBlockRows.Provider value={(id) => rows(id, textOf[id] ?? '')}>
-      <ConceptComment.Provider value={{ menu: (id, body) => rows(id, body), wrap: (id, card) => <MarkedLine mark={marks[id]}>{card}</MarkedLine> }}>
-        <ConceptSide.Provider value={opened ? <ItemPanel key={opened.id} item={opened} onClose={() => setOpen(undefined)} /> : null}>
-          <style>{blockLineCss(labels, changed, 'gutter')}</style>
-          {hover}
-          {/* @estiva-escape(no-raw-interactive): concept only, the margin label is CSS on the editor's own block, so its click is read here */}
-          <div ref={page} className="contents" onClickCapture={(e) => { const id = markedBlockAt(e, labels); if (id) setOpen(id) }}>
+    <ConceptBlockRows.Provider value={blockRows}>
+      <ConceptComment.Provider value={commentHooks}>
+        <ConceptSide.Provider value={opened ? <ItemPanel key={opened.id} item={opened} me={viewer === KATERINA ? 'katerina' : 'miky'} onClose={() => setOpened(undefined)} /> : null}>
+          <style>{blockWashCss(labels, changed)}</style>
+          <div ref={page} className="contents">
             {children}
           </div>
+          <BlockMarkButtons root={page} marks={labels} onOpen={openItem} />
           {picker}
-          {suggestion ? (
-            <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2">
-              {suggestion.sure ? (
-                <Toast label={`Suggested: this block is marked as ${suggestion.word}.`} type="success" actionLabel="Undo" onAction={() => (unmark(suggestion.id), setSuggestion(undefined))} />
-              ) : (
-                <Toast label={`Mark this block as ${suggestion.word}?`} type="neutral" actionLabel="Mark" onAction={() => (mark(suggestion.id, suggestion.text, suggestion.word), setSuggestion(undefined))} />
-              )}
-            </div>
-          ) : (
-            notice && <MarkedNotice word={notice.word} team={TEAM} title={marks[notice.id]?.title} onTitle={(t) => retitle(notice.id, t)} onClose={() => setNotice(undefined)} />
+          {notice && (
+            <MarkedNotice
+              key={`${notice.id}-${notice.word}`}
+              word={notice.word}
+              team={TEAM}
+              title={marks[notice.id]?.title}
+              onTitle={(t) => retitle(notice.id, t)}
+              onOpen={() => openItem(notice.id)}
+              onClose={() => setNotice(undefined)}
+            />
           )}
         </ConceptSide.Provider>
       </ConceptComment.Provider>
@@ -221,11 +331,11 @@ const meta = {
   title: 'Concept/Insights, Journal and Risks',
   component: FilePage,
   parameters: { layout: 'fullscreen' },
-  args: { file: navigationNotes(), loading: false },
+  args: { file: navigationNotes(), loading: false, folders: FOLDERS },
   // The relay's answers, handed in as Pages/File page does. Miky is reading, unless a story says Katerina.
   beforeEach: ({ args, parameters }) => {
     const file = args.file
-    if (file) mocked(useThreads).mockReturnValue(threads(file))
+    if (file) mocked(useThreads).mockReturnValue(threads(file, !!parameters.replies))
     mocked(viewerPubkey).mockReturnValue(parameters.viewer ?? MIKY)
     mocked(query).mockImplementation(async (filters) =>
       filters.some((f) => Array.isArray(f.kinds) && f.kinds.includes(0)) ? PROFILES : file ? answer(factsOf(file), filters) : [],
@@ -233,11 +343,13 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <ToastProvider>
-        <div className="flex h-screen flex-col">
-          <Story />
-        </div>
-      </ToastProvider>
+      <AppProvider navigate={() => undefined} pictureFor={(name) => PICTURES[name]}>
+        <ToastProvider>
+          <div className="flex h-screen flex-col">
+            <Story />
+          </div>
+        </ToastProvider>
+      </AppProvider>
     ),
   ],
 } satisfies Meta<typeof FilePage>
@@ -245,13 +357,39 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const page = (props: Parameters<typeof Marking>[0]['blocks'], more: Omit<Parameters<typeof Marking>[0], 'children' | 'blocks'> = {}) => (args: Story['args']) => (
-  <Marking blocks={props} {...more}>
-    <FilePage {...(args as Parameters<typeof FilePage>[0])} />
-  </Marking>
-)
+/** The page in Leaf's frame, the concept's hooks around it; `viewer` is who reads it. */
+const page =
+  (blocks: Record<string, Mark>, more: Omit<Parameters<typeof Marking>[0], 'children' | 'blocks' | 'viewer'> = {}) =>
+  (args: Story['args'], { parameters }: { parameters: { viewer?: string } }) => {
+    const viewer = parameters.viewer ?? MIKY
+    return (
+      <LeafFrame teams={TEAMS} yours={[FOLDER, DESIGN]} initiatives={INITIATIVES} open={navigationNotes()} me={NAMES[viewer]} picture={PICTURES[NAMES[viewer]]}>
+        <Marking blocks={blocks} viewer={viewer} {...more}>
+          <FilePage {...(args as Parameters<typeof FilePage>[0])} />
+        </Marking>
+      </LeafFrame>
+    )
+  }
 
-/** A whole paragraph marked as an Insight: its label sits in the right margin, level with its first line, clear of the ⠿ handle. */
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** A story whose marked block sits low on the page scrolls it into view as it opens, the page in Leaf's frame being shorter. */
+const showBlock =
+  (id: string) =>
+  async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const block = await waitFor(
+      () => {
+        const el = canvasElement.querySelector(`[data-block-id="${id}"]`)
+        if (!el) throw new Error('the page is not drawn yet')
+        return el
+      },
+      { timeout: 8000 },
+    )
+    await pause(300)
+    block.scrollIntoView({ block: 'center' })
+  }
+
+/** A whole paragraph marked as an Insight: its button sits in the right margin, level with its first line, clear of the ⠿ handle. */
 export const MarkedParagraph: Story = { render: page({ n1: marked('insight', 'Insight', item('i4').title, 'accepted') }) }
 
 /** A bullet list and a checklist, each marked whole: an Insight on the list, an Update on the checklist. */
@@ -265,35 +403,89 @@ export const MarkedTable: Story = { render: page({ n3: marked('insight', 'Insigh
 /** Two callouts: the warning marked as a Question (a Risk), the note as a Decision (a Journal entry). */
 export const MarkedCallouts: Story = {
   render: page({ n5: marked('risk', 'Question', item('r3').title, 'open'), n6: marked('journal', 'Decision', item('j1').title, 'proposed') }),
+  play: showBlock('n5'),
+}
+
+/**
+ * The block menu's Mark as, opened: Highlight first, then the seven words, each with the symbol that marks it as you
+ * write, in the kit's key; the row's own key, Ctrl ., beside its arrow (as Peek's message menu).
+ */
+export const MarkAsMenu: Story = {
+  render: page({}),
+  play: async ({ canvasElement }) => {
+    const block = await waitFor(() => {
+      const el = canvasElement.querySelector('[data-block-id="n2"]')
+      if (!el) throw new Error('the page is not drawn yet')
+      return el as HTMLElement
+    }, { timeout: 8000 })
+    await pause(600)
+    await userEvent.hover(block)
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Block menu' }))
+    await userEvent.hover(await within(document.body).findByText('Mark as', { exact: true }))
+  },
+}
+
+/**
+ * Trial (Miky, 19 Nov): mark as you write. The story writes it itself as it opens: a new line after the last paragraph,
+ * `?` alone on it and Enter — the `?` goes, the line wears Question in the margin and the notice opens — then the
+ * line's words. To try it by hand: click at the end of any paragraph, press Enter for a new block, type `?` alone and
+ * press Enter. Or press Ctrl/⌘ + . in any block and type a symbol (`!` `*` `?` `[]` `=` `:` `~` `!!`) or pick a row.
+ */
+export const MarkAsYouWrite: Story = {
+  render: page({}),
+  play: async ({ canvasElement }) => {
+    const el = await waitFor(() => {
+      // The body's editor: the one holding the blocks (the title is an editor of its own).
+      const pm = canvasElement.querySelector('[data-block-id="n7"]')?.closest('.ProseMirror') as (HTMLElement & { editor?: Editor }) | null
+      if (!pm?.editor) throw new Error('the page is not drawn yet')
+      return pm
+    }, { timeout: 8000 })
+    await pause(600)
+    const editor = el.editor!
+    editor.chain().focus('end').splitBlock().insertContent('?').run()
+    await pause(300)
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await pause(400)
+    editor.chain().focus('end').insertContent('Who moves the files once Folders are gone?').run()
+  },
 }
 
 /**
  * Trial (Miky, 19 Nov): the list highlighted, not sorted yet (grey: its block menu offers Sort as…), and the checklist
  * marked as a To-do (green), which Ship then lists under the project's Scope to decide.
  */
-/**
- * Trial (Miky, 19 Nov): mark as you write. Click at the end of any paragraph, press Enter for a new block, type `?`
- * alone and press Enter: the symbol goes and the block wears Question in the margin. Or press Ctrl/⌘ + . in any
- * block and type a symbol (`!` `*` `?` `[]` `=` `:` `~` `!!`) or pick a row.
- */
-export const MarkAsYouWrite: Story = { render: page({}) }
-
 export const MarkedHighlightAndToDo: Story = {
   render: page({ n2: marked('highlight', 'Highlight', 'Are there highlights the seven words don’t cover?', 'proposed'), n4: marked('todo', 'To-do', 'Finish the checklist before the prototype review', 'open') }),
+  play: showBlock('n3'),
 }
 
 /** A marked callout above a paragraph changed since your last visit: "Question" in red, "Changed" in grey, both in the margin. */
-export const MarkedBesideChanged: Story = { render: page({ n5: marked('risk', 'Question', item('r3').title, 'open') }, { changed: ['n7'] }) }
+export const MarkedBesideChanged: Story = { render: page({ n5: marked('risk', 'Question', item('r3').title, 'open') }, { changed: ['n7'] }), play: showBlock('n6') }
 
 /** The label opened: the Decision beside the page, in the comments' place; ✕ brings the comments back. */
 export const MarkOpenBeside: Story = { render: page({ n6: marked('journal', 'Decision', item('j1').title, 'proposed'), n3: marked('insight', 'Insight', TABLE_INSIGHT.title, 'proposed') }, { open: 'n6' }) }
 
-/** A comment marked as an Insight (its line around the card); the others offer Mark as… in their ⋯. */
+/** A comment marked as an Insight: its chip after the time, as Peek's message wears it; the others offer Mark as… in their ⋯. */
 export const MarkedComment: Story = { render: page({}, { comments: { [SIDEBAR]: marked('insight', 'Insight', item('i2').title, 'proposed') } }) }
 
+/**
+ * Bubble up, as Peek's thread (Katerina, 29 Nov, point 6): Katerina's decision and Miky's concern in the thread under
+ * Miky's comment were marked, so they show inside his comment, one line each, with the thread's replies row under them.
+ */
+export const MarkedReplies: Story = { parameters: { replies: true }, render: page({}, { comments: REPLY_MARKS() }) }
+
+/** The thread opened under its comment, as Leaf opens one: every reply, the marked ones with their chips after the time; the lines step aside. */
+export const MarkedRepliesOpen: Story = {
+  parameters: { replies: true },
+  render: page({}, { comments: REPLY_MARKS() }),
+  play: async ({ canvasElement }) => {
+    await pause(600)
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: /^5 replies/ }))
+  },
+}
+
 /** The last paragraph was marked as a Concern and that Risk was Rejected: drawn unmarked, no label, and its menu offers Mark as… again. */
-export const RejectedLeavesNoLabel: Story = { render: page({ n7: marked('risk', 'Concern', item('r5').title, 'rejected') }) }
+export const RejectedLeavesNoLabel: Story = { render: page({ n7: marked('risk', 'Concern', item('r5').title, 'rejected') }), play: showBlock('n7') }
 
-/** Katerina reading her own page: the list Miky marked as an Insight shows the same label to her, Unmark in its menu. */
+/** Katerina reading her own page: the list Miky marked as an Insight shows the same label to her, Delete highlight in its menu. */
 export const KaterinasView: Story = { parameters: { viewer: KATERINA }, render: page({ n2: marked('insight', 'Insight', item('i1').title, 'proposed') }) }
-

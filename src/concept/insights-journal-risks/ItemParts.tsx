@@ -8,8 +8,9 @@
  * Reuses: the kit's Card, StatusMark, Button, IconButton, Avatar, MetaText, EmptyState, Tabs.
  */
 import { Fragment, useState, type ReactNode } from 'react'
-import { IconExternalLink, IconFileText, IconTrash, IconX } from '@tabler/icons-react'
-import { Avatar, Button, Card, EmptyState, IconButton, MetaText, SkeletonList, StatusMark, Tabs } from '@estiva-app/ui'
+import { IconExternalLink, IconFileText, IconTrash } from '@tabler/icons-react'
+import { Avatar, Button, Card, EmptyState, IconButton, QuotedLine, SkeletonList, StatusMark, Tabs } from '@estiva-app/ui'
+import { Quiet } from './PanelParts'
 import { QUESTION_COLOUR, TYPE_META, statusOption, wordIcon, wordTone, type ItemType, type Status } from './MarkAs'
 import { CATEGORIES, type Item, type Source } from './fixtures'
 
@@ -35,15 +36,16 @@ export function metaLine(item: Item) {
  * suggested insight says Add: it is added to the Insights, not accepted (Miky, 17 Nov).
  */
 export function AcceptReject({ onAnswer, waitingOn, label = 'Add' }: { onAnswer?: (accept: boolean) => void; waitingOn?: string; label?: string }) {
-  if (waitingOn) return <MetaText tone="muted">Waiting for {waitingOn}</MetaText>
+  if (waitingOn) return <Quiet>Waiting for {waitingOn}</Quiet>
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <Button size="small" variant="primary" onClick={() => onAnswer?.(true)}>
+      {/* Katerina, 29 Nov (Q4): two small buttons, one secondary and one text only, in Jan's words. */}
+      <Button size="small" variant="outlined" onClick={() => onAnswer?.(true)}>
         {label}
       </Button>
-      <IconButton variant="muted" tooltip="Reject" aria-label="Reject" onClick={() => onAnswer?.(false)}>
-        <IconX size={16} stroke={1.5} />
-      </IconButton>
+      <Button size="small" variant="muted" onClick={() => onAnswer?.(false)}>
+        Reject
+      </Button>
     </div>
   )
 }
@@ -86,9 +88,9 @@ export function ItemEntry({ item, me = 'miky', onOpen, selected }: { item: Item;
           <span className="shrink-0 text-body-2 font-medium text-text-primary">{authorOf(item).name}</span>
           <ItemTag item={item} />
           <span className="min-w-0 truncate">
-            <MetaText tone="muted">
+            <Quiet>
               {item.at} · {where}
-            </MetaText>
+            </Quiet>
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {proposed ? (
@@ -179,7 +181,7 @@ function Artifact({ artifact }: { artifact: NonNullable<Item['artifact']> }) {
         <IconFileText size={16} stroke={1.5} className="shrink-0 text-text-secondary" />
         <span className="shrink-0 text-body-2 font-medium text-text-primary">{artifact.title}</span>
         <span className="min-w-0 truncate">
-          <MetaText tone="muted">{artifact.caption}</MetaText>
+          <Quiet>{artifact.caption}</Quiet>
         </span>
       </div>
     </Card>
@@ -291,11 +293,11 @@ export function ListStateView({ state, type, children }: { state: ListState; typ
 export function SourceAsMarked({ source }: { source?: Source }) {
   const [showNow, setShowNow] = useState(false)
   if (!source)
-    return <MetaText tone="muted">Typed by hand — no message, comment or block behind it.</MetaText>
+    return <Quiet>Typed by hand — no message, comment or block behind it.</Quiet>
   return (
-    <figure className="flex flex-col gap-2 rounded-lg border border-border-default p-3">
+    <Card fill="inset" className="flex flex-col gap-2 px-4 py-3">
       {/* Two lines beside the avatar and an icon to open it, so it fits the 384px panel (it was cramped on one line). */}
-      <figcaption className="flex items-start gap-2">
+      <div className="flex items-start gap-2">
         <span className="mt-0.5 flex shrink-0">
           <Avatar name={source.author.name} size={20} />
         </span>
@@ -304,9 +306,9 @@ export function SourceAsMarked({ source }: { source?: Source }) {
             {source.author.name}’s {source.what}
           </span>
           <span className="min-w-0 truncate">
-            <MetaText tone="muted">
+            <Quiet>
               in {source.app} · {source.place}
-            </MetaText>
+            </Quiet>
           </span>
         </span>
         {!source.gone && (
@@ -314,23 +316,23 @@ export function SourceAsMarked({ source }: { source?: Source }) {
             <IconExternalLink size={16} stroke={1.5} />
           </IconButton>
         )}
-      </figcaption>
+      </div>
       {/* An item points, never copies (record #448): a deleted source shows that it was deleted, and no words. */}
       {source.gone ? (
-        <MetaText tone="muted">
+        <Quiet>
           <IconTrash size={12} stroke={1.5} className="mr-1 inline" />
           This {source.what} was deleted. The item keeps its own title and details.
-        </MetaText>
+        </Quiet>
       ) : (
-        <blockquote className="border-l-2 border-border-default pl-3 text-body-2 text-text-primary">{showNow && source.now ? source.now : source.quote}</blockquote>
+        <QuotedLine words={showNow && source.now ? source.now : source.quote} state={source.now && !showNow ? 'reworded' : 'here'} />
       )}
       {source.gone ? null : source.now ? (
         <Button size="small" variant="muted" onClick={() => setShowNow((v) => !v)}>
           {showNow ? 'Show as marked' : 'Edited since marked — show it now'}
         </Button>
       ) : (
-        <MetaText tone="muted">As marked</MetaText>
+        <Quiet>As marked</Quiet>
       )}
-    </figure>
+    </Card>
   )
 }

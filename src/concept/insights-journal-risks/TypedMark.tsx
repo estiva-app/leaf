@@ -147,11 +147,9 @@ export function useTypedMark(
   }, [picker])
 
   if (!picker) return null
-  // The symbol at the row's right edge, as every Mark as menu has it (Miky, 19 Nov); the kit's picker rows take an
-  // `aside` beside the label only, so the concept pushes it right; the build gives SuggestionMenu's row a `trailing`.
+  // Each symbol at the row's right edge as a key, the kit picker's own `shortcut` (Katerina, 29 Nov, Q4: as the Mark as
+  // menu and the kit's own `/` menu draw theirs).
   return (
-    <>
-    <style>{`[aria-label="Mark as"] .items-baseline>span:last-child{margin-left:auto}`}</style>
     <SuggestionMenu<MarkWord>
       rect={picker.rect}
       editorElement={root.current}
@@ -160,10 +158,9 @@ export function useTypedMark(
       maxHeight="max-h-96"
       sections={[{ items: ['Highlight'] }, { items: WORDS }]}
       itemKey={(w) => w}
-      row={(w) => ({ label: w, aside: SYMBOL[w], leading: <span style={wordTone(w)}>{wordIcon(w)}</span> })}
+      row={(w) => ({ label: w, shortcut: SYMBOL[w], leading: <span style={wordTone(w)}>{wordIcon(w)}</span> })}
       onSelect={(w) => (setPicker(undefined), mark.current(w, picker.el))}
       handle={handle}
     />
-    </>
   )
 }

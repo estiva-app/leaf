@@ -7,11 +7,11 @@
  * team, its issue or project, and a title started from its first line, edited in the notice, which offers Open. A marked block or message
  * has a thin line in its type's colour; "changed since your last visit" a neutral grey one.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { IconAlertTriangle, IconBarrierBlock, IconBulb, IconExternalLink, IconHelpCircle, IconHighlight, IconNotebook, IconSquareCheck, IconTrash, IconX } from '@tabler/icons-react'
-import { Button, Card, EditableText, IconButton, MenuItem, MenuSeparator, MenuSub, MetaText, Toast, Tooltip, WithTooltip, type PickerOption } from '@estiva-app/ui'
+import { IconAlertTriangle, IconBarrierBlock, IconBulb, IconHelpCircle, IconHighlight, IconNotebook, IconSquareCheck, IconX } from '@tabler/icons-react'
+import { Button, Card, EditableText, IconButton, Kbd, Link, MenuItem, MenuSeparator, MenuSub, Tooltip, WithTooltip, cn, useToast, type ChipType, type PickerOption } from '@estiva-app/ui'
 
 /**
  * TRIAL (Miky, 19 Nov, to judge on this prototype; no record yet): a fourth type, To-do (a light task anyone marks, made
@@ -40,20 +40,40 @@ export const SYMBOL: Record<MarkWord, string> = { Highlight: '!', Insight: '*', 
 /** The key that opens Mark as at the caret (a placeholder until the shortcut strategy), as this computer writes it. */
 export const MARK_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ .' : 'Ctrl .'
 /**
- * The Mark as row shows MARK_KEY before its chevron, plain and muted as Linear's "Status  S ▸" (Miky, 19 Nov: visible,
- * so people learn it). The kit's MenuSub takes no shortcut yet, so the concept draws it with CSS on the row that holds
- * the marker below; the build adds `shortcut` to MenuSub.
+ * "Mark as"'s key, the kit's Kbd before the row's chevron, as Resolve shows its own (Katerina, 29 Nov: keep it, in the
+ * kit's Kbd). The kit's MenuSub takes no shortcut and this prototype makes no kit release, so the concept puts the
+ * Kbd into the row it is drawn in.
  */
-const MARK_ROW_CSS = `button:has(> * [data-mark-as-row]),button:has([data-mark-as-row]){position:relative}button:has([data-mark-as-row])>span:last-child{order:3}button:has([data-mark-as-row])::after{content:"${MARK_KEY}";order:2;font-size:12px;line-height:16px;color:var(--text-muted);white-space:nowrap}`
+function SubRowKey({ keys }: { keys: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const row = ref.current?.closest('button')
+    const edge = row?.lastElementChild
+    if (!row || !edge) return
+    const el = document.createElement('span')
+    el.style.display = 'flex'
+    row.insertBefore(el, edge)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- concept only: the host exists only once the row has drawn.
+    setHost(el)
+    return () => el.remove()
+  }, [])
+  // @estiva-escape(no-rebuilt-behaviour): concept only, not a layer: it puts the kit's Kbd into MenuSub's row, which has no shortcut slot yet
+  const placed = host ? createPortal(<Kbd>{keys}</Kbd>, host) : null
+  return (
+    <span ref={ref} className="hidden">
+      {placed}
+    </span>
+  )
+}
 /** The symbol at a row's right edge as plain muted text, no key chip (Miky, 19 Nov: subtle, as Linear's menus). */
-export const symbolHint = (word: MarkWord) => <MetaText tone="muted">{SYMBOL[word]}</MetaText>
 
-export const TYPE_META: Record<ItemType, { label: string; plural: string; tab: string; line: string; text: string; icon: (size?: number) => ReactNode }> = {
-  insight: { label: 'Insight', plural: 'Insights', tab: 'Insights', line: 'border-warning-default', text: 'text-warning-default', icon: (s = 16) => <IconBulb size={s} stroke={1.5} /> },
-  journal: { label: 'Journal entry', plural: 'Journal entries', tab: 'Journal', line: 'border-info-default', text: 'text-info-default', icon: (s = 16) => <IconNotebook size={s} stroke={1.5} /> },
-  risk: { label: 'Risk', plural: 'Risks', tab: 'Risks & questions', line: 'border-error-default', text: 'text-error-default', icon: (s = 16) => <IconAlertTriangle size={s} stroke={1.5} /> },
-  todo: { label: 'To-do', plural: 'To-dos', tab: 'To-dos', line: 'border-success-default', text: 'text-success-default', icon: (s = 16) => <IconSquareCheck size={s} stroke={1.5} /> },
-  highlight: { label: 'Highlight', plural: 'Highlights', tab: 'Highlights', line: 'border-border-strong', text: 'text-text-secondary', icon: (s = 16) => <IconHighlight size={s} stroke={1.5} /> },
+export const TYPE_META: Record<ItemType, { label: string; plural: string; tab: string; line: string; text: string; icon: (size?: number, stroke?: number) => ReactNode }> = {
+  insight: { label: 'Insight', plural: 'Insights', tab: 'Insights', line: 'border-warning-default', text: 'text-warning-default', icon: (s = 16, w = 1.5) => <IconBulb size={s} stroke={w} /> },
+  journal: { label: 'Journal entry', plural: 'Journal entries', tab: 'Journal', line: 'border-info-default', text: 'text-info-default', icon: (s = 16, w = 1.5) => <IconNotebook size={s} stroke={w} /> },
+  risk: { label: 'Risk', plural: 'Risks', tab: 'Risks & questions', line: 'border-error-default', text: 'text-error-default', icon: (s = 16, w = 1.5) => <IconAlertTriangle size={s} stroke={w} /> },
+  todo: { label: 'To-do', plural: 'To-dos', tab: 'To-dos', line: 'border-success-default', text: 'text-success-default', icon: (s = 16, w = 1.5) => <IconSquareCheck size={s} stroke={w} /> },
+  highlight: { label: 'Highlight', plural: 'Highlights', tab: 'Highlights', line: 'border-border-strong', text: 'text-text-secondary', icon: (s = 16, w = 1.5) => <IconHighlight size={s} stroke={w} /> },
 }
 
 /**
@@ -70,9 +90,63 @@ export const wordColour = (word: MarkWord): string => (word === 'Question' ? QUE
  */
 export const wordTone = (word: MarkWord, prop: 'color' | 'borderColor' | 'backgroundColor' = 'color') => ({ [prop]: wordColour(word) })
 
+/** Each word's type, in the kit Chip's types (Katerina, 29 Nov: Jan's colours). */
+export const CHIP_TYPE: Record<MarkWord, ChipType> = { Highlight: 'neutral', Insight: 'warning', Question: 'warning', 'To-do': 'success', Decision: 'info', Update: 'info', Concern: 'error', Blocker: 'error' }
+
+/**
+ * The small chip's tint per type (Katerina, 29 Nov: custom for now — much smaller than the kit's Chip, no mono, Jan's
+ * icons and colours kept): the kit Chip's own muted tints and type colours, without its outline and glow.
+ */
+const SMALL_CHIP_CLASSES: Record<ChipType, string> = {
+  neutral: 'bg-bg-inset text-text-secondary',
+  brand: 'bg-accent-muted text-accent-text',
+  info: 'bg-info-muted text-info-default',
+  warning: 'bg-warning-muted text-warning-default',
+  success: 'bg-success-muted text-success-default',
+  error: 'bg-error-muted text-error-default',
+}
+
+/** The word as a small chip: 16px tall, the chip size (11px) in the body font, a 10px icon. */
+function SmallChip({ word }: { word: MarkWord }) {
+  return (
+    <span className={cn('inline-flex h-4 shrink-0 items-center gap-1 rounded-full px-1.5 text-chip leading-none', SMALL_CHIP_CLASSES[CHIP_TYPE[word]])}>
+      {/* A 2px line at 10px (the house 1.5 drew a 0.6px line here, fainter than one screen pixel): departs from Tabler at 1.5, chips only. */}
+      {wordIcon(word, 10, 2)}
+      {word}
+    </span>
+  )
+}
+
+/** A highlight's chip, small; a link that opens the item when it has one (Katerina, 29 Nov, point 5). */
+export function MarkChip({ word, tooltip, onOpen }: { word: MarkWord; tooltip?: string; onOpen?: () => void }) {
+  const chip = onOpen ? (
+    <Link
+      href="#"
+      variant="plain"
+      className="flex shrink-0"
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onOpen()
+      }}
+    >
+      <SmallChip word={word} />
+    </Link>
+  ) : (
+    <SmallChip word={word} />
+  )
+  return tooltip ? (
+    <WithTooltip label={tooltip} wrapperClassName="flex shrink-0">
+      {chip}
+    </WithTooltip>
+  ) : (
+    chip
+  )
+}
+
 /** A word's own icon where its type's would blur them (Miky, 16 Nov: Concern, Question and Blocker each need their own). */
-export const wordIcon = (word: MarkWord, size = 16): ReactNode =>
-  word === 'Question' ? <IconHelpCircle size={size} stroke={1.5} /> : word === 'Blocker' ? <IconBarrierBlock size={size} stroke={1.5} /> : TYPE_META[TYPE_OF[word]].icon(size)
+export const wordIcon = (word: MarkWord, size = 16, stroke = 1.5): ReactNode =>
+  word === 'Question' ? <IconHelpCircle size={size} stroke={stroke} /> : word === 'Blocker' ? <IconBarrierBlock size={size} stroke={stroke} /> : TYPE_META[TYPE_OF[word]].icon(size, stroke)
 
 /** Each type's own statuses on the shared stages (record every-app-relies-on-an-items-stage…): Rejected from Proposed for all three. */
 export type Status = 'proposed' | 'accepted' | 'open' | 'outdated' | 'superseded' | 'resolved' | 'rejected' | 'done' | 'dropped'
@@ -127,23 +201,23 @@ export const drawsLine = (mark?: Mark) => !!mark && mark.status !== 'rejected'
  * highlight (Miky, 19 Nov: anyone may delete one; it narrows to its marker and its source's author, who are told).
  * `refused` is a source whose readers differ from any team's (a DM, a private team): no row at all, never a refusal after.
  */
-export function MarkAsRows({ mark, onMark, onOpen, onUnmark, refused = false }: { mark?: Mark; onMark?: (word: MarkWord) => void; onOpen?: () => void; onUnmark?: () => void; refused?: boolean }) {
+export function MarkAsRows({ mark, onMark, onOpen, refused = false }: { mark?: Mark; onMark?: (word: MarkWord) => void; onOpen?: () => void; refused?: boolean }) {
   if (refused) return null
   // Mark as ▸ Highlight first, then the seven words; on a Highlight, Sort as ▸ the seven words.
   const words = (label: 'Mark as' | 'Sort as') => (
     <MenuSub
       label={label}
       leading={
-        <span className="flex" data-mark-as-row={label === 'Mark as' ? '' : undefined}>
-          {label === 'Mark as' && <style>{MARK_ROW_CSS}</style>}
-          <IconBulb size={16} stroke={1.5} className="text-text-secondary" />
+        <span className="flex">
+          <IconHighlight size={16} stroke={1.5} className="text-text-secondary" />
+          {label === 'Mark as' && <SubRowKey keys={MARK_KEY} />}
         </span>
       }
     >
-      {label === 'Mark as' && <MenuItem label="Highlight" trailing={symbolHint('Highlight')} leading={<span style={wordTone('Highlight')}>{wordIcon('Highlight')}</span>} onClick={() => onMark?.('Highlight')} />}
+      {label === 'Mark as' && <MenuItem label="Highlight" shortcut={SYMBOL.Highlight} leading={<span style={wordTone('Highlight')}>{wordIcon('Highlight')}</span>} onClick={() => onMark?.('Highlight')} />}
       {label === 'Mark as' && <MenuSeparator />}
       {WORDS.map((word) => (
-        <MenuItem key={word} label={word} trailing={symbolHint(word)} leading={<span style={wordTone(word)}>{wordIcon(word)}</span>} onClick={() => onMark?.(word)} />
+        <MenuItem key={word} label={word} shortcut={SYMBOL[word]} leading={<span style={wordTone(word)}>{wordIcon(word)}</span>} onClick={() => onMark?.(word)} />
       ))}
     </MenuSub>
   )
@@ -151,12 +225,21 @@ export function MarkAsRows({ mark, onMark, onOpen, onUnmark, refused = false }: 
     return (
       <>
         {isUnsorted(mark.word) && words('Sort as')}
-        <MenuItem label={`Open ${mark.word}`} leading={<span style={wordTone(mark.word)}>{wordIcon(mark.word)}</span>} trailing={<IconExternalLink size={14} stroke={1.5} className="text-text-secondary" />} onClick={onOpen} />
-        {/* Anyone may delete a highlight, and it leaves no trace where it was (Miky, 19 Nov): the one word for taking a mark off. */}
-        <MenuItem label="Delete highlight" destructive leading={<IconTrash size={16} stroke={1.5} />} onClick={onUnmark} />
+        {/* No leading icon (Katerina, 29 Nov). */}
+        <MenuItem label={`Open ${mark.word}`} onClick={onOpen} />
       </>
     )
   return words('Mark as')
+}
+
+/**
+ * A marked message's Delete highlight, in the menu's last rows before Delete (the kit card's `menuAfter`): destructive
+ * and without an icon, as Peek's own Delete (Katerina, 29 Nov, point 10). Anyone may delete a highlight, and it leaves
+ * no trace where it was (Miky, 19 Nov).
+ */
+export function MarkAfterRows({ mark, onUnmark, refused = false }: { mark?: Mark; onUnmark?: () => void; refused?: boolean }) {
+  if (refused || !drawsLine(mark)) return null
+  return <MenuItem label="Delete highlight" destructive onClick={onUnmark} />
 }
 
 /**
@@ -168,30 +251,49 @@ export function MarkAsRows({ mark, onMark, onOpen, onUnmark, refused = false }: 
  */
 export function MarkedNotice({ word, team, about, title, onTitle, onOpen, onClose }: { word: MarkWord; team: string; about?: string; title?: string; onTitle?: (title: string) => void; onOpen?: () => void; onClose?: () => void }) {
   const where = about ?? team
-  if (title === undefined)
-    return (
-      <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2">
-        <Toast label={isUnsorted(word) ? `Highlighted in ${where}.` : `Marked as ${word} in ${where}.`} type="success" actionLabel="Open" onAction={() => (onOpen?.(), onClose?.())} />
-      </div>
-    )
+  if (title === undefined) return <ToastOnce label={isUnsorted(word) ? `Highlighted in ${where}.` : `Marked as ${word} in ${where}.`} type="success" actionLabel="Open" onAction={onOpen} onClose={onClose} />
+  // Jan's notice that holds the title: where the kit's toasts stand, bottom-left, 16px in (its ToastProvider's place).
   return (
-    <div className="fixed bottom-6 left-1/2 z-50 w-[28rem] -translate-x-1/2">
+    <div className="fixed bottom-4 left-4 z-[100] w-[28rem]">
       <Card>
         <div className="flex flex-col gap-2 p-3">
+          {/* As the kit's toast says it (Katerina, 29 Nov): its line in body-2, not mono; Open its outlined button. */}
           <div className="flex items-center gap-2">
-            <span style={wordTone(word)}>{wordIcon(word)}</span>
-            <MetaText>{isUnsorted(word) ? `Highlighted in ${where}` : `Marked as ${word} in ${where}`}</MetaText>
-            <span className="ml-auto flex items-center gap-1">
-              <Button variant="muted" size="small" onClick={() => (onOpen?.(), onClose?.())}>Open</Button>
-              <IconButton tooltip="Close" onClick={onClose}><IconX size={16} /></IconButton>
+            <span className="flex shrink-0" style={wordTone(word)}>
+              {wordIcon(word, 14)}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-body-2 text-text-primary">{isUnsorted(word) ? `Highlighted in ${where}` : `Marked as ${word} in ${where}`}</span>
+            <span className="flex shrink-0 items-center gap-1">
+              <Button variant="outlined" size="small" onClick={() => (onOpen?.(), onClose?.())}>
+                Open
+              </Button>
+              <IconButton tooltip="Close" onClick={onClose}>
+                <IconX size={16} />
+              </IconButton>
             </span>
           </div>
-          <EditableText label="Title" value={title} placeholder="Title" onCommit={(t) => (onTitle?.(t.trim() || title), true)} />
-          <MetaText tone="muted">The title is kept in the item. The rest stays with the source.</MetaText>
+          {/* The title at the box's own size, 14px: EditableText takes the size around it. */}
+          <span className="text-body-2">
+            <EditableText label="Title" value={title} placeholder="Title" onCommit={(t) => (onTitle?.(t.trim() || title), true)} />
+          </span>
+          <span className="text-caption text-text-muted">The title is kept in the item. The rest stays with the source.</span>
         </div>
       </Card>
     </div>
   )
+}
+
+/** A toast raised once, through the kit's ToastProvider, as Peek raises every toast: bottom-left, its own timing. */
+export function ToastOnce({ label, type, actionLabel, onAction, onClose }: { label: string; type: 'success' | 'neutral'; actionLabel?: string; onAction?: () => void; onClose?: () => void }) {
+  const { showToast } = useToast()
+  useEffect(() => {
+    // A moment after the page draws: raised in the same instant, the kit's toast list is not listening yet and drops it.
+    const t = setTimeout(() => showToast({ label, type, ...(actionLabel ? { actionLabel, onAction } : {}), durationMs: 0, onClose }), 50)
+    return () => clearTimeout(t)
+    // Raised once, when it is drawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return null
 }
 
 /** The thin line beside a marked block or message, in its type's colour; hover names it. */

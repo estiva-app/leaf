@@ -1,33 +1,71 @@
 /**
- * CONCEPT — a marked block's item opened beside the page, in the comments' place (Miky, 16 Nov: "so it stays in
- * context"), as Ship opens an item beside its list and Peek a thread beside its topic: the kit's Panel, 384px, its ✕
- * closing it and bringing the comments back. The same detail as Ship's (ItemDetail), without Ship's comment column.
+ * CONCEPT — a highlight's item opened beside the page, in the comments' place (Miky, 16 Nov: "so it stays in context"),
+ * laid out as Peek's panel is (ItemBeside; Katerina, 29 Nov: "it should match how we redesign it in Peek"): the kit's
+ * Panel at Overview's width, the word's small chip as its title, ✕ bringing the comments back; the item first (title,
+ * byline, words, pickers), then what it asks of you, its details, source and uses, 24px apart (ItemFields and
+ * ItemContent, the same files as Peek's); its comments under the kit's labelled divider, each as Leaf draws a reply
+ * (the kit's ReplyCard); a comment box at the foot, 12px in, as Peek's panel has it. Never merged.
  */
+import { useState } from 'react'
 import { IconX } from '@tabler/icons-react'
-import { IconButton, Panel, ScrollArea } from '@estiva-app/ui'
-import { ItemContent, ItemFields, ItemIdentity } from './ItemDetail'
-import type { Item } from './fixtures'
+import { Divider, IconButton, Panel, ReplyCard } from '@estiva-app/ui'
+import { CommentBox } from '@estiva-app/ui/editor'
+import { whenOf } from '../../home/recent'
+import { ItemContent, ItemFields, ItemWords, fromTool } from './ItemDetail'
+import { MarkChip } from './MarkAs'
+import { Quiet } from './PanelParts'
+import { CLAUDE, KATERINA, MIKY, type Item, type Person } from './fixtures'
 
-/** The item as its list shows it: what it is, its fields, its content kind by kind, its source as marked. */
+const MINUTE = 60_000
+
+/** The item's own conversation, in the words Peek's panel gives it; an item marked just now has none yet. */
+function talkOn(item: Item): { id: string; author: Person; ago: number; text: string }[] {
+  if (fromTool(item) || item.id.startsWith('leaf-')) return []
+  if (item.word === 'Question') return [{ id: 'c1', author: KATERINA, ago: 120 * MINUTE, text: 'C keeps files where people already look for them. I’d start there.' }, { id: 'c2', author: MIKY, ago: 60 * MINUTE, text: 'B reads better for Bugs: Engineering leads it, everyone reads it.' }]
+  if (item.word === 'Blocker') return [{ id: 'c1', author: CLAUDE, ago: 24 * 60 * MINUTE, text: 'Still blocked: I can’t add Katerina to Design until this is done.' }]
+  if (item.type === 'journal') return [{ id: 'c1', author: KATERINA, ago: 20 * MINUTE, text: '@Miky why not keep Folders under each team, folded?' }]
+  return [{ id: 'c1', author: KATERINA, ago: 20 * MINUTE, text: 'Agreed, I hit this again today.' }]
+}
+
+/** The item in the comments' place: what it is, the item, its comments and a box for one more. */
 export function ItemPanel({ item, me = 'miky', onClose }: { item: Item; me?: string; onClose: () => void }) {
+  const talk = talkOn(item)
+  // When the panel opened: the comments' times are said from it, as the column says them from its read.
+  const [now] = useState(() => Date.now())
   return (
-    <div className="flex w-[384px] min-h-0 flex-1 flex-col">
-      <Panel
-        title={<ItemIdentity item={item} />}
-        actions={
-          <IconButton variant="muted" tooltip="Close" aria-label="Close" onClick={onClose}>
-            <IconX size={16} stroke={1.5} />
-          </IconButton>
-        }
-      >
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col gap-3 px-4 pb-4">
-            <span className="text-h3 text-text-primary">{item.title}</span>
-            <ItemFields key={item.id} item={item} me={me} />
-            <ItemContent item={item} me={me} />
-          </div>
-        </ScrollArea>
-      </Panel>
-    </div>
+    <Panel
+      className="min-h-0 w-96 flex-1"
+      // The kind as the small chip, as the comment wears it (Peek's panel, Katerina, 29 Nov).
+      title={<MarkChip word={item.word} />}
+      actions={
+        <IconButton variant="muted" tooltip="Close" aria-label="Close" onClick={onClose}>
+          <IconX size={16} stroke={1.5} />
+        </IconButton>
+      }
+      // The box stays at the panel's foot, 12px in, as Peek's panel has it.
+      footer={
+        <div className="p-3">
+          <CommentBox people={[]} label={`Comment on this ${item.word}`} placeholder={`Comment on this ${item.word}…`} send={async () => ({ accepted: true })} />
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-6 px-4 pb-6 pt-4">
+        <ItemFields key={item.id} item={item} me={me} title={<span className="text-h4 text-text-primary">{item.title}</span>} words={<ItemWords item={item} />} />
+        <ItemContent key={`${item.id}-${item.status}`} item={item} me={me} words={false} />
+      </div>
+      {/* Its comments, as Peek's panel opens them: the kit's labelled divider, then the cards 8px apart. */}
+      <Divider look="section" label={talk.length ? `Comments · ${talk.length}` : 'Comments'} className="px-4 py-2" />
+      <div className="flex flex-col gap-2 px-4 pb-4">
+        {talk.length ? (
+          talk.map((c) => (
+            <ReplyCard key={c.id} id={c.id} author={{ name: c.author.name, ...(c.author.bot ? { bot: true } : {}) }} time={whenOf(now - c.ago, now)} at={now - c.ago} readOnly>
+              {c.text}
+            </ReplyCard>
+          ))
+        ) : (
+          <Quiet>No comments yet</Quiet>
+        )}
+      </div>
+    </Panel>
   )
 }
