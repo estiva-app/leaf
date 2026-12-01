@@ -6,7 +6,7 @@
 import type { SignedEvent } from '@estiva-app/protocol'
 import { buildMembershipChange } from '@estiva-app/conversation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { HQ, MIKY, relay, sign } from './fixtures/topicsRelay'
+import { HQ, MIKY, relay, sign, topic } from './fixtures/topicsRelay'
 
 const people = vi.hoisted(() => ({ fail: false }))
 vi.mock('../relay/bridge', async () => {
@@ -44,5 +44,40 @@ describe('who an initiative lists', () => {
     relay.held.push(profile(ANA), sign(buildMembershipChange(ANA, 1_700_000_500_000, { file: address, folder: HQ, person: ANA, member: true })) as SignedEvent)
     people.fail = true
     await expect(readTopicPlace(initiative)).rejects.toThrow()
+  })
+})
+
+describe('an initiative an agent made lists the agent’s owner (THEJ-2)', () => {
+  /** The agent's profile as Estiva ID publishes it: `bot`, with its owner's NIP-OA tag signed by `ownerSecret`, or none. */
+  async function agentWith(owner: boolean) {
+    const { schnorr } = await import('@noble/curves/secp256k1')
+    const { sha256 } = await import('@noble/hashes/sha256')
+    const { bytesToHex, hexToBytes, utf8ToBytes } = await import('@noble/hashes/utils')
+    const ownerSecret = hexToBytes('0f'.repeat(32))
+    const ownerKey = bytesToHex(schnorr.getPublicKey(ownerSecret))
+    const agent = 'c'.repeat(64)
+    const tags = owner ? [['auth', ownerKey, '', bytesToHex(schnorr.sign(sha256(utf8ToBytes(`nostr:agent-auth:${agent}:`)), ownerSecret))]] : []
+    const made = topic(agent, 'Made by Claude', [])
+    relay.held.push(profile(ownerKey), sign({ kind: 0, pubkey: agent, created_at: 1_700_000_000, tags, content: '{"name":"Claude","bot":true}' }) as SignedEvent)
+    return { ownerKey, made }
+  }
+
+  it('lists the person the agent’s profile names as owner', async () => {
+    const { ownerKey, made } = await agentWith(true)
+    const { listed } = await readTopicPlace({ address: made, folder: HQ })
+    expect(listed.map((one) => one.pubkey)).toContain(ownerKey)
+  })
+
+  it('an agent with no owner on its profile adds nobody', async () => {
+    const { ownerKey, made } = await agentWith(false)
+    const { listed } = await readTopicPlace({ address: made, folder: HQ })
+    expect(listed.map((one) => one.pubkey)).not.toContain(ownerKey)
+  })
+
+  it('an owner taken off the agent’s newer profile is no longer listed', async () => {
+    const { ownerKey, made } = await agentWith(true)
+    relay.held.push(sign({ kind: 0, pubkey: 'c'.repeat(64), created_at: 1_700_000_100, tags: [], content: '{"name":"Claude","bot":true}' }) as SignedEvent)
+    const { listed } = await readTopicPlace({ address: made, folder: HQ })
+    expect(listed.map((one) => one.pubkey)).not.toContain(ownerKey)
   })
 })
