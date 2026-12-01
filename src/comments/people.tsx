@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KIND_MEMBERSHIP_LIST, mentionablePeople, namedProfilesOf, rosterOf, type NamedProfile } from '@estiva-app/conversation'
+import { KIND_MEMBERSHIP_LIST, mentionablePeople, namedProfilesOf, ownersOf, rosterOf, type NamedProfile, type OwnerOf } from '@estiva-app/conversation'
 import { Avatar } from '@estiva-app/ui'
 import type { MentionPerson } from '@estiva-app/ui/editor'
 import { query, viewerPubkey } from '../relay/bridge'
@@ -61,6 +61,17 @@ function readPeople(): Promise<void> {
       reading = null
     })
   return reading
+}
+
+/**
+ * Who each agent works for, from the page's one read of every profile (the one its comments column makes, joined
+ * when it is out; the last answer when there is one): a file an agent wrote has its owner in it from the start, for
+ * whoever opens it (SPEC §11.8, THEJ-2).
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-agents-owner-is-a-member-of-the-files-their-agent-writes.md
+ */
+export async function agentOwners(): Promise<OwnerOf> {
+  if (known.profiles.size === 0 || reading) await readPeople()
+  return ownersOf(known.profiles.values())
 }
 
 /**

@@ -1,6 +1,6 @@
-import { placeFilters, placeListing, type Listed } from '@estiva-app/conversation'
+import { ownersOf, placeFilters, placeListing, type Listed, type OwnerOf } from '@estiva-app/conversation'
 import type { ReadTopic } from '@estiva-app/interop'
-import type { SignedEvent } from '@estiva-app/protocol'
+import { parseProfile, type SignedEvent } from '@estiva-app/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { queryAll, viewerPubkey } from '../relay/bridge'
 
@@ -15,18 +15,31 @@ type Filter = Record<string, unknown>
 
 /** How long the people directory is kept, as Peek's pickers keep theirs. */
 const DIRECTORY_MS = 60_000
-let directory: { at: number; keys: string[] } | undefined
+let directory: { at: number; keys: string[]; ownerOf: OwnerOf } | undefined
 
 /**
  * Everyone with a published profile, kept for a minute: what an initiative's members are read by (ALO-19, ALL-8), only
  * the changes naming one of them. A failed read rejects, never answers "nobody": the count would hold only the viewer.
+ * With it, who each agent works for: an initiative an agent made lists its owner (THEJ-2).
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-membership-change-names-the-person-it-is-about.md
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-agents-owner-is-a-member-of-the-files-their-agent-writes.md
  */
-async function peopleKeys(): Promise<string[]> {
-  if (directory && Date.now() - directory.at < DIRECTORY_MS) return directory.keys
-  const keys = [...new Set((await queryAll([{ kinds: [0] }])).map((event) => event.pubkey))]
-  directory = { at: Date.now(), keys }
-  return keys
+async function readDirectory(): Promise<{ keys: string[]; ownerOf: OwnerOf }> {
+  if (directory && Date.now() - directory.at < DIRECTORY_MS) return directory
+  const profiles = await queryAll([{ kinds: [0] }])
+  const keys = [...new Set(profiles.map((event) => event.pubkey))]
+  directory = { at: Date.now(), keys, ownerOf: ownersOf(newestEach(profiles).map((event) => ({ pubkey: event.pubkey, owner: parseProfile(event).owner }))) }
+  return directory
+}
+
+/** Each key's newest profile: an owner tag taken off a later profile is gone (§6.5). */
+function newestEach(profiles: readonly SignedEvent[]): SignedEvent[] {
+  const newest = new Map<string, SignedEvent>()
+  for (const event of profiles) {
+    const had = newest.get(event.pubkey)
+    if (!had || event.created_at > had.created_at) newest.set(event.pubkey, event)
+  }
+  return [...newest.values()]
 }
 
 /** Test seam: forget the people directory, as a new page would. */
@@ -79,7 +92,7 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
   if (topics.length === 0) return new Map()
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read who is in an initiative.')
-  const people = await peopleKeys()
+  const { keys: people, ownerOf } = await readDirectory()
   const asked = topics.map((topic) => {
     const place = { address: topic.address, team: topic.folder }
     try {
@@ -98,7 +111,7 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
       const roster = mine.filter((event) => event.kind === KIND_ROSTER || ROSTER_COMMANDS.includes(event.kind))
       const listing = mine.filter((event) => event.kind === KIND_FOLDER_STATE || event.kind === KIND_FOLDER_COMMAND)
       const own = mine.filter((event) => !roster.includes(event) && !listing.includes(event))
-      return [topic.address, placeListing(place, { events: own, roster, listing }).map((listed) => listed.pubkey)]
+      return [topic.address, placeListing(place, { events: own, roster, listing, ownerOf }).map((listed) => listed.pubkey)]
     }),
   )
 }
@@ -112,12 +125,13 @@ export async function readTopicPlace(topic: { address: string; folder: string })
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read who is in an initiative.')
   const place = { address: topic.address, team: topic.folder }
-  const filters = (placeFilters(place, me, await peopleKeys()) as Filter[]).filter((filter) => !(filter.kinds as number[]).includes(KIND_APP_DATA))
+  const { keys: people, ownerOf } = await readDirectory()
+  const filters = (placeFilters(place, me, people) as Filter[]).filter((filter) => !(filter.kinds as number[]).includes(KIND_APP_DATA))
   const events = await queryAll(filters)
   const roster = events.filter((event) => event.kind === KIND_ROSTER || ROSTER_COMMANDS.includes(event.kind))
   const listing = events.filter((event) => event.kind === KIND_FOLDER_STATE || event.kind === KIND_FOLDER_COMMAND)
   const own = events.filter((event) => !roster.includes(event) && !listing.includes(event))
-  return { listed: placeListing(place, { events: own, roster, listing }), events: own }
+  return { listed: placeListing(place, { events: own, roster, listing, ownerOf }), events: own }
 }
 
 /**

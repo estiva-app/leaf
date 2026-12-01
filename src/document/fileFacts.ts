@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { buildMembershipChange, membersOf, type Membership } from '@estiva-app/conversation'
+import { buildMembershipChange, membersOf, type Membership, type OwnerOf } from '@estiva-app/conversation'
 import type { ForeignObject } from '@estiva-app/interop'
 import { KIND, type SignedEvent } from '@estiva-app/protocol'
 import { isEdit, timeOf, whenOf } from '../home/recent'
 import { publish, query, viewerPubkey } from '../relay/bridge'
 import { isFileKind } from '../relay/fileReads'
+import { agentOwners } from '../comments/people'
 import { CHANGE } from './save'
 
 /** The newest edit to a file's text, title or summary: who made it, and when in ms. */
@@ -118,14 +119,16 @@ export function useFileFacts(file: ForeignObject): FileFacts & { reread: () => v
     const newest = Math.max(0, ...[...events.values()].map((e) => e.created_at))
     const current = file.prevs && Object.values(file.prevs).filter((id) => !!id)
     // A file of the relay's file kinds is read by its current changes too (ALL-4).
-    query(factsFilters({ address, eventId }, events.size > 0 ? newest - 1 : undefined, isFileKind(address) ? current : undefined))
+    // Who each agent works for: a file an agent wrote has its owner in it from the start (THEJ-2). Unread, nobody added.
+    const owners = agentOwners().catch((): OwnerOf => () => undefined)
+    Promise.all([query(factsFilters({ address, eventId }, events.size > 0 ? newest - 1 : undefined, isFileKind(address) ? current : undefined)), owners])
       .then(
-      (read) => {
+      ([read, ownerOf]) => {
         if (!live) return
         for (const event of read) events.set(event.id, event)
         const all = [...events.values()]
         setFacts({
-          members: membersOf(address, all),
+          members: membersOf(address, all, ownerOf),
           lastEdit: lastEditOf({ address, eventId, folder: file.folder }, all),
         })
       },
