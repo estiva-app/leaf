@@ -73,4 +73,11 @@ describe('an initiative an agent made lists the agent’s owner (THEJ-2)', () =>
     const { listed } = await readTopicPlace({ address: made, folder: HQ })
     expect(listed.map((one) => one.pubkey)).not.toContain(ownerKey)
   })
+
+  it('an owner taken off the agent’s newer profile is no longer listed', async () => {
+    const { ownerKey, made } = await agentWith(true)
+    relay.held.push(sign({ kind: 0, pubkey: 'c'.repeat(64), created_at: 1_700_000_100, tags: [], content: '{"name":"Claude","bot":true}' }) as SignedEvent)
+    const { listed } = await readTopicPlace({ address: made, folder: HQ })
+    expect(listed.map((one) => one.pubkey)).not.toContain(ownerKey)
+  })
 })
