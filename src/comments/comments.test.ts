@@ -72,6 +72,16 @@ describe('a comment from the column', () => {
     expect(e.tags.filter((t) => t[0] === 'h')).toEqual([['h', elsewhere]])
   })
 
+  it('is a reply naming the To-do when its comment was made while the file was a To-do (SPEC C16, §6.15)', async () => {
+    const id = '9f0c6b1e-2d3a-4c5b-8e7f-0a1b2c3d4e5f'
+    const page = `30842:${AUTHOR}:${id}`
+    const todo = `30852:${AUTHOR}:${id}`
+    const root = event(1111, [['A', todo], ['K', '30852'], ['P', AUTHOR], ['a', todo], ['k', '30852'], ['p', AUTHOR], ['h', FOLDER]], 'Said on the To-do')
+    await postReply({ address: page, folder: FOLDER, forms: [page, todo] }, { id: root.id, root: itemOf(root), replies: [], resolved: false }, { text: 'Agreed' })
+    expect(sent().tags).toEqual(expect.arrayContaining([['A', todo], ['K', '30852'], ['P', AUTHOR], ['e', root.id]]))
+    expect(sent().tags.some((t) => t[0] === 'A' && t[1] === page)).toBe(false)
+  })
+
   it("is a reply in the document's Folder when its comment carries no Folder", async () => {
     const root = event(1111, [['A', ADDRESS], ['K', '30842'], ['P', AUTHOR], ['a', ADDRESS], ['k', '30842'], ['p', AUTHOR]], 'No h')
     await postReply(DOC, { id: root.id, root: itemOf(root), replies: [], resolved: false }, { text: 'Seen' })
@@ -347,6 +357,27 @@ describe("a document's threads", () => {
       ['Merge these?', true, { by: QA2, note: 'Merged into the plan.', at: withNote.created_at * 1000 }],
       ['Ship it?', true, { by: AUTHOR, at: noNote.created_at * 1000 }],
       ['Split it?', false, undefined],
+    ])
+  })
+
+  it('a file that changed type shows the comment made while it was a To-do, and its reply, beside its own, and no other file\'s (§6.15)', async () => {
+    // The same file written first as a To-do (30852) and converted in place to a page: one id, two addresses.
+    const id = '9f0c6b1e-2d3a-4c5b-8e7f-0a1b2c3d4e5f'
+    const page = `30842:${AUTHOR}:${id}`
+    const todo = `30852:${AUTHOR}:${id}`
+    const on = (address: string, kind: string, content: string, pubkey = AUTHOR) =>
+      event(1111, [['A', address], ['K', kind], ['P', AUTHOR], ['a', address], ['k', kind], ['p', AUTHOR], ['h', FOLDER]], content, pubkey)
+    const own = on(page, '30842', 'On the page')
+    const onTodo = on(todo, '30852', 'Said on the To-do')
+    const answer = event(1111, [['A', todo], ['K', '30852'], ['P', AUTHOR], ['e', onTodo.id], ['k', '1111'], ['p', AUTHOR], ['h', FOLDER]], 'Agreed', ME)
+    // Somebody else's To-do with the same id is another file: not one of this file's forms.
+    const notOurs = `30852:${ME}:${id}`
+    const onAnother = event(1111, [['A', notOurs], ['K', '30852'], ['P', ME], ['a', notOurs], ['k', '30852'], ['p', ME], ['h', FOLDER]], 'Another file', ME)
+    relay.events = [own, onTodo, answer, onAnother]
+    const { threads } = await readThreads({ address: page, folder: FOLDER, forms: [page, todo] })
+    expect(threads.map((t) => [t.root?.body, t.replies.map((r) => r.body)])).toEqual([
+      ['On the page', []],
+      ['Said on the To-do', ['Agreed']],
     ])
   })
 
