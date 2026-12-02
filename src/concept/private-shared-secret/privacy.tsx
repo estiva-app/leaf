@@ -4,7 +4,7 @@ import { Chip, Field, FormDialog, Select, TeamChip } from '@estiva-app/ui'
 
 /*
   Concept (Private, Shared, Secret), never merged: who can read a page, said where its team chip is today, and the
-  one way a private draft reaches more people: Publish to a team, which keeps its link and history and leaves your
+  one way a private draft reaches more people: Publish to a team, which keeps its link, starts the history the team reads, and leaves your
   private notes with you (brainstorm 2B). It only ever widens who reads it.
 */
 
@@ -59,7 +59,7 @@ export function PublishDialog({ teams, notes, onPublish, onClose }: { teams: { i
       <Field label="Team">
         <Select ariaLabel="Team" value={team} onChange={setTeam} options={teams.map((t) => ({ value: t.id, label: t.name }))} />
       </Field>
-      <Line>Everyone in {chosen?.name ?? 'the team'} can read it from now on. Its link and its history stay the same.</Line>
+      <Line>Everyone in {chosen?.name ?? 'the team'} can read it from now on. Its link stays the same; its history starts here, so your drafts before stay yours.</Line>
       {notes > 0 && <Line>{notes === 1 ? 'Your private note stays with you.' : `Your ${notes} private notes stay with you.`} Post any of them as a comment when you want.</Line>}
       <Line muted>This can't be made private again: whoever has read it has read it.</Line>
     </FormDialog>

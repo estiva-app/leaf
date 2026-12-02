@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, mocked, userEvent, within } from 'storybook/test'
-import { AppProvider, AppShell, NavItem, NavTree, Sidebar, ToastProvider, type NavTreeGroup } from '@estiva-app/ui'
-import { IconDoorEnter, IconEyeOff, IconFilePlus, IconHome, IconLock, IconUsers } from '@tabler/icons-react'
+import { AppProvider, AppShell, CommandPalette, CommandPaletteSearch, NavItem, NavTree, NavTreeSection, Sidebar, ToastProvider, type NavTreeGroup } from '@estiva-app/ui'
+import { createDraftStore, draftKeys } from '@estiva-app/conversation'
+import { IconDoorEnter, IconEyeOff, IconFilePlus, IconFileText, IconSparkles, IconHome, IconLock, IconUsers } from '@tabler/icons-react'
 import { useThreads } from '../../comments/useThreads'
 import { query, viewerPubkey } from '../../relay/bridge'
 import { FilePage } from '../../pages/FilePage'
@@ -20,10 +21,47 @@ import { ANA, PAGES, PROFILES, answer, factsOf } from './fixtures'
 const link = (id: string) => `/p/${id}`
 const node = (id: string) => ({ id, label: PAGES[id].file.slots.title?.value ?? id, href: link(id) })
 
-const PRIVATE: NavTreeGroup[] = [
-  { id: 'only-me', title: 'Only me', icon: <IconLock size={16} stroke={1.5} />, nodes: [node('q1-plan')] },
-  { id: 'ravi', title: 'Ravi Mehta', icon: <IconUsers size={16} stroke={1.5} />, nodes: [node('onboarding-copy')] },
-]
+/** Mine is Only me (Miky, 2 December): your private pages straight under it, then each group you share with. */
+function Mine({ open }: { open: string }) {
+  return (
+    <NavTree title="Mine" titleActions={[{ icon: <IconFilePlus size={16} stroke={1.5} />, tooltip: 'New page, only you', onClick: () => {} }]}>
+      <NavItem href={link('q1-plan')} label={node('q1-plan').label} icon={<IconFileText size={16} stroke={1.5} />} active={open === 'q1-plan'} />
+      <NavTreeSection id="ravi" title="Ravi Mehta" icon={<IconUsers size={16} stroke={1.5} />} defaultOpen>
+        <NavItem href={link('onboarding-copy')} label={node('onboarding-copy').label} active={open === 'onboarding-copy'} />
+      </NavTreeSection>
+    </NavTree>
+  )
+}
+
+/** The feedback your bot drafts from your three notes on the Launch plan: one comment, for you to edit before it goes. */
+const FEEDBACK =
+  'Three things before Monday. QA ends Friday, so Monday is tight: could the beta go Tuesday? Five menu items feel like too many; could we cut to three before the review? And Ravi has the press notes and the newsletter that week. Should someone take one of them?'
+
+/**
+ * ⌘K, Write feedback (Miky, 2 December: "it should go through Cmd + K"): your bot turns your private notes on this
+ * page into one comment, which lands in the comment box for you to edit. Nothing is sent until you send it.
+ */
+function WriteFeedback({ open, onOpenChange, onWrite }: { open: boolean; onOpenChange: (open: boolean) => void; onWrite: () => void }) {
+  const [q, setQ] = useState('feedback')
+  return (
+    <CommandPalette open={open} onOpenChange={onOpenChange} label="Leaf" where="Launch plan">
+      <CommandPaletteSearch
+        query={q}
+        onQueryChange={setQ}
+        placeholder="Search or ask…"
+        groups={[
+          {
+            label: 'This page',
+            rows: [
+              { id: 'feedback', label: 'Write feedback', description: 'From your 3 private notes here. Claude drafts it, you edit it.', icon: <IconSparkles size={16} stroke={1.5} />, onSelect: onWrite },
+              { id: 'notes', label: 'Show my private notes', icon: <IconLock size={16} stroke={1.5} />, onSelect: () => onOpenChange(false) },
+            ],
+          },
+        ]}
+      />
+    </CommandPalette>
+  )
+}
 
 const TEAMS: NavTreeGroup[] = [
   { id: 'product', title: 'Product', nodes: [node('launch-plan'), node('pricing-page')] },
@@ -41,9 +79,17 @@ const OTHER_TEAMS: NavTreeGroup[] = [
 ]
 
 /** The prototype's Leaf: its sidebar and one page open. */
-function LeafPrivate({ start }: { start: string }) {
+function LeafPrivate({ start, palette = false }: { start: string; palette?: boolean }) {
   const [open, setOpen] = useState(start)
+  const [asking, setAsking] = useState(palette)
+  const [written, setWritten] = useState(0)
   const page = PAGES[open]
+  const write = () => {
+    // The draft goes where the page's own box keeps it, so the box opens with it.
+    createDraftStore(window.localStorage).write(draftKeys.object(page.file.address ?? ''), FEEDBACK)
+    setAsking(false)
+    setWritten((n) => n + 1)
+  }
   mocked(useThreads).mockImplementation((doc) => Object.values(PAGES).find((p) => p.file.address === doc.address)?.threads ?? PAGES[start].threads)
   return (
     <AppProvider navigate={(href) => setOpen(href.replace('/p/', ''))}>
@@ -55,14 +101,15 @@ function LeafPrivate({ start }: { start: string }) {
             nav={
               <Sidebar>
                 <NavItem href="/" label="Home" icon={<IconHome size={16} stroke={1.5} />} />
-                <NavTree title="Mine" titleActions={[{ icon: <IconFilePlus size={16} stroke={1.5} />, tooltip: 'New page, only you', onClick: () => {} }]} groups={PRIVATE} selected={open} />
+                <Mine open={open} />
                 <NavTree title="Teams" groups={TEAMS} selected={open} />
                 <NavTree title="Other teams" groups={OTHER_TEAMS} selected={open} />
               </Sidebar>
             }
           >
-            <FilePage key={open} file={page.file} loading={false} privacy={page.privacy} />
+            <FilePage key={`${open}|${written}`} file={page.file} loading={false} privacy={page.privacy} />
           </AppShell>
+          <WriteFeedback open={asking} onOpenChange={setAsking} onWrite={write} />
         </div>
       </ToastProvider>
     </AppProvider>
@@ -74,6 +121,8 @@ const meta = {
   component: LeafPrivate,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
+    // A drafted feedback stays in this browser's drafts; every story opens without it.
+    createDraftStore(window.localStorage).clear(draftKeys.object(PAGES['launch-plan'].file.address ?? ''))
     mocked(viewerPubkey).mockReturnValue(ANA)
     mocked(query).mockImplementation(async (filters) => {
       if (filters.some((f) => Array.isArray(f.kinds) && f.kinds.includes(0))) return PROFILES
@@ -92,7 +141,7 @@ type Story = StoryObj<typeof meta>
  */
 export const OnlyMeDraft: Story = { name: 'Only me: a draft', args: { start: 'q1-plan' } }
 
-/** Publish: pick the team. The page keeps its link and history; your private notes stay with you. */
+/** Publish: pick the team. The page keeps its link; the team reads its history from here on (Miky, 2 December); your private notes stay with you. */
 export const Publish: Story = {
   name: 'Only me: Publish to a team',
   args: { start: 'q1-plan' },
@@ -154,6 +203,19 @@ export const SendMenu: Story = {
  * team reads. On the second, your private note and its answer, which only you and your bot read, in the note's colour.
  */
 export const BotAnswers: Story = { name: 'Team page: your bot answers', args: { start: 'pricing-page' } }
+
+/** ⌘K on a page where you left three private notes: Write feedback, from them (Miky, 2 December). */
+export const WriteFeedbackPalette: Story = { name: 'Team page: ⌘K Write feedback', args: { start: 'launch-plan', palette: true } }
+
+/** …and its draft: one comment in the box, for you to edit and send. Your notes stay as they were. */
+export const FeedbackDraft: Story = {
+  name: 'Team page: the feedback draft',
+  args: { start: 'launch-plan', palette: true },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(document.body).findByRole('option', { name: /Write feedback/ }))
+    await expect(await within(canvasElement).findByText(/Three things before Monday/)).toBeVisible()
+  },
+}
 
 /** The private note's thread open: your bot's answer under your note, only the two of you. */
 export const BotAnswersNote: Story = {

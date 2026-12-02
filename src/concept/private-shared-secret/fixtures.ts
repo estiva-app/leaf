@@ -119,6 +119,8 @@ export const PAGES: Record<string, ConceptPage> = Object.fromEntries(
       threads: [
         threadOf(RAVI, 'Can the post go out at nine, not eight? The press list is in another time zone.', 120, [b[2]]),
         threadOf(ANA, 'Five is too many. Cut to three before the review? Check with Mia first.', 15, [b[1]], { private: true }),
+        threadOf(ANA, 'Monday is tight, QA ends Friday.', 25, [b[0]], { private: true }),
+        threadOf(ANA, 'Ravi has the newsletter that week too. Too much for one person?', 10, [b[2]], { private: true }),
       ],
     })),
     page('pricing-page', TEAMS.product, 'Pricing page', 'What the pricing page says, and the three plans on it.', [
@@ -130,12 +132,14 @@ export const PAGES: Record<string, ConceptPage> = Object.fromEntries(
       members: [RAVI],
       threads: [
         threadOf(ANA, 'Is 8 euros in line with what the others charge? Who did we compare with?', 50, [b[0]], {
-          replies: [reply(CLAUDE, 'You compared with Linear and Notion in the 12 November pricing notes: 8 and 10 euros a person. Ravi said 8 there.', 49)],
+          // A public answer uses only what everyone here can read (Miky, 2 December), and says where it comes from.
+          replies: [reply(CLAUDE, 'The Pricing research page compares Linear at 8 euros a person and Notion at 10. Ravi proposed 8 in #pricing.\n\nFrom: Pricing research · #pricing', 49)],
         }),
         threadOf(ANA, 'No number for Company feels like hiding. Do I push back on this?', 20, [b[1]], {
           private: true,
           replies: [
-            reply(CLAUDE, 'Mia argued for it in the Q1 plan: big companies expect a call. Your note from last week says you agreed then. Worth asking what changed for you.', 19),
+            // A private answer may use your own notes too, and names them.
+            reply(CLAUDE, 'Mia argued for it in #pricing: big companies expect a call. Your note from last week says you agreed then. Worth asking what changed for you.\n\nFrom: #pricing · your note, 25 Nov 🔒', 19),
           ],
         }),
       ],
