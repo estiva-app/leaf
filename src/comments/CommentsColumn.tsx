@@ -80,7 +80,7 @@ import { linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
 import { MenuItem } from '@estiva-app/ui'
 import { IconMessage } from '@tabler/icons-react'
-import { dollarNote, isNote, NoteActsContext, NoteHeading, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
+import { dollarNote, isNote, NoteActsContext, NoteHeading, NoteSurface, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
 import { whenOf } from '../home/recent'
 import { deleteComment, editComment, removeCard, postComment, postReply, react, setResolved, unreact, type Anchor, type Commented, type CommentItem, type Thread, type WriteResult, type Written } from './comments'
 import { viewerPubkey } from '../relay/bridge'
@@ -967,7 +967,13 @@ function ThreadComment(props: ThreadProps) {
     onReopen: thread.resolved && !gone && !closed ? onReopen : undefined,
   }
   return thread.root ? (
-    <LeafComment {...entry(thread.root)} card={card} />
+    note ? (
+      <NoteSurface>
+        <LeafComment {...entry(thread.root)} card={card} />
+      </NoteSurface>
+    ) : (
+      <LeafComment {...entry(thread.root)} card={card} />
+    )
   ) : (
     <ConversationCard deleted={thread.gone !== 'missing'} unseen={thread.gone === 'missing'} author={{ name: '' }} time="" {...card}>
       {null}

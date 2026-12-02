@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { Extension } from '@tiptap/core'
 import { IconLock, IconNote, IconMessage } from '@tabler/icons-react'
 import { Chip, Tabs } from '@estiva-app/ui'
@@ -30,6 +30,14 @@ export const NoteActsContext = createContext<NoteActs>({ posted: new Set(), post
 /** The notes' actions, read by a thread's card. */
 export function useNoteActs(): NoteActs {
   return useContext(NoteActsContext)
+}
+
+/**
+ * A private note's own background, a sticky note's, so it never reads as a comment (Miky, 2 December: "I would change
+ * the background completely"). The kit's card has no fill of its own, so this shows through it.
+ */
+export function NoteSurface({ children }: { children: ReactNode }) {
+  return <div className="rounded-lg border border-warning-outline bg-warning-muted">{children}</div>
 }
 
 /** The line at the top of a note's card: it is yours alone. */
