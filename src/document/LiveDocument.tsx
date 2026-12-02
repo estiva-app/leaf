@@ -1,6 +1,6 @@
 import { useCallback, useRef, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/react'
-import { IconLink, IconMessage } from '@tabler/icons-react'
+import { IconLink, IconMessage, IconNote } from '@tabler/icons-react'
 import {
   BLOCK_DOCUMENT_FORMAT,
   descriptionTextToBlockDocument,
@@ -16,7 +16,7 @@ import {
 import { uploadIntoText } from '../relay/blobs'
 import type { FileText } from '@estiva-app/conversation'
 import { MenuItem } from '@estiva-app/ui'
-import { DocumentEditor, type DocumentAsks, type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
+import { anchorOfSelection, DocumentEditor, type DocumentAsks, type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
 import { CardActsProvider } from './linked'
 import { PageLink, PageNamesProvider } from './PageLink'
 import { ReferencesProvider, useEditorReferences } from './references'
@@ -79,6 +79,7 @@ export function LiveDocument({
   onLeftUnsaved,
   onEditor,
   onCommentOn,
+  onNoteOn,
   onCopyLink,
   upload = uploadIntoText,
   readOnly = false,
@@ -102,6 +103,8 @@ export function LiveDocument({
   onEditor?: (editor: Editor | null) => void
   /** Comment, from a block's handle or the selection's strip: start a comment on that block, or on what is selected. */
   onCommentOn?: (anchor: SelectionAnchor) => void
+  /** Concept (Private, Shared, Secret): Private note, beside Comment — a note on that block or selection only you see. */
+  onNoteOn?: (anchor: SelectionAnchor) => void
   /** Copy link, from a block's handle: copy the link to that block, as Ship's block menu does. */
   onCopyLink?: (blockId: string) => void
 }) {
@@ -123,7 +126,7 @@ export function LiveDocument({
   const people = useMentionPeople()
   const mentions = { people: () => people.people, uriOf: (person: MentionPerson) => (person.pubkey ? `nostr:${encodeNpub(person.pubkey)}` : null) }
   const blockRows =
-    onCopyLink || onCommentOn
+    onCopyLink || onCommentOn || onNoteOn
       ? (block: { id?: string | null }) => {
           // A block without an id yet has nothing to address, so it gets neither row (Ship's blockRows).
           const id = block.id
@@ -132,6 +135,7 @@ export function LiveDocument({
             <>
               {onCopyLink && <MenuItem label="Copy link" leading={<IconLink size={16} stroke={1.5} className="text-text-secondary" />} onClick={() => onCopyLink(id)} />}
               {onCommentOn && <MenuItem label="Comment" leading={<IconMessage size={16} stroke={1.5} className="text-text-secondary" />} onClick={() => onCommentOn({ blocks: [id] })} />}
+              {onNoteOn && <MenuItem label="Private note" leading={<IconNote size={16} stroke={1.5} className="text-text-secondary" />} onClick={() => onNoteOn({ blocks: [id] })} />}
             </>
           )
         }
@@ -155,6 +159,22 @@ export function LiveDocument({
       linkChips={LINK_CHIPS}
       readMarkdown={readMarkdown}
       {...(onCommentOn ? { onCommentOnSelection: onCommentOn } : {})}
+      {...(onNoteOn
+        ? ({
+            conceptSelectionActions: [
+              {
+                label: 'Private note (only you)',
+                icon: <IconNote size={16} stroke={1.5} />,
+                run: (ed: Editor) => {
+                  const anchor = anchorOfSelection(ed)
+                  if (!anchor) return
+                  ed.commands.setTextSelection(ed.state.selection.to)
+                  onNoteOn(anchor)
+                },
+              },
+            ],
+          } as object)
+        : {})}
       {...(blockRows ? { blockRows } : {})}
       referenceView={PageLink}
       // Given while read only too: the editor is built once, and a page unarchived live must offer Upload. A locked page takes no

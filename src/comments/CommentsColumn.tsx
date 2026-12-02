@@ -78,6 +78,9 @@ import { linksIn, MAX_LINKS_ASKED } from '@estiva-app/interop'
 import { placeComment, referenceOfValue } from './commentBody'
 import { linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
+import { MenuItem } from '@estiva-app/ui'
+import { IconMessage } from '@tabler/icons-react'
+import { dollarNote, isNote, NoteActsContext, NoteHeading, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
 import { whenOf } from '../home/recent'
 import { deleteComment, editComment, removeCard, postComment, postReply, react, setResolved, unreact, type Anchor, type Commented, type CommentItem, type Thread, type WriteResult, type Written } from './comments'
 import { viewerPubkey } from '../relay/bridge'
@@ -293,7 +296,13 @@ function Box({
   closed,
   about,
   reply,
+  top,
+  onNote,
 }: {
+  /** Concept: the row over the words choosing Comment or Private note. */
+  top?: ReactNode
+  /** Concept: `$` then Enter turns the box into a private note. */
+  onNote?: () => void
   /** A reply box: a send refused because its comment was deleted meanwhile says so (ONE-10). */
   reply?: boolean
   /** Said in the empty box, and its accessible name. */
@@ -349,10 +358,13 @@ function Box({
     editing ? (editing.typed?.() ?? (composerDocument(withoutOwnFileLines(editing.comment.body, ownFileOf(editing.comment.event)), { personLabel: knownName }, urgentOf(editing.comment)) as JSONContent)) : undefined,
   )
   // The package's edit mode keeps no draft: this tells the column each change, for the ending to hold.
+  const noteRef = useRef(onNote)
+  noteRef.current = onNote
   const [extensions] = useState(() => {
     const onTyped = editing?.onTyped
     return [
       linkChips(),
+      dollarNote(() => noteRef.current?.()),
       ...(onTyped
         ? [
             Extension.create({
@@ -395,6 +407,7 @@ function Box({
         onSent={onSent ? () => onSent() : undefined}
         closed={closed !== undefined ? { reason: closed } : undefined}
         about={about}
+        top={top}
       />
     </div>
   )
@@ -847,7 +860,7 @@ interface OpenEdit {
  * What the comment's card takes that a reply's does not: what it is on, its replies row, and resolving. Nothing for
  * opening: the kit's layout opens its thread from a press on it, its replies row or Reply (ONE-5, step 4).
  */
-type CommentCardProps = Pick<ConversationCardProps, 'about' | 'replies' | 'resolved' | 'onResolve' | 'resolveRefused' | 'onReopen'>
+type CommentCardProps = Pick<ConversationCardProps, 'about' | 'replies' | 'resolved' | 'onResolve' | 'resolveRefused' | 'onReopen' | 'heading' | 'menu'>
 
 /** A thread's comment on the kit's card, in Leaf's words: "Delete this message?", and Leaf's note with the replies that stay. */
 function LeafComment({ card, ...entry }: EntryProps & { card: CommentCardProps }) {
@@ -928,7 +941,16 @@ function ThreadComment(props: ThreadProps) {
   // Who replied, once each, for the replies row's faces.
   const faces = [...new Set(thread.replies.map((r) => r.by))].map((by) => ({ name: names[by] ?? 'Someone', picture: pictures[by], bot: bots[by] }))
   const resolution = thread.resolution
+  // Concept: your private note, drawn in place for you alone, with Post as comment in its menu.
+  const notes = useNoteActs()
+  const note = isNote(thread) && !notes.posted.has(thread.id)
   const card: CommentCardProps = {
+    ...(note
+      ? {
+          heading: <NoteHeading />,
+          menu: <MenuItem label="Post as comment" leading={<IconMessage size={16} stroke={1.5} className="text-text-secondary" />} onClick={() => notes.post(thread.id)} />,
+        }
+      : {}),
     about: props.onTopic ? undefined : aboutOf(thread, where, editor),
     replies: last ? { count: thread.replies.length, faces, last: whenOf(last.at, now) } : undefined,
     resolved: resolution && { by: named(resolution.by), note: resolution.note, at: inSentence(whenOf(resolution.at, now)) },
@@ -1056,6 +1078,10 @@ export interface CommentsColumnProps {
   topic?: boolean
   /** Changed when ⌘K put words in the box's draft (KIN-5): the box is drawn again, holding them. */
   draftNonce?: number
+  /** Concept: the box writes a private note, not a comment. */
+  noteMode?: boolean
+  /** Concept: switch the box between Comment and Private note; absent, the column offers no notes. */
+  onNoteMode?: (note: boolean) => void
 }
 
 /** Words for the page's new comment, held as its box's draft: ⌘K's Draft a comment (KIN-5). The box shows them once drawn again. */
@@ -1077,8 +1103,13 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 }
 
 /** The comments column of a Leaf document, or a topic's conversation. */
-export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0 }: CommentsColumnProps) {
-  const { threads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
+export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0, noteMode = false, onNoteMode }: CommentsColumnProps) {
+  const { threads: threadsRead, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
+  // Concept: the notes written here, and the ones posted as comments, held in the story.
+  const [written, setWritten] = useState<NoteThread[]>([])
+  const [posted, setPosted] = useState<ReadonlySet<string>>(new Set())
+  const threads = useMemo(() => (threadsRead ? [...threadsRead, ...written] : threadsRead), [threadsRead, written])
+  const noteActs = useMemo(() => ({ posted, post: (id: string) => setPosted((was) => new Set([...was, id])) }), [posted])
   useReportFailure(failed ? 'not-loaded' : undefined)
   const reading = topic && !hidden && threads !== null
   useMarkRead(reading ? [fileContext(doc.address)] : [], reading ? newestAt(threads.flatMap((t) => (t.root ? [t.root] : []))) : undefined)
@@ -1228,13 +1259,23 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   const { address, folder } = doc
   const commented = useMemo(() => (address && folder ? { address, folder } : null), [address, folder])
   const send = useCallback(
-    async (written: Written): Promise<WriteResult> => {
+    async (words: Written): Promise<WriteResult> => {
+      // Concept: a private note stays in your own space; here it is held by the story and drawn in place.
+      if (noteMode) {
+        const me = viewerPubkey() ?? ''
+        const id = `note-${Date.now()}`
+        const root = { id, by: me, at: Date.now(), body: words.text, edited: false, files: [], cards: [], reactions: [], event: { id, pubkey: me, kind: 1111, created_at: Math.floor(Date.now() / 1000), tags: [], content: words.text, sig: '' } }
+        setWritten((was) => [...was, { id, root, replies: [], resolved: false, private: true, ...(draft ? { blocks: draft.blocks, ...(draft.quote ? { quote: draft.quote } : {}) } : {}) } as NoteThread])
+        onNoteMode?.(false)
+        return { ok: true }
+      }
+      const written = words
       if (!commented) return { ok: false, reason: NO_TEAM }
       const result = await postComment(commented, written, draft ?? undefined)
       if (result.ok) reread()
       return result
     },
-    [commented, draft, reread],
+    [commented, draft, reread, noteMode, onNoteMode],
   )
   const reply = async (thread: Thread, written: Written): Promise<WriteResult> => {
     if (!commented) return { ok: false, reason: NO_TEAM }
@@ -1323,6 +1364,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
 
   return (
     <PageHere.Provider value={doc.address}>
+      <NoteActsContext.Provider value={noteActs}>
       <ReferencesProvider value={references}>
         {/* An archived file's comments only show: their cards' status and owner too (PEEKM-8). */}
         <CardActsProvider value={closed === undefined}>
@@ -1365,8 +1407,22 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
             box={
               // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
               <Box
-                key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}`}
-                placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : 'Comment on this document…'}
+                key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}|${noteMode ? 'note' : 'comment'}`}
+                placeholder={
+                  noteMode
+                    ? 'A private note only you see…'
+                    : draft
+                      ? draft.quote
+                        ? 'Comment on these words…'
+                        : draft.blocks.length === 1
+                          ? 'Comment on this block…'
+                          : 'Comment on these blocks…'
+                      : topic
+                        ? 'Start a conversation…'
+                        : 'Comment on this document…'
+                }
+                top={noteMode && onNoteMode ? <NoteTabs note={noteMode} onNote={onNoteMode} /> : undefined}
+                onNote={onNoteMode && closed === undefined ? () => onNoteMode(true) : undefined}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
                 people={people}
@@ -1381,6 +1437,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
           />
         </CardActsProvider>
       </ReferencesProvider>
+      </NoteActsContext.Provider>
     </PageHere.Provider>
   )
 }

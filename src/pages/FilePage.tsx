@@ -3,7 +3,8 @@ import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { IconLayoutSidebarRight, IconMessage, IconMessageOff } from '@tabler/icons-react'
-import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
+import { AudienceChip, PublishDialog, type PagePrivacy } from '../concept/private-shared-secret/privacy'
+import { ArchivedNotice, Banner, Button, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
 import { InlineText, type InlineTextHandle } from '@estiva-app/ui/editor'
 import { CommentsColumn, heldComments, holdCommentDraft } from '../comments/CommentsColumn'
@@ -48,7 +49,10 @@ export function FilePage({
   folders,
   onChanged,
   onNewInside,
+  privacy,
 }: {
+  /** Concept (Private, Shared, Secret): who reads the page, private notes, and Publish for a private draft. */
+  privacy?: PagePrivacy
   file: ForeignObject | null
   loading: boolean
   /** The Folders the sidebar read: where Move may put a page. */
@@ -83,7 +87,7 @@ export function FilePage({
       />
     )
   }
-  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} onChanged={onChanged} onNewInside={onNewInside} />
+  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} onChanged={onChanged} onNewInside={onNewInside} privacy={privacy} />
 }
 
 /** Now, in ms, moved on each minute: what "Edited 2 minutes ago" counts from. */
@@ -109,7 +113,9 @@ function DocumentView({
   folders,
   onChanged,
   onNewInside,
+  privacy: givenPrivacy,
 }: {
+  privacy?: PagePrivacy
   opened: ForeignObject
   /** Whether the comments column is shown, and its button. */
   comments: Shown
@@ -258,6 +264,14 @@ function DocumentView({
   }
   // A comment being written on words or blocks when the sign-in ended is back on them after the tap (AUT-5).
   const [draft, setDraft] = useState<Anchor | null>(() => heldComments(opened.address)?.draft ?? null)
+  // Concept: the box writes a private note; the page's audience, changed by Publish; and the Publish dialog.
+  const [noteMode, setNoteMode] = useState(false)
+  const [privacy, setPrivacy] = useState(givenPrivacy)
+  const [publishing, setPublishing] = useState(false)
+  function noteOn(anchor: Anchor | null) {
+    setNoteMode(true)
+    commentOn(anchor)
+  }
   const docBody = useRef<HTMLDivElement | null>(null)
   // A block is found only in a block document (SPEC §13.6); an empty page becomes one with its first save.
   const addressable = !body?.value || body.format === 'blocks'
@@ -335,11 +349,11 @@ function DocumentView({
     <PageHeader
       title={title}
       after={
-        team || (opener && file.appName) ? (
+        privacy || team || (opener && file.appName) ? (
           <>
             {/* Its team, the one chip, then Open, in Peek's order (Katerina, 17 November). The kit's TeamChip with no
-                link: Leaf has no team page (18 November). */}
-            {team && <TeamChip name={team} />}
+                link: Leaf has no team page (18 November). Concept: who reads it, in the chip's place. */}
+            {privacy ? <AudienceChip audience={privacy.audience} /> : team && <TeamChip name={team} />}
             {opener && file.appName && <OpenIn opener={opener} appName={file.appName} />}
           </>
         ) : undefined
@@ -348,6 +362,12 @@ function DocumentView({
       members={<Members members={facts.members} me={me} directory={directory} readOnly={locked} onSetMine={setMine} onAdd={addMembers} />}
       actions={
         <Toolbar aria-label="Page actions" surface={false}>
+          {/* Concept: a private draft's one way to more people, on the page itself. */}
+          {privacy?.publish && (
+            <Button variant="outlined" size="small" onClick={() => setPublishing(true)}>
+              Publish
+            </Button>
+          )}
           <ToolbarButton
             tooltip={comments.open ? 'Hide comments' : 'Show comments'}
             aria-label={comments.open ? 'Hide comments' : 'Show comments'}
@@ -380,6 +400,17 @@ function DocumentView({
   )
   return (
     <div className="flex min-h-0 flex-1 [contain:size]">
+      {publishing && privacy?.publish && (
+        <PublishDialog
+          teams={privacy.publish.teams}
+          notes={privacy.publish.notes}
+          onClose={() => setPublishing(false)}
+          onPublish={(to) => {
+            setPrivacy({ audience: { level: 'team', name: to.name }, notes: privacy.notes })
+            showToast({ label: `Published to ${to.name}. Everyone in it can read it now.` })
+          }}
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <Panel title={title} header={header} bodyRef={docBody} bodyClassName="px-12 pt-10 pb-24">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
@@ -431,6 +462,7 @@ function DocumentView({
               onLeftUnsaved={leftUnsaved}
               onEditor={setEditor}
               onCommentOn={addressable && !locked ? commentOn : undefined}
+              onNoteOn={privacy?.notes && addressable && !locked ? noteOn : undefined}
               onCopyLink={addressable && linksBlocks ? copyBlockLink : undefined}
             />
           </div>
@@ -452,6 +484,7 @@ function DocumentView({
             closed={locked ? (commentLine ?? '') : undefined}
             hidden={!comments.open}
             draftNonce={draftNonce}
+            {...(privacy?.notes ? { noteMode, onNoteMode: setNoteMode } : {})}
           />
         </div>
       </div>
