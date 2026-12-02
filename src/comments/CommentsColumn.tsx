@@ -78,7 +78,8 @@ import { linksIn, MAX_LINKS_ASKED } from '@estiva-app/interop'
 import { placeComment, referenceOfValue } from './commentBody'
 import { linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
-import { dollarNote, isNote, NOTE_AUTHOR, NoteActsContext, NoteSurface, PostNoteItem, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
+import { dollarNote, isNote, NOTE_AUTHOR, NoteActsContext, NoteSurface, PostNoteItem, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
+import { NOTE_BOX, SendAs } from '../concept/private-shared-secret/SendAs'
 import { whenOf } from '../home/recent'
 import { deleteComment, editComment, removeCard, postComment, postReply, react, setResolved, unreact, type Anchor, type Commented, type CommentItem, type Thread, type WriteResult, type Written } from './comments'
 import { viewerPubkey } from '../relay/bridge'
@@ -296,9 +297,12 @@ function Box({
   reply,
   top,
   onNote,
+  className,
 }: {
   /** Concept: the row over the words choosing Comment or Private note. */
   top?: ReactNode
+  /** Concept: the box's look while it writes a private note. */
+  className?: string
   /** Concept: `$` then Enter turns the box into a private note. */
   onNote?: () => void
   /** A reply box: a send refused because its comment was deleted meanwhile says so (ONE-10). */
@@ -406,6 +410,7 @@ function Box({
         closed={closed !== undefined ? { reason: closed } : undefined}
         about={about}
         top={top}
+        className={className}
       />
     </div>
   )
@@ -990,8 +995,11 @@ function ThreadReplies(props: ThreadProps) {
   // Its comment gone, the thread takes no new replies (SPEC §6.5); deleted while a reply to it is written, the box keeps
   // the text, and Send says why it is refused (ONE-10, Decided 9 November).
   const takesNoReply = !thread.root && !replyHoldsText(thread.id)
+  // Concept: a private note's thread (you and your bot) keeps the note's own colour, its reply box too.
+  const notes = useNoteActs()
+  const note = isNote(thread) && !notes.posted.has(thread.id)
   const box = opensBox ? (
-    <Box key={thread.id} reply placeholder="Reply…" draftKey={draftKeys.thread(thread.id)} scope={scope} people={people} onSend={onReply} {...(takesNoReply ? { closed: GONE_CLOSED } : {})} />
+    <Box key={thread.id} reply placeholder="Reply…" draftKey={draftKeys.thread(thread.id)} scope={scope} people={people} onSend={onReply} className={note ? NOTE_BOX : undefined} {...(takesNoReply ? { closed: GONE_CLOSED } : {})} />
   ) : undefined
   const replies = (
     <KitThread place="under" box={box}>
@@ -1000,9 +1008,7 @@ function ThreadReplies(props: ThreadProps) {
       ))}
     </KitThread>
   )
-  // Concept: a private note's thread (you and your bot) keeps the note's own colour.
-  const notes = useNoteActs()
-  return isNote(thread) && !notes.posted.has(thread.id) ? <NoteSurface>{replies}</NoteSurface> : replies
+  return note ? <NoteSurface>{replies}</NoteSurface> : replies
 }
 
 /**
@@ -1413,6 +1419,8 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
             below={(reactionsOmitted > 0 || reactionsCut) && <ReactionHorizon limit={REACTION_HORIZON} omitted={reactionsOmitted} cut={reactionsCut} />}
             box={
               // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
+              // Concept: Send ▾ switches it between Comment and Private note, as `$` then Enter does.
+              <SendAs note={noteMode} onNote={onNoteMode && closed === undefined ? onNoteMode : undefined} message="Comment">
               <Box
                 key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}|${noteMode ? 'note' : 'comment'}`}
                 placeholder={
@@ -1428,7 +1436,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
                         ? 'Start a conversation…'
                         : 'Comment on this document…'
                 }
-                top={noteMode && onNoteMode ? <NoteTabs note={noteMode} onNote={onNoteMode} /> : undefined}
+                className={noteMode ? NOTE_BOX : undefined}
                 onNote={onNoteMode && closed === undefined ? () => onNoteMode(true) : undefined}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
@@ -1440,6 +1448,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
                 closed={closed}
                 about={draft ? { view: draftAboutOf(draft, editor), remove: { label: 'Comment on the whole document instead', onRemove: backToWhole } } : undefined}
               />
+              </SendAs>
             }
           />
         </CardActsProvider>

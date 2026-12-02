@@ -126,7 +126,7 @@ export const SelectionToolbar: Story = {
   },
 }
 
-/** `$` then Enter in the comment box: it becomes a private note, as `!` then Enter marks a highlight. */
+/** `$` then Enter in the comment box: it becomes a private note in the note's colour, as `!` then Enter marks a highlight; Send ▾ switches back. */
 export const DollarNote: Story = {
   name: 'Team page: $ then Enter',
   args: { start: 'launch-plan' },
@@ -136,6 +136,16 @@ export const DollarNote: Story = {
     await userEvent.keyboard('$')
     await userEvent.keyboard('{Enter}')
     await expect(await within(canvasElement).findByRole('textbox', { name: 'A private note only you see…' })).toBeVisible()
+  },
+}
+
+/** Send ▾ beside Send: Comment or Private note, the other way to switch (Miky, 2 December). */
+export const SendMenu: Story = {
+  name: 'Team page: Send ▾ to switch',
+  args: { start: 'launch-plan' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Send as' }))
+    await expect(await within(document.body).findByRole('menuitem', { name: /Private note/ })).toBeVisible()
   },
 }
 
