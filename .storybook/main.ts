@@ -31,7 +31,7 @@ function conceptSelectionActions(): Plugin {
 
 const config: StorybookConfig = {
   framework: '@storybook/react-vite',
-  stories: ['../src/**/*.stories.@(ts|tsx)'],
+  stories: ['../src/concept/**/*.mdx', '../src/**/*.stories.@(ts|tsx)'],
   addons: ['@storybook/addon-docs'],
   viteFinal: async (vite) => ({
     ...vite,

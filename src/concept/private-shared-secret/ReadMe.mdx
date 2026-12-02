@@ -1,0 +1,52 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Prototype/Private, Shared, Secret/Read me" />
+
+# Private, Shared, Secret: prototype
+
+Drawn on each app as it ships today, on the branch `concept/private-shared-secret` in Leaf, Peek and Ship.
+It follows the four leans Miky agreed on 2 December:
+
+- **Shared** is a group: the group DM, which can now hold files.
+- **Publish** moves a file into a wider group. Same link, more readers, never fewer; your private notes stay yours.
+- **A private note** lives in your Only-me space and points at what it is about.
+- **A private team** has a front the company reads and an inside for its members.
+
+The previews:
+
+- **Leaf**: [Only me draft](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--only-me-draft) · [Publish](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--publish) · [private note on a team page](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--note-on-team-page) · [Private note beside Comment](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--selection-toolbar) · [$ then Enter](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--dollar-note) · [shared with Ravi](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--shared) · [private team's front](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--private-team-front) · [secret team](https://concept-private-shared-secret.estiva-leaf-storybook.pages.dev/?path=/story/prototype-private-shared-secret-leaf--secret-team)
+- **Peek**: [your DM with yourself](https://concept-private-shared-secret.estiva-peek-storybook.pages.dev/?path=/story/prototype-private-shared-secret-peek--only-me) · [a private note in a DM](https://concept-private-shared-secret.estiva-peek-storybook.pages.dev/?path=/story/prototype-private-shared-secret-peek--note-in-dm) · [$ then Enter](https://concept-private-shared-secret.estiva-peek-storybook.pages.dev/?path=/story/prototype-private-shared-secret-peek--dollar-note)
+- **Ship**: [private project](https://concept-private-shared-secret.estiva-ship-storybook.pages.dev/?path=/story/prototype-private-shared-secret-ship--only-me-project) · [Publish](https://concept-private-shared-secret.estiva-ship-storybook.pages.dev/?path=/story/prototype-private-shared-secret-ship--publish) · [shared with Ravi](https://concept-private-shared-secret.estiva-ship-storybook.pages.dev/?path=/story/prototype-private-shared-secret-ship--shared) · [private team's front](https://concept-private-shared-secret.estiva-ship-storybook.pages.dev/?path=/story/prototype-private-shared-secret-ship--private-team-front) · [secret team](https://concept-private-shared-secret.estiva-ship-storybook.pages.dev/?path=/story/prototype-private-shared-secret-ship--secret-team)
+
+## Changed from today
+
+- **Leaf and Ship sidebar**: a **Private** section above Teams, with Only me and each group you share with. Today: Home, then Teams.
+- **Teams in the sidebar**: a private team has a lock, a secret team an eye. Today every team has the people icon.
+- **Leaf page and Ship project header**: the chip says who reads it ("Only you", "You, Ravi", the team, or the team with its lock or eye), in the team chip's place.
+- **Leaf page and Ship project header**: **Publish**, on a private draft only.
+- **Leaf selection toolbar**: Link, Comment, **Private note**. Today: Link, Comment.
+- **Leaf block menu**: Comment, **Private note**.
+- **Leaf comment box, Peek message box**: `$` then Enter turns the box into a private note, with Comment or Message one tab away, as `!` then Enter marks a highlight.
+- **Leaf comments column, Peek DM**: your private notes in place, marked "Private note · only you"; ⋮ → Post as comment, or Post as reply.
+- **Peek DMs, Starred**: **you** at the top, your DM with yourself, holding every private note you left anywhere, each saying where it is about.
+- **A private team you are not in**: its name, its front, and **Ask to join**. Today private teams are not offered.
+
+## New here
+
+Parts no app has today, each with the existing one it could have been:
+
+- **Private note icon beside Comment**: the kit's selection-toolbar action. Could have been a choice inside the comment box.
+- **`$` then Enter**: like `!` then Enter for a highlight. Could have been a toggle on the box.
+- **Comment / Private note tabs on the box**: the kit's Tabs, in the box's top slot. Could have been a switch under the box.
+- **"Private note · only you" chip**: the kit's Chip with a lock. Could have been a different card colour.
+- **Who-reads-it chip**: the kit's Chip and TeamChip. Could have been the team chip with a tooltip.
+- **Publish dialog**: the kit's FormDialog, Field and Select. Could have been Move to team, which an accepted record says never changes who can read.
+- **Ask to join**: the kit's Button. Could have been a request from the members pill.
+
+## Not drawn yet, known
+
+- The comment count on a Leaf page counts your private notes too.
+- A private note is highlighted in the same yellow as a comment.
+- HR's front page in Leaf can still be edited from outside.
+- Whether the section is called "Private", and whether Only me sits in it or above it, is a naming question.
+- An admin's way into a private team, links to a private file someone can't open, and the default for something new are not drawn.
