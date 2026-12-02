@@ -418,6 +418,33 @@ describe('the comments column', () => {
     await waitFor(() => expect(under('Resolved', onParagraph.id)).toBe(true))
   })
 
+  it('a page that was a To-do shows what was said on the To-do, and a comment written on the To-do since arrives without a reload (§6.15)', async () => {
+    const TODO = `30852:${AUTHOR}:${PAGE_D}`
+    const onTodo = (content: string, at: number): SignedEvent => {
+      n += 1
+      const tags = [['A', TODO], ['K', '30852'], ['P', AUTHOR], ['a', TODO], ['k', '30852'], ['p', AUTHOR], ['h', FOLDER]]
+      return { id: n.toString(16).padStart(64, '0'), pubkey: QA2, created_at: at, kind: 1111, tags, content, sig: '' }
+    }
+    const earlier = onTodo('Said on the To-do', 1_760_000_100)
+    relay.events = [earlier]
+    render(
+      <ToastProvider>
+        <FilePage file={{ ...fileWith(BODY), forms: [ADDRESS, TODO] }} loading={false} />
+      </ToastProvider>,
+    )
+    expect(await screen.findByText('Said on the To-do')).toBeTruthy()
+    const since = onTodo('Still on the To-do link', 1_760_000_300)
+    relay.events = [earlier, since]
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      act(() => live.listeners.forEach((l) => l(FOLDER, since)))
+      await act(() => vi.advanceTimersByTimeAsync(300))
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await screen.findByText('Still on the To-do link')).toBeTruthy()
+  })
+
   // Changed on purpose: Resolve is on the card's strip, shown while it is pointed at, and asks for an optional note
   // first (the kit's ResolveDialog), where it was a button always shown that resolved at once.
   it('moves a thread under Resolved with the 9101 resolution', async () => {

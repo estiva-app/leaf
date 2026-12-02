@@ -278,8 +278,10 @@ export async function postReply(doc: Commented, thread: Thread, written: Written
   if (!pubkey) return send(null)
   const tags = [...(await earnedTags(written, { file: doc.address, parent: thread.id })), ...embedTagsOf(written.cards ?? [])]
   const folder = root.event.tags.find((t) => t[0] === 'h')?.[1] ?? doc.folder
+  // A reply names the file as its comment does (SPEC C16): a comment made while the file was a To-do keeps the To-do.
+  const anchor = root.event.tags.find((t) => t[0] === 'A')?.[1] ?? doc.address
   return send(
-    buildReply(pubkey, Date.now(), { comment: { id: thread.id, anchor: doc.address, author: root.by, place: placeOf(root.event) }, folder, body: written.text, files: written.files, tags }),
+    buildReply(pubkey, Date.now(), { comment: { id: thread.id, anchor, author: root.by, place: placeOf(root.event) }, folder, body: written.text, files: written.files, tags }),
   )
 }
 
