@@ -13,6 +13,8 @@ import type { PagePrivacy } from './privacy'
 export const ANA = 'a'.repeat(64)
 export const RAVI = 'c'.repeat(64)
 export const MIA = 'd'.repeat(64)
+/** Ana's own bot: it reads what she reads, and her private notes. */
+export const CLAUDE = 'f'.repeat(64)
 const NOW = Date.now()
 const MIN = 60_000
 
@@ -27,6 +29,7 @@ export const PROFILES: SignedEvent[] = [
   event(0, ANA, NOW, [], JSON.stringify({ name: 'Ana Duarte' })),
   event(0, RAVI, NOW, [], JSON.stringify({ name: 'Ravi Mehta' })),
   event(0, MIA, NOW, [], JSON.stringify({ name: 'Mia Chen' })),
+  event(0, CLAUDE, NOW, [], JSON.stringify({ name: 'Claude', bot: true })),
 ]
 
 const TEAMS = { product: 'b1b1b1b1-0000-4000-8000-000000000001', design: 'b1b1b1b1-0000-4000-8000-000000000002', leadership: 'b1b1b1b1-0000-4000-8000-000000000003', hr: 'b1b1b1b1-0000-4000-8000-000000000004', me: 'b1b1b1b1-0000-4000-8000-000000000005', ravi: 'b1b1b1b1-0000-4000-8000-000000000006' }
@@ -59,6 +62,11 @@ function comment(by: string, body: string, minutesAgo: number): CommentItem {
 function threadOf(by: string, body: string, minutesAgo: number, blocks: string[] | undefined, extra: Partial<NoteThread> = {}): NoteThread {
   const root = comment(by, body, minutesAgo)
   return { id: root.id, root, replies: [], resolved: false, ...(blocks ? { blocks } : {}), ...extra }
+}
+
+/** A reply under a thread's comment. */
+function reply(by: string, body: string, minutesAgo: number): CommentItem {
+  return comment(by, body, minutesAgo)
 }
 
 function page(id: string, team: string, title: string, summary: string, paragraphs: string[], make: (blocks: string[]) => { privacy: PagePrivacy; threads: NoteThread[]; members?: string[]; readOnly?: boolean }): ConceptPage {
@@ -111,6 +119,25 @@ export const PAGES: Record<string, ConceptPage> = Object.fromEntries(
       threads: [
         threadOf(RAVI, 'Can the post go out at nine, not eight? The press list is in another time zone.', 120, [b[2]]),
         threadOf(ANA, 'Five is too many. Cut to three before the review? Check with Mia first.', 15, [b[1]], { private: true }),
+      ],
+    })),
+    page('pricing-page', TEAMS.product, 'Pricing page', 'What the pricing page says, and the three plans on it.', [
+      'Three plans: Free for a team of five, Team at 8 euros a person, and Company with its own relay.',
+      'Company is priced on a call. We show no number for it.',
+      'The page goes live with the beta on Monday.',
+    ], (b) => ({
+      privacy: { audience: { level: 'team', name: 'Product' }, notes: true },
+      members: [RAVI],
+      threads: [
+        threadOf(ANA, 'Is 8 euros in line with what the others charge? Who did we compare with?', 50, [b[0]], {
+          replies: [reply(CLAUDE, 'You compared with Linear and Notion in the 12 November pricing notes: 8 and 10 euros a person. Ravi said 8 there.', 49)],
+        }),
+        threadOf(ANA, 'No number for Company feels like hiding. Do I push back on this?', 20, [b[1]], {
+          private: true,
+          replies: [
+            reply(CLAUDE, 'Mia argued for it in the Q1 plan: big companies expect a call. Your note from last week says you agreed then. Worth asking what changed for you.', 19),
+          ],
+        }),
       ],
     })),
     page('onboarding-copy', TEAMS.ravi, 'Onboarding copy', 'The first three screens a new team reads, word for word.', [

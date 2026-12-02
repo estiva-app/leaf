@@ -866,8 +866,8 @@ function LeafComment({ card, ...entry }: EntryProps & { card: CommentCardProps }
 }
 
 /** Concept: your private note on the kit's card, named "Private note" with 🔒 for a face, so its words line up with a comment's. */
-function LeafNote({ about, onPost, ...entry }: EntryProps & { about?: ReactNode; onPost: () => void }) {
-  return <ConversationCard {...useEntry(entry)} author={NOTE_AUTHOR} about={about} menu={<PostNoteItem onPost={onPost} />} noun="note" deleteNote={deleteNote(0)} />
+function LeafNote({ about, onPost, replies, ...entry }: EntryProps & { about?: ReactNode; onPost: () => void; replies?: CommentCardProps['replies'] }) {
+  return <ConversationCard {...useEntry(entry)} author={NOTE_AUTHOR} about={about} replies={replies} menu={<PostNoteItem onPost={onPost} />} noun="note" deleteNote={deleteNote(0)} />
 }
 
 /** A reply on the kit's card: "Delete this reply?", the kit's words and Leaf's, with Leaf's note. */
@@ -966,7 +966,7 @@ function ThreadComment(props: ThreadProps) {
   return thread.root ? (
     note ? (
       <NoteSurface>
-        <LeafNote {...entry(thread.root)} about={card.about} onPost={() => notes.post(thread.id)} />
+        <LeafNote {...entry(thread.root)} about={card.about} replies={card.replies} onPost={() => notes.post(thread.id)} />
       </NoteSurface>
     ) : (
       <LeafComment {...entry(thread.root)} card={card} />
@@ -993,13 +993,16 @@ function ThreadReplies(props: ThreadProps) {
   const box = opensBox ? (
     <Box key={thread.id} reply placeholder="Reply…" draftKey={draftKeys.thread(thread.id)} scope={scope} people={people} onSend={onReply} {...(takesNoReply ? { closed: GONE_CLOSED } : {})} />
   ) : undefined
-  return (
+  const replies = (
     <KitThread place="under" box={box}>
       {thread.replies.map((reply) => (
         <LeafReply key={reply.id} id={reply.id} {...entry(reply)} />
       ))}
     </KitThread>
   )
+  // Concept: a private note's thread (you and your bot) keeps the note's own colour.
+  const notes = useNoteActs()
+  return isNote(thread) && !notes.posted.has(thread.id) ? <NoteSurface>{replies}</NoteSurface> : replies
 }
 
 /**

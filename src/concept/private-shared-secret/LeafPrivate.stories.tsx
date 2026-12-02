@@ -26,7 +26,7 @@ const PRIVATE: NavTreeGroup[] = [
 ]
 
 const TEAMS: NavTreeGroup[] = [
-  { id: 'product', title: 'Product', nodes: [node('launch-plan')] },
+  { id: 'product', title: 'Product', nodes: [node('launch-plan'), node('pricing-page')] },
   { id: 'leadership', title: 'Leadership', icon: <IconEyeOff size={16} stroke={1.5} />, nodes: [node('team-changes')] },
 ]
 
@@ -139,7 +139,23 @@ export const DollarNote: Story = {
   },
 }
 
-/** Shared with Ravi: the two of you, no team. The chip names you both; Publish takes it to a team. */
+/**
+ * Your bot answers where you wrote (Miky, 2 December). On the first paragraph, your comment and its answer, which the
+ * team reads. On the second, your private note and its answer, which only you and your bot read, in the note's colour.
+ */
+export const BotAnswers: Story = { name: 'Team page: your bot answers', args: { start: 'pricing-page' } }
+
+/** The private note's thread open: your bot's answer under your note, only the two of you. */
+export const BotAnswersNote: Story = {
+  name: 'Team page: your bot answers your private note',
+  args: { start: 'pricing-page' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByText(/feels like hiding/))
+    await expect(await within(canvasElement).findByText(/Worth asking what changed/)).toBeVisible()
+  },
+}
+
+/** Shared with Ravi:the two of you, no team. The chip names you both; Publish takes it to a team. */
 export const Shared: Story = { name: 'Shared: with Ravi', args: { start: 'onboarding-copy' } }
 
 /** A private team you are not in: HR. You see its name and its front (this page), not its inside; Ask to join is beside its name. */
