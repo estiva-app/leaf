@@ -7,8 +7,6 @@ import { useThreads } from '../../comments/useThreads'
 import { query, viewerPubkey } from '../../relay/bridge'
 import { FilePage } from '../../pages/FilePage'
 import { ANA, PAGES, PROFILES, answer, factsOf } from './fixtures'
-import { NoteLookContext, type NoteLook } from './notes'
-
 /*
   Private, Shared, Secret in Leaf, drawn on Leaf as it ships (origin/main 3ec325b): the frame is App.tsx's AppShell
   and Sidebar, the page is Leaf's own FilePage with its comments column, fed fixtures. What the brainstorm changes:
@@ -43,7 +41,7 @@ const OTHER_TEAMS: NavTreeGroup[] = [
 ]
 
 /** The prototype's Leaf: its sidebar and one page open. */
-function LeafPrivate({ start, noteLook = 'meta' }: { start: string; noteLook?: NoteLook }) {
+function LeafPrivate({ start }: { start: string }) {
   const [open, setOpen] = useState(start)
   const page = PAGES[open]
   mocked(useThreads).mockImplementation((doc) => Object.values(PAGES).find((p) => p.file.address === doc.address)?.threads ?? PAGES[start].threads)
@@ -63,9 +61,7 @@ function LeafPrivate({ start, noteLook = 'meta' }: { start: string; noteLook?: N
               </Sidebar>
             }
           >
-            <NoteLookContext.Provider value={noteLook}>
-              <FilePage key={open} file={page.file} loading={false} privacy={page.privacy} />
-            </NoteLookContext.Provider>
+            <FilePage key={open} file={page.file} loading={false} privacy={page.privacy} />
           </AppShell>
         </div>
       </ToastProvider>
@@ -108,16 +104,10 @@ export const Publish: Story = {
 }
 
 /**
- * A team's page: Ravi's comment everyone sees, and your private note beside it, which only you see. ⋯ on it: Post as
- * comment. Note head A: one quiet line above the words, a lock and when; no name or face, every note is yours.
+ * A team's page: Ravi's comment everyone sees, and your private note beside it, which only you see: "Private note" with
+ * 🔒 in the face's place, its words lined up with the comment's. ⋯ on it: Post as comment.
  */
-export const NoteOnTeamPage: Story = { name: 'Team page: your private note (head A, a quiet line)', args: { start: 'launch-plan', noteLook: 'meta' } }
-
-/** Note head B: the words first, then what it is about and when, under them. */
-export const NoteHeadB: Story = { name: 'Team page: your private note (head B, words first)', args: { start: 'launch-plan', noteLook: 'footer' } }
-
-/** Note head C: the words alone, a lock beside ⋯ ("Only you" on hover), no time. */
-export const NoteHeadC: Story = { name: 'Team page: your private note (head C, words alone)', args: { start: 'launch-plan', noteLook: 'bare' } }
+export const NoteOnTeamPage: Story = { name: 'Team page: your private note', args: { start: 'launch-plan' } }
 
 /** Select words: Private note sits beside Comment (Miky's "dedicated icon"). */
 export const SelectionToolbar: Story = {

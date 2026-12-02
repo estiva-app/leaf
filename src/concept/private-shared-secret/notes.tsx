@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { Extension } from '@tiptap/core'
-import { IconDots, IconLock, IconNote, IconMessage } from '@tabler/icons-react'
-import { Card, Chip, Menu, MenuItem, MetaText, Tabs, Toolbar, ToolbarButton, WithTooltip } from '@estiva-app/ui'
+import { IconLock, IconNote, IconMessage } from '@tabler/icons-react'
+import { Chip, MenuItem, Tabs } from '@estiva-app/ui'
 import type { Thread } from '../../comments/comments'
 import { NOTE_SURFACE } from './noteColours'
 
@@ -41,77 +41,20 @@ export function NoteSurface({ children }: { children: ReactNode }) {
   return <div className={NOTE_SURFACE}>{children}</div>
 }
 
+/** An emoji drawn as a picture, for the avatar's place: the kit's avatar shows a picture as an image. */
+function emojiPicture(emoji: string): string {
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><text x="16" y="17" dominant-baseline="middle" text-anchor="middle" font-size="22">${emoji}</text></svg>`)}`
+}
+
 /**
- * How a note's card heads it, for Miky to compare (2 December: "it will always say your name … the main focus is on
- * the note itself"). None has your name or face: every note is yours.
- * - `meta`: one quiet line above the words, a lock and when;
- * - `footer`: the words first, then what it is about and when, under them;
- * - `bare`: the words alone, with a lock beside the ⋯ ("Only you" on hover) and no time.
+ * Who a private note's card names: "Private note" with 🔒 in the face's place, never your own name, since every note is
+ * yours; the words then line up with every comment's (Miky, 2 December).
  */
-export type NoteLook = 'meta' | 'footer' | 'bare'
+export const NOTE_AUTHOR = { name: 'Private note', picture: emojiPicture('🔒') }
 
-/** Which head the notes in a story draw. */
-export const NoteLookContext = createContext<NoteLook>('meta')
-
-/** A private note's card: the words, with the head `NoteLookContext` picks, and ⋯ → Post as comment. */
-export function NoteCard({ time, about, onPost, children }: { time: ReactNode; about?: ReactNode; onPost: () => void; children: ReactNode }) {
-  const look = useContext(NoteLookContext)
-  const more = (
-    <Toolbar aria-label="Note actions" surface={false}>
-      <Menu
-        align="right"
-        trigger={
-          <ToolbarButton tooltip="More actions" aria-label="More actions">
-            <IconDots size={16} stroke={1.5} />
-          </ToolbarButton>
-        }
-      >
-        <MenuItem label="Post as comment" leading={<IconMessage size={16} stroke={1.5} />} onClick={onPost} />
-      </Menu>
-    </Toolbar>
-  )
-  const when = (
-    <MetaText>
-      <span className="inline-flex items-center gap-1">
-        <IconLock size={12} stroke={1.5} aria-hidden />
-        {time}
-      </span>
-    </MetaText>
-  )
-  return (
-    <Card fill="none" hover="fill" quietUntilHover>
-      <div className="flex flex-col gap-1 px-3 py-2">
-        {look === 'meta' && (
-          <div className="flex items-center justify-between gap-2">
-            {when}
-            {more}
-          </div>
-        )}
-        {look === 'bare' ? (
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">{children}</div>
-            <WithTooltip label="Only you">
-              <span className="mt-1 text-text-muted">
-                <IconLock size={14} stroke={1.5} aria-label="Only you" />
-              </span>
-            </WithTooltip>
-            {more}
-          </div>
-        ) : (
-          children
-        )}
-        {look === 'footer' && (
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              {when}
-              {about}
-            </div>
-            {more}
-          </div>
-        )}
-      </div>
-    </Card>
-  )
+/** A note's ⋯: Post as comment, which makes it an ordinary comment everyone sees. */
+export function PostNoteItem({ label = 'Post as comment', onPost }: { label?: string; onPost: () => void }) {
+  return <MenuItem label={label} leading={<IconMessage size={16} stroke={1.5} />} onClick={onPost} />
 }
 
 /** The line at the top of a note's card: it is yours alone. */

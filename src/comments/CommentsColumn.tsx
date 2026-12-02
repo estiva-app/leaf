@@ -78,7 +78,7 @@ import { linksIn, MAX_LINKS_ASKED } from '@estiva-app/interop'
 import { placeComment, referenceOfValue } from './commentBody'
 import { linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
-import { dollarNote, isNote, NoteActsContext, NoteCard, NoteSurface, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
+import { dollarNote, isNote, NOTE_AUTHOR, NoteActsContext, NoteSurface, PostNoteItem, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
 import { whenOf } from '../home/recent'
 import { deleteComment, editComment, removeCard, postComment, postReply, react, setResolved, unreact, type Anchor, type Commented, type CommentItem, type Thread, type WriteResult, type Written } from './comments'
 import { viewerPubkey } from '../relay/bridge'
@@ -865,14 +865,9 @@ function LeafComment({ card, ...entry }: EntryProps & { card: CommentCardProps }
   return <ConversationCard {...useEntry(entry)} {...card} noun="message" deleteNote={deleteNote(entry.own?.replies ?? 0)} />
 }
 
-/** Concept: your private note, its words and when, on the note's own card: no name or face, since every note is yours. */
+/** Concept: your private note on the kit's card, named "Private note" with 🔒 for a face, so its words line up with a comment's. */
 function LeafNote({ about, onPost, ...entry }: EntryProps & { about?: ReactNode; onPost: () => void }) {
-  const shown = useEntry(entry)
-  return (
-    <NoteCard time={shown.time} about={about} onPost={onPost}>
-      {shown.children}
-    </NoteCard>
-  )
+  return <ConversationCard {...useEntry(entry)} author={NOTE_AUTHOR} about={about} menu={<PostNoteItem onPost={onPost} />} noun="note" deleteNote={deleteNote(0)} />
 }
 
 /** A reply on the kit's card: "Delete this reply?", the kit's words and Leaf's, with Leaf's note. */
