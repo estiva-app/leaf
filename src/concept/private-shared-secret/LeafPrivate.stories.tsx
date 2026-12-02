@@ -55,7 +55,7 @@ function LeafPrivate({ start }: { start: string }) {
             nav={
               <Sidebar>
                 <NavItem href="/" label="Home" icon={<IconHome size={16} stroke={1.5} />} />
-                <NavTree title="Private" titleActions={[{ icon: <IconFilePlus size={16} stroke={1.5} />, tooltip: 'New private page', onClick: () => {} }]} groups={PRIVATE} selected={open} />
+                <NavTree title="Mine" titleActions={[{ icon: <IconFilePlus size={16} stroke={1.5} />, tooltip: 'New page, only you', onClick: () => {} }]} groups={PRIVATE} selected={open} />
                 <NavTree title="Teams" groups={TEAMS} selected={open} />
                 <NavTree title="Other teams" groups={OTHER_TEAMS} selected={open} />
               </Sidebar>
