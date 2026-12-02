@@ -78,9 +78,7 @@ import { linksIn, MAX_LINKS_ASKED } from '@estiva-app/interop'
 import { placeComment, referenceOfValue } from './commentBody'
 import { linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
-import { MenuItem } from '@estiva-app/ui'
-import { IconMessage } from '@tabler/icons-react'
-import { dollarNote, isNote, NoteActsContext, NoteHeading, NoteSurface, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
+import { dollarNote, isNote, NoteActsContext, NoteCard, NoteSurface, NoteTabs, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
 import { whenOf } from '../home/recent'
 import { deleteComment, editComment, removeCard, postComment, postReply, react, setResolved, unreact, type Anchor, type Commented, type CommentItem, type Thread, type WriteResult, type Written } from './comments'
 import { viewerPubkey } from '../relay/bridge'
@@ -867,6 +865,16 @@ function LeafComment({ card, ...entry }: EntryProps & { card: CommentCardProps }
   return <ConversationCard {...useEntry(entry)} {...card} noun="message" deleteNote={deleteNote(entry.own?.replies ?? 0)} />
 }
 
+/** Concept: your private note, its words and when, on the note's own card: no name or face, since every note is yours. */
+function LeafNote({ about, onPost, ...entry }: EntryProps & { about?: ReactNode; onPost: () => void }) {
+  const shown = useEntry(entry)
+  return (
+    <NoteCard time={shown.time} about={about} onPost={onPost}>
+      {shown.children}
+    </NoteCard>
+  )
+}
+
 /** A reply on the kit's card: "Delete this reply?", the kit's words and Leaf's, with Leaf's note. */
 function LeafReply({ id, ...entry }: EntryProps & { id: string }) {
   return <ReplyCard {...useEntry(entry)} id={id} deleteNote={deleteNote(0)} />
@@ -945,12 +953,6 @@ function ThreadComment(props: ThreadProps) {
   const notes = useNoteActs()
   const note = isNote(thread) && !notes.posted.has(thread.id)
   const card: CommentCardProps = {
-    ...(note
-      ? {
-          heading: <NoteHeading />,
-          menu: <MenuItem label="Post as comment" leading={<IconMessage size={16} stroke={1.5} className="text-text-secondary" />} onClick={() => notes.post(thread.id)} />,
-        }
-      : {}),
     about: props.onTopic ? undefined : aboutOf(thread, where, editor),
     replies: last ? { count: thread.replies.length, faces, last: whenOf(last.at, now) } : undefined,
     resolved: resolution && { by: named(resolution.by), note: resolution.note, at: inSentence(whenOf(resolution.at, now)) },
@@ -969,7 +971,7 @@ function ThreadComment(props: ThreadProps) {
   return thread.root ? (
     note ? (
       <NoteSurface>
-        <LeafComment {...entry(thread.root)} card={card} />
+        <LeafNote {...entry(thread.root)} about={card.about} onPost={() => notes.post(thread.id)} />
       </NoteSurface>
     ) : (
       <LeafComment {...entry(thread.root)} card={card} />
@@ -1237,10 +1239,11 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   // Draw every open comment on its blocks, and what the draft is on while it is written; nothing while hidden.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    const anchors = addressable && !hidden ? all.flatMap((t) => (t.resolved ? [] : [anchorOf(t)].filter((a): a is CommentAnchor => !!a))) : []
-    if (draft && !hidden) anchors.push({ id: DRAFT, ...draft })
+    // Concept: a private note's words are marked `private`, so the editor highlights them in the note's colour.
+    const anchors = addressable && !hidden ? all.flatMap((t) => (t.resolved ? [] : [anchorOf(t)].filter((a): a is CommentAnchor => !!a).map((a) => (isNote(t) && !posted.has(t.id) ? { ...a, private: true } : a)))) : []
+    if (draft && !hidden) anchors.push({ id: DRAFT, ...draft, ...(noteMode ? { private: true } : {}) })
     setCommentAnchors(editor, anchors, hidden ? null : draft ? DRAFT : active)
-  }, [editor, all, draft, active, addressable, hidden])
+  }, [editor, all, draft, active, addressable, hidden, posted, noteMode])
 
   // A card chosen: its blocks come into view.
   useEffect(() => {
