@@ -350,6 +350,20 @@ describe("a document's threads", () => {
     ])
   })
 
+  it('a file that changed type shows the comment made while it was a To-do, and its reply, beside its own (§6.15)', async () => {
+    // The same file written first as a To-do (30852) and converted in place: one id, two addresses.
+    const TODO = `30852:${ME}:d1`
+    const own = comment([], 'On the page')
+    const onTodo = event(1111, [['A', TODO], ['K', '30852'], ['P', ME], ['a', TODO], ['k', '30852'], ['p', ME], ['h', FOLDER]], 'Said on the To-do')
+    const answer = event(1111, [['A', TODO], ['K', '30852'], ['P', ME], ['e', onTodo.id], ['k', '1111'], ['p', AUTHOR], ['h', FOLDER]], 'Agreed', ME)
+    relay.events = [own, onTodo, answer]
+    const { threads } = await readThreads({ ...DOC, forms: [ADDRESS, TODO] })
+    expect(threads.map((t) => [t.root?.body, t.replies.map((r) => r.body)])).toEqual([
+      ['On the page', []],
+      ['Said on the To-do', ['Agreed']],
+    ])
+  })
+
   it('carries when each comment and reply was written in ms, the moment the card says exactly under the pointer', async () => {
     const root = comment([], 'Too long?')
     const answer = reply(root, [], 'Cut it')
