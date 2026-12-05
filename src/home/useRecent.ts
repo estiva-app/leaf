@@ -6,6 +6,7 @@ import { isDocument, isListed, titleOf, typeOf } from '../folders/tree'
 import type { WorkspaceFolder } from '../folders/useWorkspace'
 import { query, viewerPubkey } from '../relay/bridge'
 import { isFileKind, times } from '../relay/fileReads'
+import { createReadAgain } from '../relay/readAgain'
 import { isRowOnly } from '../relay/rowOnly'
 import { ownSavesFilter, rankRecent, recentFilters, textTargets, type Page, type RecentRow } from './recent'
 
@@ -15,8 +16,22 @@ export interface HomeRow extends RecentRow {
   byName: string | null
 }
 
-/** Home's rows: `null` while read, `'failed'` when the changes could not be read. */
-export type Recent = HomeRow[] | null | 'failed'
+/**
+ * Home's rows: `null` while read, `'failed'` when the changes could not be read, `'retrying'` when they failed on the
+ * way and are read again on its own (c8260d1f).
+ */
+export type Recent = HomeRow[] | null | 'failed' | 'retrying'
+
+/**
+ * What Home says instead of its rows while a Folder the tree listed could not be read: with every Folder unread, or
+ * with no row from the ones read, the pages it lists are not known, so it is never drawn as "No documents yet.".
+ */
+function unreadOf(folders: WorkspaceFolder[], recent: Recent): Recent | undefined {
+  const unread = folders.filter((f) => !f.contents && f.failed)
+  if (unread.length === 0) return undefined
+  if (unread.length < folders.length && !(Array.isArray(recent) && recent.length === 0)) return undefined
+  return unread.some((f) => f.retrying) ? 'retrying' : 'failed'
+}
 
 /** A file as one of Home's rows, placed by `place`. */
 function rowOf(file: ForeignObject, place: string, folderId: string): Page {
@@ -131,7 +146,13 @@ export async function editsOf(rows: Pick<Page, 'address'>[]): Promise<Map<string
 export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Recent {
   const pages = useMemo(() => pagesOf(folders), [folders])
   const [recent, setRecent] = useState<Recent>(null)
+  // The pages the rows were read for: an empty answer read while some Folders were unread says nothing of the rest.
+  const [readFor, setReadFor] = useState<Page[] | null>(null)
   const [saves, setSaves] = useState(0)
+  // A read that failed on the way is asked again while Home is shown (c8260d1f): each try is one more turn.
+  const [tries, setTries] = useState(0)
+  const [again] = useState(createReadAgain)
+  useEffect(() => () => again.stop(), [again])
 
   // Only while Home is shown: elsewhere a save would re-render the whole frame for nothing.
   useEffect(() => (shown ? onSaved(() => setSaves((n) => n + 1)) : undefined), [shown])
@@ -156,18 +177,27 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
         const rows = rankRecent(files, events, me)
         if (!live) return
         setRecent(rows.map((r) => ({ ...r, byName: null })))
+        setReadFor(pages)
         // Your own rows carry your name too, as Katerina's story has them; no name is "Someone", as the page says it.
+        again.answered('home')
         const names = await Promise.all(rows.map((r) => nameOf(r.by).catch(() => null)))
         if (live) setRecent(rows.map((r, i) => ({ ...r, byName: names[i] ?? 'Someone' })))
       },
-      () => {
-        if (live) setRecent('failed')
+      (error: unknown) => {
+        if (!live) return
+        const willRetry = again.failed('home', error, () => setTries((n) => n + 1))
+        // Read again on its own: the rows already drawn stay up meanwhile, as a re-read's do.
+        setRecent((was) => (willRetry ? (Array.isArray(was) ? was : 'retrying') : 'failed'))
       },
     )
     return () => {
       live = false
     }
-  }, [pages, folders, shown, saves])
+  }, [pages, folders, shown, saves, tries, again])
 
-  return pages ? recent : null
+  if (!pages || !folders) return null
+  const unread = unreadOf(folders, recent)
+  if (unread) return unread
+  // "No documents yet." only from a read of these pages: one of fewer, while Folders were unread, waits for its re-read.
+  return Array.isArray(recent) && recent.length === 0 && readFor !== pages ? null : recent
 }
