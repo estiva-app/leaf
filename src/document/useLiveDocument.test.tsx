@@ -106,6 +106,31 @@ describe('an open page whose save merged onto someone else’s', () => {
   })
 })
 
+describe('an open page whose read again the relay refuses', () => {
+  it('keeps the page as it shows it, and the refusal does not escape unhandled (LEAF-G)', async () => {
+    relay.events = [signed(buildManifest(LEAF, 1_700_000_000_000)), page('C', HERE)]
+    const opened = (await readDocument(naddrOf('C')))!
+    const unhandled: unknown[] = []
+    const heard = (reason: unknown) => void unhandled.push(reason)
+    process.on('unhandledRejection', heard)
+    try {
+      const { query } = await import('../relay/bridge')
+      vi.mocked(query).mockRejectedValue(new Error('query failed: NIP-98: event timestamp outside ±60s window (delta: 370s)'))
+      const { result } = renderHook(() => useLiveDocument(opened))
+      await arrives(HERE, signed({ kind: 1851, pubkey: LEAF, created_at: 1_760_000_300, tags: [['a', addr('C')], ['field', 'title'], ['value', 'C2'], ['h', HERE]], content: '' }))
+      await act(async () => void (await new Promise((resolve) => setImmediate(resolve))))
+      expect(vi.mocked(query)).toHaveBeenCalled()
+      expect(result.current.file).toBe(opened)
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', heard)
+      const { query } = await import('../relay/bridge')
+      vi.mocked(query).mockReset()
+      vi.mocked(query).mockImplementation(async (filters: Record<string, unknown>[]) => relayAnswer(relay.events, filters, matches))
+    }
+  })
+})
+
 describe('an open page archived with the page above it', () => {
   it('opens again without a reload when that page, in the same Folder, is unarchived', async () => {
     relay.events = [signed(buildManifest(LEAF, 1_700_000_000_000)), page('A', HERE), page('B', HERE, addr('A')), archive('A', 'true', HERE, 1_760_000_100)]

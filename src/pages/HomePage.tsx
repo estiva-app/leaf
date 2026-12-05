@@ -16,7 +16,7 @@ export interface HomePageProps {
   state: RelayState | 'off'
   /** The signed-in person's name, once Estiva ID has said it. */
   name?: string
-  /** The pages you touched last: `null` while read, `'failed'` when they could not be. */
+  /** The pages you touched last: `null` while read, `'failed'` when they could not be, `'retrying'` while read again. */
   recent?: Recent
   /** New document: opens its dialog. */
   onNew?: () => void
@@ -55,7 +55,7 @@ export function HomePage({ relay, state, name, recent = null, onNew, now }: Home
   const [opened] = useState(() => Date.now())
   // A card's link takes its word from the manifests, drawn again once they are read (LIN-5).
   const { words } = useLinkWords()
-  useReportFailure(state === 'failed' ? 'not-reached' : recent === 'failed' ? 'not-loaded' : undefined)
+  useReportFailure(state === 'failed' ? 'not-reached' : recent === 'failed' || recent === 'retrying' ? 'not-loaded' : undefined)
   if (!relay || state === 'off') {
     const line = !relay
       ? 'Running alone: no relay is set. Set VITE_RELAY_URL in .env.local to connect.'
@@ -67,6 +67,8 @@ export function HomePage({ relay, state, name, recent = null, onNew, now }: Home
       </>
     )
   }
+  // Failed on the way, it is read again on its own (c8260d1f), so it asks nothing of the person.
+  if (recent === 'retrying') return <EmptyState scope="page" message="Your recent documents could not be read. Trying again." />
   if (recent === 'failed') return <EmptyState scope="page" message="Your recent documents could not be read. Reload to try again." />
   if (recent?.length === 0) {
     return (
