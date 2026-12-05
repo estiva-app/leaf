@@ -119,6 +119,7 @@ describe('an open page whose read again the relay refuses', () => {
       const { result } = renderHook(() => useLiveDocument(opened))
       await arrives(HERE, signed({ kind: 1851, pubkey: LEAF, created_at: 1_760_000_300, tags: [['a', addr('C')], ['field', 'title'], ['value', 'C2'], ['h', HERE]], content: '' }))
       await act(async () => void (await new Promise((resolve) => setImmediate(resolve))))
+      expect(vi.mocked(query)).toHaveBeenCalled()
       expect(result.current.file).toBe(opened)
       expect(unhandled).toEqual([])
     } finally {
