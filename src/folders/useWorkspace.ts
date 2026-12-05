@@ -1,6 +1,7 @@
 import { isArchived, type FolderContents, type FolderSummary, type ForeignObject, type QueryFn } from '@estiva-app/interop'
 import { RelayBusyError } from '@estiva-app/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createReadAgain } from '../relay/readAgain'
 import { isDocument } from './tree'
 import { loadQuery, readChildren, readFolder, readFolders } from './workspace'
 
@@ -27,6 +28,8 @@ export interface WorkspaceFolder {
   /** The files it lists that are archived, read with its contents and not drawn: so Topics need not read them again. */
   archived?: ForeignObject[]
   failed?: boolean
+  /** It failed on the way and is read again on its own (c8260d1f): the sidebar says so rather than asking for a reload. */
+  retrying?: boolean
 }
 
 export interface Workspace {
@@ -34,12 +37,14 @@ export interface Workspace {
   folders: WorkspaceFolder[] | null
   /** The listing itself could not be read. */
   failed: boolean
+  /** The listing failed on the way and is read again on its own. */
+  retrying: boolean
   /** Read everything again. */
   reload(): Promise<void>
   /** Read one Folder's files again: after a new document went in it. */
   reloadFolder(id: string): Promise<void>
-  /** What each opened file lists under it, by its `ref`: absent until opened, `null` while read. */
-  children: Record<string, ForeignObject[] | null | 'failed'>
+  /** What each opened file lists under it, by its `ref`: absent until opened, `null` while read; `'retrying'` when read again on its own. */
+  children: Record<string, ForeignObject[] | null | 'failed' | 'retrying'>
   /** The rows open in the tree, by `ref`, and the Folders, by id: kept on this browser. Leaf owns them, so opening one is always when its rows are read. */
   opened: ReadonlySet<string>
   /** Open or close `file`'s row; opening reads what it lists under it, once. */
@@ -56,10 +61,17 @@ export interface Workspace {
 export function useWorkspace(): Workspace {
   const [folders, setFolders] = useState<WorkspaceFolder[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+
+  // A read that failed on the way is asked again on its own, so the tree fills once the network is back (c8260d1f).
+  const [again] = useState(createReadAgain)
+  useEffect(() => () => again.stop(), [again])
+  // The reads below, for a wait that ends after they were made: kept current by the effect after them.
+  const retry = useRef<{ readInto(folder: FolderSummary): void; reload(): void }>({ readInto: () => {}, reload: () => {} })
 
   // Each Folder's latest read, so an older read that lands late never replaces a newer one.
   const latest = useRef(new Map<string, number>())
-  const readInto = useCallback(async (folder: FolderSummary, read: QueryFn = loadQuery()) => {
+  const readInto = useCallback(async (folder: FolderSummary, read: QueryFn = loadQuery()): Promise<void> => {
     const turn = (latest.current.get(folder.id) ?? 0) + 1
     latest.current.set(folder.id, turn)
     let next: WorkspaceFolder
@@ -69,9 +81,12 @@ export function useWorkspace(): Workspace {
       // to leave it out (LTN-2: three finished projects, 6 MB of every one of Miky's opens).
       const all = await readFolder(folder.id, read, { includeArchived: true })
       next = { folder, contents: { ...all, files: all.files.filter((f) => !isArchived(f)) }, archived: all.files.filter(isArchived) }
+      again.answered(`folder:${folder.id}`)
     } catch (error) {
       busy = error instanceof RelayBusyError
-      next = { folder, contents: null, failed: true }
+      if (latest.current.get(folder.id) !== turn) return
+      const willRetry = again.failed(`folder:${folder.id}`, error, () => retry.current.readInto(folder))
+      next = { folder, contents: null, failed: true, ...(willRetry ? { retrying: true } : {}) }
     }
     if (latest.current.get(folder.id) !== turn) return
     /*
@@ -80,26 +95,32 @@ export function useWorkspace(): Workspace {
       why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
     */
     setFolders(
-      (now) => now?.map((f) => (f.folder.id !== folder.id ? f : busy && f.contents ? { ...f, failed: true } : next)) ?? null,
+      (now) => now?.map((f) => (f.folder.id !== folder.id ? f : busy && f.contents ? { ...f, failed: true, retrying: next.retrying } : next)) ?? null,
     )
-  }, [])
+  }, [again])
 
   // Whether a listing has landed: a busy relay after that keeps the tree drawn rather than saying it could not be read.
   const listed = useRef(false)
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (): Promise<void> => {
     // One load: the listing and every Folder's read share what they have read.
     const read = loadQuery()
     let listing: FolderSummary[]
     try {
       listing = await readFolders(read)
     } catch (error) {
+      const willRetry = again.failed('listing', error, () => retry.current.reload())
       // Busy once the tree is drawn: keep it, as a Folder's re-read does (APP-9). Only a first read says it failed.
-      if (!(error instanceof RelayBusyError && listed.current)) setFailed(true)
+      if (!(error instanceof RelayBusyError && listed.current)) {
+        setFailed(true)
+        setRetrying(willRetry)
+      }
       return
     }
+    again.answered('listing')
     listed.current = true
     setFailed(false)
+    setRetrying(false)
     // Keep what was read until its new read lands, so a reload does not blank the tree.
     setFolders((before) =>
       listing.map((folder) => {
@@ -108,7 +129,10 @@ export function useWorkspace(): Workspace {
       }),
     )
     await Promise.all(listing.map((folder) => readInto(folder, read)))
-  }, [readInto])
+  }, [again, readInto])
+  useEffect(() => {
+    retry.current = { readInto: (folder) => void readInto(folder), reload: () => void reload() }
+  }, [readInto, reload])
 
   /** Read one Folder again — the one a new document went in — leaving the rest as read. */
   const reloadFolder = useCallback(
@@ -136,6 +160,8 @@ export function useWorkspace(): Workspace {
   }, [opened])
   // What has been asked for, so opening a row twice reads it once. A failed read may be asked again.
   const asked = useRef(new Set<string>())
+  // One more each time a row's read that failed on the way has waited: the effect below then reads it again.
+  const [childrenTries, setChildrenTries] = useState(0)
   const setOpen = useCallback((file: ForeignObject, open: boolean) => {
     const { naddr, ref } = file
     setOpened((now) => {
@@ -148,20 +174,26 @@ export function useWorkspace(): Workspace {
     asked.current.add(ref)
     setChildren((now) => ({ ...now, [ref]: null }))
     void readChildren(naddr, file.address).then(
-      (read) => setChildren((now) => ({ ...now, [ref]: read })),
-      () => {
+      (read) => {
+        again.answered(`children:${ref}`)
+        setChildren((now) => ({ ...now, [ref]: read }))
+      },
+      (error: unknown) => {
         asked.current.delete(ref)
-        setChildren((now) => ({ ...now, [ref]: 'failed' }))
+        // Asked again by the effect below, which reads a row still open and not asked: closing it ends the wait.
+        const willRetry = again.failed(`children:${ref}`, error, () => setChildrenTries((n) => n + 1))
+        setChildren((now) => ({ ...now, [ref]: willRetry ? 'retrying' : 'failed' }))
       },
     )
-  }, [])
+  }, [again])
 
-  // A row kept open that lists its own children — a Ship project — reads them once it is listed, as opening it does.
+  // A row kept open that lists its own children — a Ship project — reads them once it is listed, as opening it does,
+  // and again once a read of them that failed on the way has waited (`childrenTries`).
   useEffect(() => {
     for (const folder of folders ?? [])
       for (const file of folder.contents?.files ?? [])
         if (file.listsChildren && !isDocument(file) && opened.has(file.ref) && !asked.current.has(file.ref)) setOpen(file, true)
-  }, [folders, opened, setOpen])
+  }, [folders, opened, setOpen, childrenTries])
 
   const setFolderOpen = useCallback((id: string, open: boolean) => {
     setOpened((now) => {
@@ -173,5 +205,5 @@ export function useWorkspace(): Workspace {
     })
   }, [])
 
-  return { folders, failed, reload, reloadFolder, children, opened, setOpen, setFolderOpen }
+  return { folders, failed, retrying, reload, reloadFolder, children, opened, setOpen, setFolderOpen }
 }

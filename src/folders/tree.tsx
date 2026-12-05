@@ -74,7 +74,11 @@ function nodeOf(file: ForeignObject, nestedUnder: (f: ForeignObject) => ForeignO
     onOpenChange: (open) => expansion.setOpen(file, open),
     children: listed ? [...nested, ...listed] : read === null ? null : undefined,
     childrenMessage:
-      read === 'failed' ? 'This could not be read. Close it and open it again to retry.' : listed?.length === 0 && nested.length === 0 ? 'Nothing in this yet.' : undefined,
+      read === 'retrying'
+        ? 'This could not be read. Trying again.'
+        : read === 'failed'
+          ? 'This could not be read. Close it and open it again to retry.'
+          : listed?.length === 0 && nested.length === 0 ? 'Nothing in this yet.' : undefined,
   }
 }
 
@@ -84,7 +88,7 @@ function nodeOf(file: ForeignObject, nestedUnder: (f: ForeignObject) => ForeignO
  */
 export function groupsOf(folders: WorkspaceFolder[] | null, expansion: Expansion, words: FileLinkWords = linkWords()): NavTreeGroup[] | null {
   if (!folders) return null
-  return folders.map(({ folder, contents, failed }) => {
+  return folders.map(({ folder, contents, failed, retrying }) => {
     // Filtered before nesting, so a page whose parent is not listed is one of the Folder's roots.
     const readable = contents?.files.filter(isListed) ?? null
     const nesting = readable ? nestingOf(readable) : null
@@ -95,7 +99,7 @@ export function groupsOf(folders: WorkspaceFolder[] | null, expansion: Expansion
       onOpenChange: (open) => expansion.setFolderOpen(folder.id, open),
       nodes: nesting ? nesting.roots.map((f) => nodeOf(f, nesting.childrenOf, expansion, words)) : failed ? [] : null,
       // Said in the rows' place, so a Folder that kept its files through a busy re-read (APP-9) shows them, not this.
-      message: !nesting && failed ? 'This could not be read. Reload to try again.' : readable?.length === 0 ? 'Nothing in this yet.' : undefined,
+      message: !nesting && failed ? (retrying ? 'This could not be read. Trying again.' : 'This could not be read. Reload to try again.') : readable?.length === 0 ? 'Nothing in this yet.' : undefined,
     }
   })
 }
