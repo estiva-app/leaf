@@ -334,6 +334,7 @@ function Frame() {
               groups={groups}
               {...(yours ? { yours } : {})}
               failed={!!workspace.failed}
+              retrying={workspace.retrying}
               selected={litUnder ? undefined : current}
               selectedParent={!litUnder && under ? fileKey(under.file) : undefined}
               openTeam={litUnder ? undefined : open?.folder.folder.id}
