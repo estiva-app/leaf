@@ -1,5 +1,5 @@
 import { isArchived, type ForeignObject } from '@estiva-app/interop'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { nameOf, onSaved, readFileRows } from '../document/save'
 import { summaryText } from '../document/summary'
 import { isDocument, isListed, titleOf, typeOf } from '../folders/tree'
@@ -147,7 +147,11 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
   const pages = useMemo(() => pagesOf(folders), [folders])
   const [recent, setRecent] = useState<Recent>(null)
   // The pages the rows were read for: an empty answer read while some Folders were unread says nothing of the rest.
-  const [readFor, setReadFor] = useState<Page[] | null>(null)
+  const [readFor, setReadFor] = useState<string | null>(null)
+  // By the pages' addresses: a team read again draws the same pages as a new list.
+  const pagesKey = pages?.map((p) => p.address).join(' ') ?? null
+  // The same, as the reads below last drew them: rows read for other pages (a team you were removed from) never stay up through a retry.
+  const drawnFor = useRef<string | null>(null)
   const [saves, setSaves] = useState(0)
   // A read that failed on the way is asked again while Home is shown (c8260d1f): each try is one more turn.
   const [tries, setTries] = useState(0)
@@ -160,6 +164,7 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
   useEffect(() => {
     if (!pages || !folders || !shown) return
     let live = true
+    const key = pages.map((p) => p.address).join(' ')
     const me = viewerPubkey()
     // Your pages' changes are read beside the other apps' files, not after them, and your pages still list when
     // those files or their changes could not be read.
@@ -177,7 +182,8 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
         const rows = rankRecent(files, events, me)
         if (!live) return
         setRecent(rows.map((r) => ({ ...r, byName: null })))
-        setReadFor(pages)
+        setReadFor(key)
+        drawnFor.current = key
         // Your own rows carry your name too, as Katerina's story has them; no name is "Someone", as the page says it.
         again.answered('home')
         const names = await Promise.all(rows.map((r) => nameOf(r.by).catch(() => null)))
@@ -186,8 +192,9 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
       (error: unknown) => {
         if (!live) return
         const willRetry = again.failed('home', error, () => setTries((n) => n + 1))
-        // Read again on its own: the rows already drawn stay up meanwhile, as a re-read's do.
-        setRecent((was) => (willRetry ? (Array.isArray(was) ? was : 'retrying') : 'failed'))
+        // Read again on its own: the rows already drawn for these pages stay up meanwhile, as a re-read's do.
+        const kept = drawnFor.current === key
+        setRecent((was) => (willRetry ? (Array.isArray(was) && kept ? was : 'retrying') : 'failed'))
       },
     )
     return () => {
@@ -199,5 +206,5 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
   const unread = unreadOf(folders, recent)
   if (unread) return unread
   // "No documents yet." only from a read of these pages: one of fewer, while Folders were unread, waits for its re-read.
-  return Array.isArray(recent) && recent.length === 0 && readFor !== pages ? null : recent
+  return Array.isArray(recent) && recent.length === 0 && readFor !== pagesKey ? null : recent
 }

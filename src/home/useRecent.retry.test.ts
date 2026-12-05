@@ -105,6 +105,24 @@ describe('Home opened while the network drops (c8260d1f)', () => {
     view.unmount()
   })
 
+  it('a team you were removed from leaves Home at once, even when the next read drops on the way', async () => {
+    const map = { ...page, address: `${KIND.DOCUMENT}:${ME}:orchard-map`, naddr: 'naddr1orchardmap', eventId: 'f'.repeat(64), ref: `${KIND.DOCUMENT}:${ME}:orchard-map`, slots: { title: { value: 'Orchard map' } } } as unknown as ForeignObject
+    plan.events = [planRoot, { ...planRoot, id: 'f'.repeat(64), created_at: 1_700_000_100, tags: [['d', 'orchard-map']] }]
+    const orchard = (state: Partial<WorkspaceFolder>): WorkspaceFolder => ({ folder: { id: 'orchard', name: 'Orchard', hasState: true }, contents: null, ...state })
+    const both = [read, orchard({ contents: { id: 'orchard', hasState: true, files: [map], source: 'state' } as WorkspaceFolder['contents'] })]
+    const view = renderHook(({ folders }) => useRecent(folders, true), { initialProps: { folders: both } })
+    await waitFor(() => expect(titles(view.result.current)).toEqual(['Orchard map', 'Hive plan']))
+    // The orchard refuses you now; Home's read of what is left drops on the way.
+    relay.dropping = true
+    view.rerender({ folders: [read, orchard({ failed: true })] })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    await waitFor(() => expect(view.result.current).toBe('retrying'))
+    relay.dropping = false
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    await waitFor(() => expect(titles(view.result.current)).toEqual(['Hive plan']))
+    view.unmount()
+  })
+
   it('once Home is closed, a dropped read is not asked again', async () => {
     relay.dropping = true
     const folders = [read]
