@@ -32,15 +32,19 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
     const reread = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        void readDocument(naddr).then((file) => {
-          if (live && file) setRead({ file })
-        })
+        void readDocument(naddr)
+          .catch(keepShown)
+          .then((file) => {
+            if (live && file) setRead({ file })
+          })
       }, 250)
     }
     // The tree read this document when Leaf opened, maybe long ago: read it fresh now, so a save made since is not written over.
-    void readDocument(naddr).then((file) => {
-      if (live && file) setRead((was) => was ?? { file })
-    })
+    void readDocument(naddr)
+      .catch(keepShown)
+      .then((file) => {
+        if (live && file) setRead((was) => was ?? { file })
+      })
     const watch = client.watchFolders(
       [folder],
       (_folder, event) => {
@@ -103,9 +107,11 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
         // An archive and an unarchive in a burst are one read, of where they ended.
         clearTimeout(timer)
         timer = setTimeout(() => {
-          void readDocument(naddr).then((found) => {
-            if (live && found) setRead({ file: found })
-          })
+          void readDocument(naddr)
+            .catch(keepShown)
+            .then((found) => {
+              if (live && found) setRead({ file: found })
+            })
         }, 250)
       },
       { kinds: [CHANGE], since: Math.floor(Date.now() / 1000) },
@@ -120,3 +126,9 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
   // The page is keyed by the document's address, so a read here is always this document's.
   return { file, changedBy, merges }
 }
+
+/**
+ * A read again that fails keeps the document as the page shows it: the bridge has already heard the failure for the
+ * report, and a page that is open says nothing new. It escaped unhandled before (LEAF-G, 26 Nov: a laptop waking).
+ */
+const keepShown = (): null => null
