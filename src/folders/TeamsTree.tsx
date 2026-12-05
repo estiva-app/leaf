@@ -8,13 +8,15 @@ import { forgetOpenedFromInitiative } from '../topics/openedFrom'
  * click would. Before Leaf knows which teams you are in (`yours` absent), every team is in one list, as before. A row
  * clicked here is lit here, even one lit under an initiative a moment ago (`openedFrom`).
  */
-export function TeamsTree({ groups, yours, failed, selected, selectedParent, openTeam, onNewDocument }: {
+export function TeamsTree({ groups, yours, failed, retrying, selected, selectedParent, openTeam, onNewDocument }: {
   /** Every team's group (`groupsOf`); `null` while the teams are read. */
   groups: NavTreeGroup[] | null
   /** The teams you are in (`useTeamsYouAreIn`); absent while read, or when the read failed. */
   yours?: ReadonlySet<string>
   /** The teams could not be read. */
   failed: boolean
+  /** They failed on the way and are read again on its own (c8260d1f): the line asks nothing of the person. */
+  retrying?: boolean
   selected?: string
   selectedParent?: string
   /** The team holding the open page. */
@@ -36,7 +38,7 @@ export function TeamsTree({ groups, yours, failed, selected, selectedParent, ope
         onSelect={spend}
         selected={selected}
         selectedParent={selectedParent}
-        emptyMessage={failed ? 'Your teams could not be read. Reload to try again.' : others.length > 0 ? '' : 'No teams yet.'}
+        emptyMessage={failed ? `Your teams could not be read. ${retrying ? 'Trying again.' : 'Reload to try again.'}` : others.length > 0 ? '' : 'No teams yet.'}
       />
       {!failed && others.length > 0 && (
         // Peek's word, in the look of the team names around it: Leaf's teams are the tree's headings, not rows as Peek's are
