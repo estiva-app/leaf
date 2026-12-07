@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { IconEyeOff, IconLock, IconUsers } from '@tabler/icons-react'
-import { Chip, Field, FormDialog, Select, TeamChip } from '@estiva-app/ui'
+import { Chip, Field, FormDialog, Select, TeamChip, WithTooltip } from '@estiva-app/ui'
+import type { NotesAs } from './notes'
 
 /*
   Concept (Private, Shared, Secret), never merged: who can read a page, said where its team chip is today, and the
@@ -13,7 +14,7 @@ export type Audience =
   | { level: 'only-me' }
   | { level: 'shared'; names: string[] }
   | { level: 'team'; name: string }
-  | { level: 'private-team'; name: string }
+  | { level: 'private-team'; name: string; front?: boolean }
   | { level: 'secret-team'; name: string }
 
 /** The page's concept settings: who reads it, whether you can leave private notes, and Publish for a private draft. */
@@ -21,9 +22,14 @@ export interface PagePrivacy {
   audience: Audience
   /** You can leave private notes on it (every page you can read). */
   notes?: boolean
+  /** Where the notes are drawn, apart from the comments: one of the options after the meeting of 7 December. */
+  notesAs?: NotesAs
   /** A private draft (Only me, or shared with people): Publish to one of these teams. */
   publish?: { teams: { id: string; name: string }[]; notes: number }
 }
+
+/** What a private team's lock means, wherever it is drawn: the same words in every app. */
+export const PRIVATE_TEAM = 'Private team: everyone sees the team and its front; only members see the rest'
 
 /** The header's chip: who reads this page, in the words a person uses. */
 export function AudienceChip({ audience }: { audience: Audience }) {
@@ -35,7 +41,12 @@ export function AudienceChip({ audience }: { audience: Audience }) {
     case 'team':
       return <TeamChip name={audience.name} />
     case 'private-team':
-      return <Chip type="neutral" leadingIcon={<IconLock size={12} stroke={1.5} />} label={audience.name} />
+      // The lock says what it means (Katerina, 7 December, asked what the sidebar's icons were).
+      return (
+        <WithTooltip inline label={PRIVATE_TEAM}>
+          <Chip type="neutral" leadingIcon={<IconLock size={12} stroke={1.5} />} label={audience.front ? `${audience.name} · the whole company reads` : `${audience.name} only`} />
+        </WithTooltip>
+      )
     case 'secret-team':
       return <Chip type="neutral" leadingIcon={<IconEyeOff size={12} stroke={1.5} />} label={audience.name} />
   }

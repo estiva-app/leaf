@@ -461,7 +461,15 @@ function DocumentView({
               onCommit={commitText}
               onLeftUnsaved={leftUnsaved}
               onEditor={setEditor}
-              onCommentOn={addressable && !locked ? commentOn : undefined}
+              onCommentOn={
+                addressable && !locked
+                  ? (anchor: Anchor | null) => {
+                      // Concept: Comment always writes a comment, after a Private note too.
+                      setNoteMode(false)
+                      commentOn(anchor)
+                    }
+                  : undefined
+              }
               onNoteOn={privacy?.notes && addressable && !locked ? noteOn : undefined}
               onCopyLink={addressable && linksBlocks ? copyBlockLink : undefined}
             />
@@ -484,7 +492,7 @@ function DocumentView({
             closed={locked ? (commentLine ?? '') : undefined}
             hidden={!comments.open}
             draftNonce={draftNonce}
-            {...(privacy?.notes ? { noteMode, onNoteMode: setNoteMode } : {})}
+            {...(privacy?.notes ? { noteMode, onNoteMode: setNoteMode, notesAs: privacy.notesAs } : {})}
           />
         </div>
       </div>

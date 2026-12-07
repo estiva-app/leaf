@@ -113,16 +113,21 @@ export const PAGES: Record<string, ConceptPage> = Object.fromEntries(
       'We ship the beta to the first ten teams on Monday.',
       'The menu has five items: Home, Topics, Teams, People and Settings.',
       'Ravi owns the press notes and the launch post.',
-    ], (b) => ({
+    ], (b) => {
+      const ravisAsk = threadOf(RAVI, 'Can the post go out at nine, not eight? The press list is in another time zone.', 120, [b[2]])
+      return {
       privacy: { audience: { level: 'team', name: 'Product' }, notes: true },
       members: [RAVI],
       threads: [
-        threadOf(RAVI, 'Can the post go out at nine, not eight? The press list is in another time zone.', 120, [b[2]]),
+        ravisAsk,
+        // Your note about Ravi's comment, drawn on its card only where notes ride on comments (meeting, 7 December).
+        threadOf(ANA, 'Nine is fine if the press list goes out the night before. Say yes tomorrow.', 5, undefined, { private: true, on: ravisAsk.id }),
         threadOf(ANA, 'Five is too many. Cut to three before the review? Check with Mia first.', 15, [b[1]], { private: true }),
         threadOf(ANA, 'Monday is tight, QA ends Friday.', 25, [b[0]], { private: true }),
         threadOf(ANA, 'Ravi has the newsletter that week too. Too much for one person?', 10, [b[2]], { private: true }),
       ],
-    })),
+      }
+    }),
     page('pricing-page', TEAMS.product, 'Pricing page', 'What the pricing page says, and the three plans on it.', [
       'Three plans: Free for a team of five, Team at 8 euros a person, and Company with its own relay.',
       'Company is priced on a call. We show no number for it.',
@@ -152,13 +157,21 @@ export const PAGES: Record<string, ConceptPage> = Object.fromEntries(
       members: [RAVI],
       threads: [threadOf(RAVI, 'Second line reads a bit flat. Want me to try two versions?', 45, undefined)],
     })),
-    page('hiring-guidelines', TEAMS.hr, 'Hiring guidelines', 'How we hire: the stages, who is in each, and how long each takes.', [
+    page('hiring-guidelines', TEAMS.hr, 'HR guidelines', 'Benefits, time off and how we hire, for everyone in the company.', [
+      'Everyone has 25 days off a year, and the week between Christmas and New Year on top.',
       'Every hire has three stages: a first call, a work sample and a team day.',
-      'The hiring manager writes the role first, and HR checks it before it is posted.',
     ], () => ({
-      privacy: { audience: { level: 'private-team', name: 'HR' }, notes: true },
+      privacy: { audience: { level: 'private-team', name: 'HR', front: true }, notes: true },
       readOnly: true,
       threads: [],
+    })),
+    page('payroll', TEAMS.hr, 'Payroll 2027', 'Next year’s salary bands and the raise for each person.', [
+      'The bands move up 4 percent in January.',
+      'Raises above the band go to the hiring committee first.',
+    ], () => ({
+      privacy: { audience: { level: 'private-team', name: 'HR' }, notes: true },
+      members: [MIA],
+      threads: [threadOf(MIA, 'The design raises are in. Two of them are above the band.', 60, undefined)],
     })),
     page('team-changes', TEAMS.leadership, 'Team changes in Q1', 'Who moves where, and when each person is told.', [
       'Two people move from Support to Product in January.',

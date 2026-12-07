@@ -1,7 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { Extension } from '@tiptap/core'
-import { IconLock, IconNote, IconMessage } from '@tabler/icons-react'
-import { Chip, MenuItem, Tabs } from '@estiva-app/ui'
+import { IconLock, IconMessage } from '@tabler/icons-react'
+import { Chip, MenuItem } from '@estiva-app/ui'
 import type { Thread } from '../../comments/comments'
 import { NOTE_SURFACE } from './noteColours'
 
@@ -12,7 +11,13 @@ import { NOTE_SURFACE } from './noteColours'
 */
 
 /** A thread the column draws as your private note: `private` marks it (the story's fixtures and a note just written). */
-export type NoteThread = Thread & { private?: boolean }
+export type NoteThread = Thread & { private?: boolean; on?: string }
+
+/**
+ * Where your notes are drawn, kept apart from the comments (meeting with Katerina, 7 December): their own tab beside
+ * the comments; on the page, opened from their words; or, besides that, on the comment a note is about.
+ */
+export type NotesAs = 'tab' | 'page' | 'comment'
 
 /** Whether a thread is a private note that has not been posted. */
 export function isNote(thread: Thread): boolean {
@@ -62,35 +67,14 @@ export function NoteHeading() {
   return <Chip size="small" type="neutral" leadingIcon={<IconLock size={10} stroke={1.5} />} label="Private note · only you" />
 }
 
-/** The comment box's top row in note mode: Comment or Private note, as the kit's `top` chooses what is written. */
-export function NoteTabs({ note, onNote }: { note: boolean; onNote: (note: boolean) => void }) {
+/** Your note about a comment, on that comment's card, for you alone: it never joins the conversation. */
+export function NoteOnComment({ text }: { text: string }) {
   return (
-    <Tabs
-      size="small"
-      aria-label="What you write"
-      tabs={[
-        { id: 'comment', label: 'Comment', icon: <IconMessage size={14} stroke={1.5} /> },
-        { id: 'note', label: 'Private note', icon: <IconNote size={14} stroke={1.5} /> },
-      ]}
-      active={note ? 'note' : 'comment'}
-      onChange={(id) => onNote(id === 'note')}
-    />
+    <NoteSurface>
+      <div className="mt-2 flex flex-col items-start gap-1 px-3 py-2">
+        <NoteHeading />
+        <p className="text-body-2 text-text-primary">{text}</p>
+      </div>
+    </NoteSurface>
   )
-}
-
-/** `$` then Enter, alone in the box: the box turns into a private note, as `!` then Enter marks a highlight. */
-export function dollarNote(onNote: () => void) {
-  return Extension.create({
-    name: 'conceptDollarNote',
-    addKeyboardShortcuts() {
-      return {
-        Enter: ({ editor }) => {
-          if (editor.getText().trim() !== '$') return false
-          editor.commands.clearContent()
-          onNote()
-          return true
-        },
-      }
-    },
-  })
 }

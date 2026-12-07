@@ -49,6 +49,8 @@ import {
   type ConversationEntryProps,
   type ConversationItem,
   type LinkState,
+  Popover,
+  Tabs,
 } from '@estiva-app/ui'
 import {
   CommentBox,
@@ -78,8 +80,8 @@ import { linksIn, MAX_LINKS_ASKED } from '@estiva-app/interop'
 import { placeComment, referenceOfValue } from './commentBody'
 import { linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
-import { dollarNote, isNote, NOTE_AUTHOR, NoteActsContext, NoteSurface, PostNoteItem, useNoteActs, type NoteThread } from '../concept/private-shared-secret/notes'
-import { NOTE_BOX, SendAs } from '../concept/private-shared-secret/SendAs'
+import { isNote, NOTE_AUTHOR, NoteActsContext, NoteOnComment, NoteSurface, PostNoteItem, useNoteActs, type NoteThread, type NotesAs } from '../concept/private-shared-secret/notes'
+import { NOTE_BOX } from '../concept/private-shared-secret/SendAs'
 import { whenOf } from '../home/recent'
 import { deleteComment, editComment, removeCard, postComment, postReply, react, setResolved, unreact, type Anchor, type Commented, type CommentItem, type Thread, type WriteResult, type Written } from './comments'
 import { viewerPubkey } from '../relay/bridge'
@@ -296,15 +298,12 @@ function Box({
   about,
   reply,
   top,
-  onNote,
   className,
 }: {
   /** Concept: the row over the words choosing Comment or Private note. */
   top?: ReactNode
   /** Concept: the box's look while it writes a private note. */
   className?: string
-  /** Concept: `$` then Enter turns the box into a private note. */
-  onNote?: () => void
   /** A reply box: a send refused because its comment was deleted meanwhile says so (ONE-10). */
   reply?: boolean
   /** Said in the empty box, and its accessible name. */
@@ -360,13 +359,10 @@ function Box({
     editing ? (editing.typed?.() ?? (composerDocument(withoutOwnFileLines(editing.comment.body, ownFileOf(editing.comment.event)), { personLabel: knownName }, urgentOf(editing.comment)) as JSONContent)) : undefined,
   )
   // The package's edit mode keeps no draft: this tells the column each change, for the ending to hold.
-  const noteRef = useRef(onNote)
-  noteRef.current = onNote
   const [extensions] = useState(() => {
     const onTyped = editing?.onTyped
     return [
       linkChips(),
-      dollarNote(() => noteRef.current?.()),
       ...(onTyped
         ? [
             Extension.create({
@@ -1094,6 +1090,8 @@ export interface CommentsColumnProps {
   noteMode?: boolean
   /** Concept: switch the box between Comment and Private note; absent, the column offers no notes. */
   onNoteMode?: (note: boolean) => void
+  /** Concept: where your private notes are drawn, kept apart from the comments (meeting, 7 December); absent, among them. */
+  notesAs?: NotesAs
 }
 
 /** Words for the page's new comment, held as its box's draft: ⌘K's Draft a comment (KIN-5). The box shows them once drawn again. */
@@ -1115,13 +1113,21 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 }
 
 /** The comments column of a Leaf document, or a topic's conversation. */
-export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0, noteMode = false, onNoteMode }: CommentsColumnProps) {
+export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0, noteMode: noteChosen = false, onNoteMode, notesAs }: CommentsColumnProps) {
   const { threads: threadsRead, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
   // Concept: the notes written here, and the ones posted as comments, held in the story.
   const [written, setWritten] = useState<NoteThread[]>([])
   const [posted, setPosted] = useState<ReadonlySet<string>>(new Set())
   const threads = useMemo(() => (threadsRead ? [...threadsRead, ...written] : threadsRead), [threadsRead, written])
   const noteActs = useMemo(() => ({ posted, post: (id: string) => setPosted((was) => new Set([...was, id])) }), [posted])
+  // Concept, options after the meeting of 7 December: your notes never sit among the comments. "tab": their own list
+  // beside them; "page": on the words, opened over the page; "comment": as "page", and a note about a comment on its card.
+  const [tab, setTab] = useState<'comments' | 'notes'>('comments')
+  const view = noteChosen ? 'notes' : tab
+  const noteMode = noteChosen || (notesAs === 'tab' && view === 'notes')
+  const ownNote = (t: Thread) => isNote(t) && !posted.has(t.id)
+  const onComment = (t: Thread) => (t as NoteThread).on
+  const inColumn = (t: Thread) => (!notesAs ? !onComment(t) : notesAs === 'tab' ? (view === 'notes') === ownNote(t) && !onComment(t) : !ownNote(t))
   useReportFailure(failed ? 'not-loaded' : undefined)
   const reading = topic && !hidden && threads !== null
   useMarkRead(reading ? [fileContext(doc.address)] : [], reading ? newestAt(threads.flatMap((t) => (t.root ? [t.root] : []))) : undefined)
@@ -1244,10 +1250,12 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     // Concept: a private note's words are marked `private`, so the editor highlights them in the note's colour.
-    const anchors = addressable && !hidden ? all.flatMap((t) => (t.resolved ? [] : [anchorOf(t)].filter((a): a is CommentAnchor => !!a).map((a) => (isNote(t) && !posted.has(t.id) ? { ...a, private: true } : a)))) : []
+    // Concept: a note about a comment has no words of its own; with "tab", only the open tab's words are marked.
+    const marked = all.filter((t) => !(t as NoteThread).on && (notesAs !== 'tab' || (view === 'notes') === (isNote(t) && !posted.has(t.id))))
+    const anchors = addressable && !hidden ? marked.flatMap((t) => (t.resolved ? [] : [anchorOf(t)].filter((a): a is CommentAnchor => !!a).map((a) => (isNote(t) && !posted.has(t.id) ? { ...a, private: true } : a)))) : []
     if (draft && !hidden) anchors.push({ id: DRAFT, ...draft, ...(noteMode ? { private: true } : {}) })
     setCommentAnchors(editor, anchors, hidden ? null : draft ? DRAFT : active)
-  }, [editor, all, draft, active, addressable, hidden, posted, noteMode])
+  }, [editor, all, draft, active, addressable, hidden, posted, noteMode, notesAs, view])
 
   // A card chosen: its blocks come into view.
   useEffect(() => {
@@ -1363,9 +1371,21 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   // In Leaf's order: the open ones in the order of the text, the whole document's last, a deleted comment that
   // remembers no place after them. Those on deleted blocks, and the resolved ones, the kit closes under their names at
   // the end. Each thread is drawn only while it is the open one.
-  const items: ConversationItem[] = [...open, ...apart, ...deleted, ...resolved].map((t) => ({
+  // Concept: with "comment", your notes about a comment ride on its card, for you alone.
+  const notesOn = (t: Thread) => (notesAs === 'comment' ? all.filter((n) => ownNote(n) && onComment(n) === t.id) : [])
+  // Concept: with "page" or "comment", a note opens over its words, never in the column.
+  const noteOpen = notesAs && notesAs !== 'tab' && active ? all.find((t) => t.id === active && ownNote(t) && !onComment(t)) : undefined
+  const noteWords = noteOpen && editor && !editor.isDestroyed ? editor.view.dom.querySelector<HTMLElement>(`[data-comment-id="${noteOpen.id}"]`) : null
+  const items: ConversationItem[] = [...open, ...apart, ...deleted, ...resolved].filter(inColumn).map((t) => ({
     id: t.id,
-    card: <ThreadComment {...propsOf(t)} />,
+    card: (
+      <>
+        <ThreadComment {...propsOf(t)} />
+        {notesOn(t).map((n) => (
+          <NoteOnComment key={n.id} text={n.root?.body ?? ''} />
+        ))}
+      </>
+    ),
     thread: () => (
       <QuietCaret quiet={quiet === t.id} onQuiet={settled}>
         <ThreadReplies {...propsOf(t)} />
@@ -1386,10 +1406,28 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
             // Placement: the full height of the column the page puts it in, a `flex flex-col` box (Ship's way).
             className="min-h-0 flex-1"
             title={
-              <div className="flex min-w-0 items-center gap-2">
-                <p className="truncate text-body-2-strong text-text-primary">Comments</p>
-                {open.length > 0 && <Chip type="neutral" label={String(open.length)} className="shrink-0" />}
-              </div>
+              notesAs === 'tab' ? (
+                // Concept: your notes as their own list beside the comments, never among them.
+                <Tabs
+                  size="small"
+                  aria-label="Comments or your notes"
+                  tabs={[
+                    { id: 'comments', label: 'Comments', count: open.filter((t) => !ownNote(t) && !onComment(t)).length },
+                    { id: 'notes', label: 'Your notes', count: open.filter((t) => ownNote(t) && !onComment(t)).length },
+                  ]}
+                  active={view}
+                  onChange={(id) => {
+                    onNoteMode?.(false)
+                    setActive(null)
+                    setTab(id === 'notes' ? 'notes' : 'comments')
+                  }}
+                />
+              ) : (
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="truncate text-body-2-strong text-text-primary">Comments</p>
+                  {open.filter(inColumn).length > 0 && <Chip type="neutral" label={String(open.filter(inColumn).length)} className="shrink-0" />}
+                </div>
+              )
             }
             items={items}
             // A handle's Comment, or the selection's: the draft takes over from the open thread.
@@ -1419,8 +1457,8 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
             below={(reactionsOmitted > 0 || reactionsCut) && <ReactionHorizon limit={REACTION_HORIZON} omitted={reactionsOmitted} cut={reactionsCut} />}
             box={
               // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
-              // Concept: Send ▾ switches it between Comment and Private note, as `$` then Enter does.
-              <SendAs note={noteMode} onNote={onNoteMode && closed === undefined ? onNoteMode : undefined} message="Comment">
+              // Concept: it writes a private note only after the selection's Private note, or on the Your notes tab;
+              // nothing in the box switches it (meeting, 7 December: one press from sending a note to everyone).
               <Box
                 key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}|${noteMode ? 'note' : 'comment'}`}
                 placeholder={
@@ -1437,7 +1475,6 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
                         : 'Comment on this document…'
                 }
                 className={noteMode ? NOTE_BOX : undefined}
-                onNote={onNoteMode && closed === undefined ? () => onNoteMode(true) : undefined}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
                 people={people}
@@ -1448,9 +1485,17 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
                 closed={closed}
                 about={draft ? { view: draftAboutOf(draft, editor), remove: { label: 'Comment on the whole document instead', onRemove: backToWhole } } : undefined}
               />
-              </SendAs>
             }
           />
+          {/* Concept: a note opened from its words, over the page. */}
+          <Popover anchor={noteWords} open={!!noteWords} onOpenChange={(next) => !next && setActive(null)} side="bottom" ariaLabel="Your private note" className="w-80">
+            {noteOpen && (
+              <div className="flex flex-col gap-2">
+                <ThreadComment {...propsOf(noteOpen)} />
+                <ThreadReplies {...propsOf(noteOpen)} />
+              </div>
+            )}
+          </Popover>
         </CardActsProvider>
       </ReferencesProvider>
       </NoteActsContext.Provider>

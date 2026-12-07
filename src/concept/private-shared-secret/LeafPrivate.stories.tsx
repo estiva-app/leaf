@@ -1,20 +1,24 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, mocked, userEvent, within } from 'storybook/test'
-import { AppProvider, AppShell, CommandPalette, CommandPaletteSearch, NavItem, NavTree, NavTreeSection, Sidebar, ToastProvider, type NavTreeGroup } from '@estiva-app/ui'
+import { expect, fireEvent, mocked, userEvent, waitFor, within } from 'storybook/test'
+import { AppProvider, AppShell, CommandPalette, CommandPaletteSearch, NavItem, NavTree, NavTreeSection, Sidebar, ToastProvider, WithTooltip, type NavTreeGroup } from '@estiva-app/ui'
 import { createDraftStore, draftKeys } from '@estiva-app/conversation'
 import { IconDoorEnter, IconEyeOff, IconFilePlus, IconFileText, IconSparkles, IconHome, IconLock, IconUsers } from '@tabler/icons-react'
 import { useThreads } from '../../comments/useThreads'
 import { query, viewerPubkey } from '../../relay/bridge'
 import { FilePage } from '../../pages/FilePage'
 import { ANA, PAGES, PROFILES, answer, factsOf } from './fixtures'
+import type { NotesAs } from './notes'
+import { PRIVATE_TEAM } from './privacy'
 /*
   Private, Shared, Secret in Leaf, drawn on Leaf as it ships (origin/main 3ec325b): the frame is App.tsx's AppShell
   and Sidebar, the page is Leaf's own FilePage with its comments column, fed fixtures. What the brainstorm changes:
   - the sidebar's Private section (Only me, and a group shared with Ravi) above Teams, and each team's lock or eye;
   - the header's chip says who reads the page, in the team chip's place;
-  - Private note beside Comment, in the selection's toolbar and a block's menu, and `$` then Enter in the comment box;
-  - a private note drawn in place for you alone, with Post as comment;
+  - Private note beside Comment, in the selection's toolbar and a block's menu (the only ways to start one, since
+    7 December: `$` then Enter and Send ▾ are gone);
+  - a private note drawn in place for you alone, with Post as comment, or in one of three places apart from the
+    comments (meeting with Katerina, 7 December);
   - Publish on a private draft.
 */
 
@@ -63,27 +67,40 @@ function WriteFeedback({ open, onOpenChange, onWrite }: { open: boolean; onOpenC
   )
 }
 
-const TEAMS: NavTreeGroup[] = [
-  { id: 'product', title: 'Product', nodes: [node('launch-plan'), node('pricing-page')] },
-  { id: 'leadership', title: 'Leadership', icon: <IconEyeOff size={16} stroke={1.5} />, nodes: [node('team-changes')] },
-]
+/** A private team's lock, saying what it means (Katerina asked, 7 December). */
+const lock = (
+  <WithTooltip inline label={PRIVATE_TEAM}>
+    <IconLock size={16} stroke={1.5} aria-label="Private team" />
+  </WithTooltip>
+)
 
+/** Your teams: HR when you are in it, and Leadership, a secret team, only in its own story (not now, 7 December). */
+function teams(start: string): NavTreeGroup[] {
+  return [
+    { id: 'product', title: 'Product', nodes: [node('launch-plan'), node('pricing-page')] },
+    ...(start === 'payroll' ? [{ id: 'hr', title: 'HR', icon: lock, nodes: [node('hiring-guidelines'), node('payroll')] }] : []),
+    ...(start === 'team-changes' ? [{ id: 'leadership', title: 'Leadership', icon: <IconEyeOff size={16} stroke={1.5} />, nodes: [node('team-changes')] }] : []),
+  ]
+}
+
+/** Teams you are not in: HR's front, which the whole company reads. */
 const OTHER_TEAMS: NavTreeGroup[] = [
   {
     id: 'hr',
     title: 'HR',
-    icon: <IconLock size={16} stroke={1.5} />,
+    icon: lock,
     nodes: [node('hiring-guidelines')],
     actions: [{ icon: <IconDoorEnter size={16} stroke={1.5} />, tooltip: 'Ask to join HR', onClick: () => {} }],
   },
 ]
 
 /** The prototype's Leaf: its sidebar and one page open. */
-function LeafPrivate({ start, palette = false }: { start: string; palette?: boolean }) {
+function LeafPrivate({ start, palette = false, notesAs }: { start: string; palette?: boolean; notesAs?: NotesAs }) {
   const [open, setOpen] = useState(start)
   const [asking, setAsking] = useState(palette)
   const [written, setWritten] = useState(0)
   const page = PAGES[open]
+  const privacy = notesAs && page.privacy ? { ...page.privacy, notesAs } : page.privacy
   const write = () => {
     // The draft goes where the page's own box keeps it, so the box opens with it.
     createDraftStore(window.localStorage).write(draftKeys.object(page.file.address ?? ''), FEEDBACK)
@@ -102,12 +119,12 @@ function LeafPrivate({ start, palette = false }: { start: string; palette?: bool
               <Sidebar>
                 <NavItem href="/" label="Home" icon={<IconHome size={16} stroke={1.5} />} />
                 <Mine open={open} />
-                <NavTree title="Teams" groups={TEAMS} selected={open} />
-                <NavTree title="Other teams" groups={OTHER_TEAMS} selected={open} />
+                <NavTree title="Teams" groups={teams(start)} selected={open} />
+                {start !== 'payroll' && <NavTree title="Other teams" groups={OTHER_TEAMS} selected={open} />}
               </Sidebar>
             }
           >
-            <FilePage key={`${open}|${written}`} file={page.file} loading={false} privacy={page.privacy} />
+            <FilePage key={`${open}|${written}`} file={page.file} loading={false} privacy={privacy} />
           </AppShell>
           <WriteFeedback open={asking} onOpenChange={setAsking} onWrite={write} />
         </div>
@@ -175,28 +192,51 @@ export const SelectionToolbar: Story = {
   },
 }
 
-/** `$` then Enter in the comment box: it becomes a private note in the note's colour, as `!` then Enter marks a highlight; Send ▾ switches back. */
-export const DollarNote: Story = {
-  name: 'Team page: $ then Enter',
-  args: { start: 'launch-plan' },
+/**
+ * Notes apart, option A: their own list. The column's tabs: Comments (Ravi's, everyone's) and Your notes. On Comments,
+ * no note shows and only commented words are marked.
+ */
+export const NotesTab: Story = { name: 'Notes apart A: a tab beside Comments', args: { start: 'launch-plan', notesAs: 'tab' } }
+
+/** …Your notes open: your three notes, their words in the note's colour; the box writes a note here, a comment on Comments. */
+export const NotesTabOpen: Story = {
+  name: 'Notes apart A: Your notes open',
+  args: { start: 'launch-plan', notesAs: 'tab' },
   play: async ({ canvasElement }) => {
-    const box = await within(canvasElement).findByRole('textbox', { name: 'Comment on this document…' })
-    await userEvent.click(box)
-    await userEvent.keyboard('$')
-    await userEvent.keyboard('{Enter}')
-    await expect(await within(canvasElement).findByRole('textbox', { name: 'A private note only you see…' })).toBeVisible()
+    await userEvent.click(await within(canvasElement).findByRole('tab', { name: /Your notes/ }))
+    await expect(await within(canvasElement).findByText(/Monday is tight/)).toBeVisible()
   },
 }
 
-/** Send ▾ beside Send: Comment or Private note, the other way to switch (Miky, 2 December). */
-export const SendMenu: Story = {
-  name: 'Team page: Send ▾ to switch',
-  args: { start: 'launch-plan' },
+/**
+ * Notes apart, option B: on the page. The column holds only comments; your notes are the words in the note's colour,
+ * and a press on them opens the note over the page, with its thread (your bot's answers).
+ */
+export const NotesOnPage: Story = {
+  name: 'Notes apart B: on the page',
+  args: { start: 'launch-plan', notesAs: 'page' },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Send as' }))
-    await expect(await within(document.body).findByRole('menuitem', { name: /Private note/ })).toBeVisible()
+    // The note's words, as the editor marks them once the notes are read: a press on them opens the note.
+    const words = await waitFor(() => {
+      const marked = canvasElement.querySelectorAll<HTMLElement>('[data-comment-id]')
+      if (marked.length < 3) throw new Error('the notes are not marked yet')
+      return marked[1]
+    })
+    // The editor reads where the press lands, so the press carries the words' place.
+    const box = words.getBoundingClientRect()
+    const at = { clientX: box.left + 20, clientY: box.top + box.height / 2, bubbles: true }
+    fireEvent.mouseDown(words, at)
+    fireEvent.mouseUp(words, at)
+    fireEvent.click(words, at)
+    await expect(await within(document.body).findByText(/Five is too many/)).toBeVisible()
   },
 }
+
+/**
+ * Notes apart, option C: on what it is about. As B for words; and a note about a comment rides on that comment's card,
+ * for you alone, never in the conversation (Miky's idea in the meeting).
+ */
+export const NotesOnComment: Story = { name: 'Notes apart C: on a comment', args: { start: 'launch-plan', notesAs: 'comment' } }
 
 /**
  * Your bot answers where you wrote (Miky, 2 December). On the first paragraph, your comment and its answer, which the
@@ -230,8 +270,14 @@ export const BotAnswersNote: Story = {
 /** Shared with Ravi:the two of you, no team. The chip names you both; Publish takes it to a team. */
 export const Shared: Story = { name: 'Shared: with Ravi', args: { start: 'onboarding-copy' } }
 
-/** A private team you are not in: HR. You see its name and its front (this page), not its inside; Ask to join is beside its name. */
+/**
+ * A private team you are not in: HR. You see its name and its front, the HR guidelines the whole company reads, not its
+ * inside; Ask to join is beside its name. The lock's tooltip says what it means.
+ */
 export const PrivateTeamFront: Story = { name: 'Private team: its front, from outside', args: { start: 'hiring-guidelines' } }
+
+/** …and from inside, as a member: the guidelines, and Payroll 2027, which only HR reads. */
+export const PrivateTeamInside: Story = { name: 'Private team: from inside', args: { start: 'payroll' } }
 
 /** A secret team you are in: Leadership. Nobody outside it sees it in their sidebar, search or mentions. */
 export const SecretTeam: Story = { name: 'Secret team: from inside', args: { start: 'team-changes' } }
