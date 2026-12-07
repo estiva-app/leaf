@@ -1,6 +1,6 @@
 import type { FolderSummary } from '@estiva-app/interop'
 import { EmptyState, Field, FormDialog, Select, Textarea, TextInput } from '@estiva-app/ui'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { heldFields, releaseHeld, useHeldTyping } from '../auth/heldTyping'
 import { SummaryCount } from '../document/SummaryCount'
 import { SUMMARY_LIMIT, summaryLength, summaryText } from '../document/summary'
@@ -37,7 +37,10 @@ export function NewDocumentDialog({
   onCreate,
   onClose,
   holdKey,
+  conceptFields,
 }: {
+  /** Concept (Private, Shared, Secret): more fields under the team, for the team chosen. */
+  conceptFields?: (folder: string) => ReactNode
   /** Where its unsaved fields are held when the sign-in ends while it is open (AUT-5); the app reopens it from there. */
   holdKey?: string
   /** The Folders a document can go in. */
@@ -105,6 +108,7 @@ export function NewDocumentDialog({
               />
             </Field>
           )}
+          {conceptFields?.(folder)}
         </>
       )}
     </FormDialog>

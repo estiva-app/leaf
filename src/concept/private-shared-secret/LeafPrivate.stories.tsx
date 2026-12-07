@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, mocked, userEvent, waitFor, within } from 'storybook/test'
-import { AppProvider, AppShell, CommandPalette, CommandPaletteSearch, NavItem, NavTree, NavTreeSection, Sidebar, ToastProvider, WithTooltip, type NavTreeGroup } from '@estiva-app/ui'
+import { AppProvider, AppShell, Checkbox, CommandPalette, CommandPaletteSearch, MembersDialog, NavItem, NavTree, NavTreeSection, NoAccessNotice, Sidebar, ToastProvider, useToast, WithTooltip, type NavTreeGroup } from '@estiva-app/ui'
+import type { FolderSummary } from '@estiva-app/interop'
 import { createDraftStore, draftKeys } from '@estiva-app/conversation'
-import { IconDoorEnter, IconEyeOff, IconFilePlus, IconFileText, IconSparkles, IconHome, IconLock, IconUsers } from '@tabler/icons-react'
+import { NewDocumentDialog } from '../../folders/NewDocumentDialog'
+import { IconEyeOff, IconFilePlus, IconFileText, IconSparkles, IconHome, IconLock, IconUsers } from '@tabler/icons-react'
 import { useThreads } from '../../comments/useThreads'
 import { query, viewerPubkey } from '../../relay/bridge'
 import { FilePage } from '../../pages/FilePage'
-import { ANA, PAGES, PROFILES, answer, factsOf } from './fixtures'
+import { ANA, MIA, PAGES, PROFILES, TEAMS, answer, factsOf } from './fixtures'
 import type { NotesAs } from './notes'
 import { PRIVATE_TEAM } from './privacy'
 /*
@@ -74,34 +76,81 @@ const lock = (
   </WithTooltip>
 )
 
-/** Your teams: HR when you are in it, and Leadership, a secret team, only in its own story (not now, 7 December). */
-function teams(start: string): NavTreeGroup[] {
+/**
+ * Where Ana stands with Leadership, a private team: outside it (its front; its member list; nothing shared yet; a link
+ * to something inside), or inside it (making a page there, and when that fails); and Board, a secret team she is in.
+ */
+type PrivateAt = 'outside' | 'members' | 'nothing-shared' | 'link-inside' | 'inside' | 'new-page' | 'new-page-fails' | 'board'
+const INSIDE: readonly PrivateAt[] = ['inside', 'new-page', 'new-page-fails']
+
+/** Leadership's members, as anyone in the company sees them. */
+const LEADERSHIP_MEMBERS = [
+  { id: MIA, name: 'Mia Chen', caption: 'Owner' },
+  { id: 'tom', name: 'Tom Reyes' },
+]
+
+/** Your teams: Leadership when you are in it, and Board, a secret team, only in its own story (not now, 7 December). */
+function teams(at: PrivateAt | undefined, onNew: () => void): NavTreeGroup[] {
   return [
     { id: 'product', title: 'Product', nodes: [node('launch-plan'), node('pricing-page')] },
-    ...(start === 'payroll' ? [{ id: 'hr', title: 'HR', icon: lock, nodes: [node('hiring-guidelines'), node('payroll')] }] : []),
-    ...(start === 'team-changes' ? [{ id: 'leadership', title: 'Leadership', icon: <IconEyeOff size={16} stroke={1.5} />, nodes: [node('team-changes')] }] : []),
+    ...(at && INSIDE.includes(at)
+      ? [{ id: 'leadership', title: 'Leadership', icon: lock, nodes: [node('guidelines'), node('budget')], actions: [{ icon: <IconFilePlus size={16} stroke={1.5} />, tooltip: 'New document in Leadership', onClick: onNew }] }]
+      : []),
+    ...(at === 'board' ? [{ id: 'board', title: 'Board', icon: <IconEyeOff size={16} stroke={1.5} />, nodes: [node('team-changes')] }] : []),
   ]
 }
 
-/** Teams you are not in: HR's front, which the whole company reads. */
-const OTHER_TEAMS: NavTreeGroup[] = [
-  {
-    id: 'hr',
-    title: 'HR',
-    icon: lock,
-    nodes: [node('hiring-guidelines')],
-    actions: [{ icon: <IconDoorEnter size={16} stroke={1.5} />, tooltip: 'Ask to join HR', onClick: () => {} }],
-  },
-]
+/** Teams you are not in: Leadership's front, which the whole company reads, and its member list in place of Ask to join. */
+function otherTeams(at: PrivateAt | undefined, onMembers: () => void): NavTreeGroup[] {
+  return [
+    {
+      id: 'leadership',
+      title: 'Leadership',
+      icon: lock,
+      defaultOpen: true,
+      ...(at === 'nothing-shared' ? { nodes: [], message: 'Leadership shares nothing with the company yet.' } : { nodes: [node('guidelines')] }),
+      actions: [{ icon: <IconUsers size={16} stroke={1.5} />, tooltip: 'Members', onClick: onMembers }],
+    },
+  ]
+}
+
+/** New document in Leadership: Whole company reads, under the team, off by default; the line says what it means. */
+function NewPage({ fails, onClose }: { fails: boolean; onClose: () => void }) {
+  const [front, setFront] = useState(false)
+  const { showToast } = useToast()
+  return (
+    <NewDocumentDialog
+      folders={[{ id: TEAMS.product, name: 'Product' }, { id: TEAMS.leadership, name: 'Leadership' }] as unknown as FolderSummary[]}
+      defaultFolder={TEAMS.leadership}
+      onCreate={async (title) => {
+        if (fails) showToast({ label: `Couldn't create ${title}: the server didn't answer. Try again.`, type: 'error' })
+        return !fails
+      }}
+      onClose={onClose}
+      conceptFields={(folder) =>
+        folder === TEAMS.leadership && (
+          <>
+            <Checkbox label="Whole company reads" checked={front} onChange={setFront} />
+            {front && <p className="text-body-2 text-text-secondary">Anyone in the company reads it and comments; only Leadership edits it.</p>}
+          </>
+        )
+      }
+    />
+  )
+}
 
 /** The prototype's Leaf: its sidebar and one page open. */
-function LeafPrivate({ start, palette = false, notesAs = 'panel' }: { start: string; palette?: boolean; notesAs?: NotesAs | 'among' }) {
+function LeafPrivate({ start, palette = false, notesAs = 'panel', at }: { start: string; palette?: boolean; notesAs?: NotesAs | 'among'; at?: PrivateAt }) {
   const [open, setOpen] = useState(start)
   const [asking, setAsking] = useState(palette)
   const [written, setWritten] = useState(0)
+  const [members, setMembers] = useState(at === 'members')
+  const [making, setMaking] = useState(at === 'new-page' || at === 'new-page-fails')
   const page = PAGES[open]
+  const member = !!at && INSIDE.includes(at)
   // D, 🔒 in the top bar, is Miky's pick (7 December); "among" draws the notes among the comments, as first drawn.
-  const privacy = notesAs !== 'among' && page.privacy ? { ...page.privacy, notesAs } : page.privacy
+  const shown = notesAs !== 'among' && page.privacy ? { ...page.privacy, notesAs } : page.privacy
+  const privacy = shown.audience.level === 'private-team' && !member ? { ...shown, outside: true } : shown
   const write = () => {
     // The draft goes where the page's own box keeps it, so the box opens with it.
     createDraftStore(window.localStorage).write(draftKeys.object(page.file.address ?? ''), FEEDBACK)
@@ -120,14 +169,17 @@ function LeafPrivate({ start, palette = false, notesAs = 'panel' }: { start: str
               <Sidebar>
                 <NavItem href="/" label="Home" icon={<IconHome size={16} stroke={1.5} />} />
                 <Mine open={open} />
-                <NavTree title="Teams" groups={teams(start)} selected={open} />
-                {start !== 'payroll' && <NavTree title="Other teams" groups={OTHER_TEAMS} selected={open} />}
+                <NavTree title="Teams" groups={teams(at, () => setMaking(true))} selected={open} />
+                {!member && <NavTree title="Other teams" groups={otherTeams(at, () => setMembers(true))} selected={open} />}
               </Sidebar>
             }
           >
-            <FilePage key={`${open}|${written}`} file={page.file} loading={false} privacy={privacy} />
+            {/* A link to Budget 2027, opened by someone outside Leadership: the page says they have no access, and nothing of it. */}
+            {at === 'link-inside' ? <NoAccessNotice what="document" /> : <FilePage key={`${open}|${written}`} file={page.file} loading={false} privacy={privacy} />}
           </AppShell>
           <WriteFeedback open={asking} onOpenChange={setAsking} onWrite={write} />
+          {members && <MembersDialog members={LEADERSHIP_MEMBERS} note="Only a member adds someone to Leadership. Ask one of them." onClose={() => setMembers(false)} />}
+          {making && <NewPage fails={at === 'new-page-fails'} onClose={() => setMaking(false)} />}
         </div>
       </ToastProvider>
     </AppProvider>
@@ -286,13 +338,38 @@ export const BotAnswersNote: Story = {
 export const Shared: Story = { name: 'Shared: with Ravi', args: { start: 'onboarding-copy' } }
 
 /**
- * A private team you are not in: HR. You see its name and its front, the HR guidelines the whole company reads, not its
- * inside; Ask to join is beside its name. The lock's tooltip says what it means.
+ * A private team you are not in: Leadership. You see its name and what it shares, the Company guidelines the whole
+ * company reads, not its inside. You read the page and comment, and change nothing but your own comment. Members,
+ * beside its name, is where Ask to join was. The lock's tooltip says what it means.
  */
-export const PrivateTeamFront: Story = { name: 'Private team: its front, from outside', args: { start: 'hiring-guidelines' } }
+export const PrivateTeamFront: Story = { name: 'Private team: what it shares, from outside', args: { start: 'guidelines', at: 'outside' } }
 
-/** …and from inside, as a member: the guidelines, and Payroll 2027, which only HR reads. */
-export const PrivateTeamInside: Story = { name: 'Private team: from inside', args: { start: 'payroll' } }
+/** Its members, from outside: who to ask. Only a member adds someone. */
+export const PrivateTeamMembers: Story = { name: 'Private team: its members, from outside', args: { start: 'guidelines', at: 'members' } }
 
-/** A secret team you are in: Leadership. Nobody outside it sees it in their sidebar, search or mentions. */
-export const SecretTeam: Story = { name: 'Secret team: from inside', args: { start: 'team-changes' } }
+/** A private team that shares nothing yet: its name and its members, and one line in its rows' place. */
+export const PrivateTeamNothingShared: Story = { name: 'Private team: nothing shared yet', args: { start: 'launch-plan', at: 'nothing-shared' } }
+
+/** A link to Budget 2027, opened by someone outside Leadership: no access, and nothing of the page. */
+export const PrivateTeamLinkFromOutside: Story = { name: 'Private team: a link to its inside, from outside', args: { start: 'launch-plan', at: 'link-inside' } }
+
+/** …and from inside, as a member: the guidelines, and Budget 2027, which only Leadership reads. */
+export const PrivateTeamInside: Story = { name: 'Private team: from inside', args: { start: 'budget', at: 'inside' } }
+
+/** New document in Leadership: Whole company reads is off, so it is Leadership's only until you tick it. */
+export const PrivateTeamNewPage: Story = { name: 'Private team: a new document', args: { start: 'budget', at: 'new-page' } }
+
+/** …and when it fails: the dialog stays with what you typed, and says why. */
+export const PrivateTeamNewPageFails: Story = {
+  name: 'Private team: a new document that fails',
+  args: { start: 'budget', at: 'new-page-fails' },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.type(await body.findByLabelText('Document title'), 'Offsite')
+    await userEvent.click(body.getByRole('button', { name: 'Create' }))
+    await expect(await body.findByText(/Couldn't create Offsite/)).toBeVisible()
+  },
+}
+
+/** A secret team you are in: Board. Nobody outside it sees it in their sidebar, search or mentions. */
+export const SecretTeam: Story = { name: 'Secret team: from inside', args: { start: 'team-changes', at: 'board' } }

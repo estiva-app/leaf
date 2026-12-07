@@ -26,10 +26,15 @@ export interface PagePrivacy {
   notesAs?: NotesAs
   /** A private draft (Only me, or shared with people): Publish to one of these teams. */
   publish?: { teams: { id: string; name: string }[]; notes: number }
+  /** You are not in the page's private team: you read it and comment, and change nothing but your own words. */
+  outside?: boolean
 }
 
 /** What a private team's lock means, wherever it is drawn: the same words in every app. */
-export const PRIVATE_TEAM = 'Private team: everyone sees the team and its front; only members see the rest'
+export const PRIVATE_TEAM = 'Private team: everyone sees the team and what it shares; only members see the rest'
+
+/** Who reads a private team's page, in the one set of words every app uses. */
+export const readsLabel = (team: string, front?: boolean) => (front ? 'Whole company reads' : `${team} only`)
 
 /** The header's chip: who reads this page, in the words a person uses. */
 export function AudienceChip({ audience }: { audience: Audience }) {
@@ -41,12 +46,8 @@ export function AudienceChip({ audience }: { audience: Audience }) {
     case 'team':
       return <TeamChip name={audience.name} />
     case 'private-team':
-      // The lock says what it means (Katerina, 7 December, asked what the sidebar's icons were).
-      return (
-        <WithTooltip inline label={PRIVATE_TEAM}>
-          <Chip type="neutral" leadingIcon={<IconLock size={12} stroke={1.5} />} label={audience.front ? `${audience.name} · the whole company reads` : `${audience.name} only`} />
-        </WithTooltip>
-      )
+      // Who reads this page, in the words every app uses, in the team chip's place; the lock stays on the team in the sidebar.
+      return <TeamChip name={audience.front ? `${audience.name} · ${readsLabel(audience.name, true)}` : readsLabel(audience.name)} />
     case 'secret-team':
       return <Chip type="neutral" leadingIcon={<IconEyeOff size={12} stroke={1.5} />} label={audience.name} />
   }

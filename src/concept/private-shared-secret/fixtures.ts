@@ -32,7 +32,7 @@ export const PROFILES: SignedEvent[] = [
   event(0, CLAUDE, NOW, [], JSON.stringify({ name: 'Claude', bot: true })),
 ]
 
-const TEAMS = { product: 'b1b1b1b1-0000-4000-8000-000000000001', design: 'b1b1b1b1-0000-4000-8000-000000000002', leadership: 'b1b1b1b1-0000-4000-8000-000000000003', hr: 'b1b1b1b1-0000-4000-8000-000000000004', me: 'b1b1b1b1-0000-4000-8000-000000000005', ravi: 'b1b1b1b1-0000-4000-8000-000000000006' }
+export const TEAMS = { product: 'b1b1b1b1-0000-4000-8000-000000000001', design: 'b1b1b1b1-0000-4000-8000-000000000002', board: 'b1b1b1b1-0000-4000-8000-000000000003', leadership: 'b1b1b1b1-0000-4000-8000-000000000004', me: 'b1b1b1b1-0000-4000-8000-000000000005', ravi: 'b1b1b1b1-0000-4000-8000-000000000006' }
 
 /** The teams Publish offers: the ones Ana is in. */
 export const PUBLISH_TO = [
@@ -48,7 +48,8 @@ export interface ConceptPage {
   threads: ThreadsState
   /** Who is on the page besides its author. */
   members: string[]
-  readOnly?: boolean
+  /** Who made it; Ana when absent. */
+  author?: string
 }
 
 let commentSerial = 0
@@ -69,7 +70,7 @@ function reply(by: string, body: string, minutesAgo: number): CommentItem {
   return comment(by, body, minutesAgo)
 }
 
-function page(id: string, team: string, title: string, summary: string, paragraphs: string[], make: (blocks: string[]) => { privacy: PagePrivacy; threads: NoteThread[]; members?: string[]; readOnly?: boolean }): ConceptPage {
+function page(id: string, team: string, title: string, summary: string, paragraphs: string[], make: (blocks: string[]) => { privacy: PagePrivacy; threads: NoteThread[]; members?: string[]; author?: string }): ConceptPage {
   const doc = descriptionTextToBlockDocument(paragraphs.join('\n\n'))
   const ids = blockIds(doc)
   const address = `30842:${ANA}:${id}`
@@ -90,7 +91,7 @@ function page(id: string, team: string, title: string, summary: string, paragrap
     file,
     privacy: made.privacy,
     members: made.members ?? [],
-    readOnly: made.readOnly,
+    author: made.author,
     threads: { threads: made.threads, reactionsOmitted: 0, reactionsCut: false, failed: false, readAt: NOW, reread: () => {} },
   }
 }
@@ -157,27 +158,31 @@ export const PAGES: Record<string, ConceptPage> = Object.fromEntries(
       members: [RAVI],
       threads: [threadOf(RAVI, 'Second line reads a bit flat. Want me to try two versions?', 45, undefined)],
     })),
-    page('hiring-guidelines', TEAMS.hr, 'HR guidelines', 'Benefits, time off and how we hire, for everyone in the company.', [
+    page('guidelines', TEAMS.leadership, 'Company guidelines', 'Time off, expenses and how we hire, for everyone in the company.', [
       'Everyone has 25 days off a year, and the week between Christmas and New Year on top.',
       'Every hire has three stages: a first call, a work sample and a team day.',
     ], () => ({
-      privacy: { audience: { level: 'private-team', name: 'HR', front: true }, notes: true },
-      readOnly: true,
-      threads: [],
+      privacy: { audience: { level: 'private-team', name: 'Leadership', front: true }, notes: true },
+      author: MIA,
+      threads: [
+        threadOf(RAVI, 'Does the week off at Christmas count against the 25 days?', 300, undefined, { replies: [reply(MIA, 'No, it comes on top.', 280)] }),
+        // Someone outside adds and never changes, except their own words: Ana's own comment keeps its Edit and Delete.
+        threadOf(ANA, 'Can new hires get a laptop on day one? They wait about a week now.', 60, undefined),
+      ],
     })),
-    page('payroll', TEAMS.hr, 'Payroll 2027', 'Next year’s salary bands and the raise for each person.', [
-      'The bands move up 4 percent in January.',
-      'Raises above the band go to the hiring committee first.',
+    page('budget', TEAMS.leadership, 'Budget 2027', 'Next year’s budget for each team, and the hiring line.', [
+      'Platform gets the biggest share: two more engineers from March.',
+      'The hiring line for Q2 is still open.',
     ], () => ({
-      privacy: { audience: { level: 'private-team', name: 'HR' }, notes: true },
-      members: [MIA],
-      threads: [threadOf(MIA, 'The design raises are in. Two of them are above the band.', 60, undefined)],
+      privacy: { audience: { level: 'private-team', name: 'Leadership' }, notes: true },
+      author: MIA,
+      threads: [threadOf(MIA, 'Hiring line looks low for Q2. Can we move one role from Q3?', 60, undefined)],
     })),
-    page('team-changes', TEAMS.leadership, 'Team changes in Q1', 'Who moves where, and when each person is told.', [
+    page('team-changes', TEAMS.board, 'Team changes in Q1', 'Who moves where, and when each person is told.', [
       'Two people move from Support to Product in January.',
       'Each of them hears it from their lead first, before anything is written anywhere else.',
     ], () => ({
-      privacy: { audience: { level: 'secret-team', name: 'Leadership' }, notes: true },
+      privacy: { audience: { level: 'secret-team', name: 'Board' }, notes: true },
       members: [MIA],
       threads: [threadOf(MIA, 'Agreed on the order. I will talk to both of them on Tuesday.', 200, undefined)],
     })),
@@ -187,9 +192,10 @@ export const PAGES: Record<string, ConceptPage> = Object.fromEntries(
 /** What the relay holds for a page: Ana made it, and who else is in it. */
 export function factsOf(p: ConceptPage): SignedEvent[] {
   const { address = '', folder = '' } = p.file
+  const by = p.author ?? ANA
   return [
-    { ...event(30842, ANA, NOW - 50 * 60 * MIN, [['d', p.id], ['h', folder]]), id: p.file.eventId },
-    event(1851, ANA, NOW - 2 * 60 * MIN, [['a', address], ['field', 'description'], ['value', 'Edited'], ['h', folder]]),
+    { ...event(30842, by, NOW - 50 * 60 * MIN, [['d', p.id], ['h', folder]]), id: p.file.eventId },
+    event(1851, by, NOW - 2 * 60 * MIN, [['a', address], ['field', 'description'], ['value', 'Edited'], ['h', folder]]),
     ...p.members.map((m) => event(1851, ANA, NOW - 60 * MIN, [['a', address], ['field', `member:${m}`], ['value', 'true'], ['h', folder], ['p', m]])),
   ]
 }

@@ -139,6 +139,8 @@ function DocumentView({
   // A deleted project or issue (SPEC §6.5) is read-only too: its link still opens, on the kit's notice of who deleted it
   // and its Restore (ALO-6, ISS-6).
   const locked = isArchived(file) || !!file.deleted
+  // Concept (Private, Shared, Secret): someone outside a private team comments, and changes nothing else on its page.
+  const fixed = locked || !!givenPrivacy?.outside
   const { field: fieldLine, comment: commentLine, above } = useArchivedLines(file, own)
   const listedIn = listedInOf(file, folders)
   const setArchived = useSetArchived(file, listedIn, onChanged)
@@ -309,7 +311,7 @@ function DocumentView({
           title,
           editor,
           canComment: commentable,
-          canEdit: !locked && !!editor?.isEditable,
+          canEdit: !fixed && !!editor?.isEditable,
           showComments: () => {
             if (!comments.open) comments.onOpenChange(true)
           },
@@ -363,7 +365,7 @@ function DocumentView({
         ) : undefined
       }
       time={time}
-      members={<Members members={facts.members} me={me} directory={directory} readOnly={locked} onSetMine={setMine} onAdd={addMembers} />}
+      members={<Members members={facts.members} me={me} directory={directory} readOnly={fixed} onSetMine={setMine} onAdd={addMembers} />}
       actions={
         <Toolbar aria-label="Page actions" surface={false}>
           {/* Concept: a private draft's one way to more people, on the page itself. */}
@@ -456,7 +458,7 @@ function DocumentView({
                   value={title}
                   placeholder="Untitled"
                   label="Title"
-                  readOnly={locked || !writes.has('title')}
+                  readOnly={fixed || !writes.has('title')}
                   onCommit={rename}
                   onEnter={() => summaryEditor.current?.focus('start')}
                 />
@@ -468,7 +470,7 @@ function DocumentView({
                 value={summary}
                 onCommit={summarize}
                 onEnter={toText}
-                readOnly={locked || !writes.has('summary') || (cut && wholeNow === null)}
+                readOnly={fixed || !writes.has('summary') || (cut && wholeNow === null)}
               />
               </div>
             </div>
@@ -477,7 +479,7 @@ function DocumentView({
             {/* A page whose file above has no address to open keeps its line, so the way back is still named. */}
             {own && archive?.with && !aboveHref && fieldLine && <FieldLine tone="helper">{fieldLine}</FieldLine>}
             <LiveDocument
-              readOnly={locked}
+              readOnly={fixed}
               value={body?.value ?? ''}
               holdKey={opened.address ? `document:${opened.address}` : undefined}
               format={body?.format ?? 'marker'}
