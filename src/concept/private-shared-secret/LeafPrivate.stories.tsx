@@ -109,7 +109,7 @@ function otherTeams(at: PrivateAt | undefined, onMembers: () => void): NavTreeGr
       title: 'Leadership',
       icon: lock,
       defaultOpen: true,
-      ...(at === 'nothing-shared' ? { nodes: [], message: 'Leadership shares nothing with the company yet.' } : { nodes: [node('guidelines')] }),
+      ...(at === 'nothing-shared' ? { nodes: [], message: 'Nothing shared yet.' } : { nodes: [node('guidelines')] }),
       actions: [{ icon: <IconUsers size={16} stroke={1.5} />, tooltip: 'Members', onClick: onMembers }],
     },
   ]
@@ -124,11 +124,11 @@ function NewPage({ fails, onClose }: { fails: boolean; onClose: () => void }) {
       folders={[{ id: TEAMS.product, name: 'Product' }, { id: TEAMS.leadership, name: 'Leadership' }] as unknown as FolderSummary[]}
       defaultFolder={TEAMS.leadership}
       onCreate={async (title) => {
-        if (fails) showToast({ label: `Couldn't create ${title}: the server didn't answer. Try again.`, type: 'error' })
+        if (fails) showToast({ label: `Couldn't create ${title}: Try again.`, type: 'error' })
         return !fails
       }}
       onClose={onClose}
-      conceptFields={(folder) => folder === TEAMS.leadership && <ChoiceField label="Who reads it" value={reads} onChange={setReads} choices={readsChoices('Leadership')} />}
+      conceptFields={(folder) => folder === TEAMS.leadership && <ChoiceField label="Who can see it" value={reads} onChange={setReads} choices={readsChoices('Leadership')} />}
     />
   )
 }
@@ -172,7 +172,7 @@ function LeafPrivate({ start, palette = false, notesAs = 'panel', at }: { start:
             {at === 'link-inside' ? <NoAccessNotice what="document" /> : <FilePage key={`${open}|${written}`} file={page.file} loading={false} privacy={privacy} />}
           </AppShell>
           <WriteFeedback open={asking} onOpenChange={setAsking} onWrite={write} />
-          {members && <MembersDialog members={LEADERSHIP_MEMBERS} note="Only a member adds someone to Leadership. Ask one of them." onClose={() => setMembers(false)} />}
+          {members && <MembersDialog members={LEADERSHIP_MEMBERS} note="Ask a member to add you." onClose={() => setMembers(false)} />}
           {making && <NewPage fails={at === 'new-page-fails'} onClose={() => setMaking(false)} />}
         </div>
       </ToastProvider>

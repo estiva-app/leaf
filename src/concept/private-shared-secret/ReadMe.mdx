@@ -21,7 +21,7 @@ It follows the four leans Miky agreed on 2 December:
 
 ## Build first: private teams
 
-The same Leadership in every app: what it shares (Ask Leadership, the Company guidelines) the whole company reads, and its inside (Budget 2027, Hiring plan) only its members read. Someone outside adds a message, a comment or an issue there and changes nothing but their own words. Ana, who is reading, is outside it unless a story says she is a member. The words are the same everywhere: **Whole company reads** or **Leadership only**, and the lock, on the team only, says in its tooltip what a private team is.
+The same Leadership in every app: what it shares (Ask Leadership, the Company guidelines) the whole company reads, and its inside (Budget 2027, Hiring plan) only its members read. Someone outside adds a message, a comment or an issue there and changes nothing but their own words. Ana, who is reading, is outside it unless a story says she is a member. The words are short and the same everywhere: **Everyone** or **Leadership only**, and the lock, on the team only, says "Private: only members see inside".
 
 **Make one.**
 
@@ -76,9 +76,9 @@ Not chosen, 2 December: [Mine as a fifth screen](https://concept-private-shared-
 
 - **Leaf and Ship sidebar**: a **Mine** section above Teams: your private pages straight under it in Leaf, "Your projects" in Ship, then each group you share with. Mine *is* Only me (Miky, 2 December). Today: Home, then Teams. Katerina's Desk replaces it.
 - **Publish**: the team reads the page's history from Publish on; your drafts before it stay yours (Miky, 2 December).
-- **Teams in the sidebar**: a private team has a lock, whose tooltip says "Private team: everyone sees the team and what it shares; only members see the rest" (Katerina asked, 7 December). The lock is on the team only, never on what is inside it. Your own projects in Ship have a person, not a lock. Today every team has the people icon.
-- **Leaf page and Ship project header**: the chip says who reads it: "Only you", "You, Ravi", the team, "Leadership · Whole company reads" on what a private team shares, "Leadership only" inside it. Peek says the same in the message box ("Message Budget 2027 · Leadership only") and beside each topic.
-- **New team** (Peek, Ship): **Who can see it**, a choice between **Open** (chosen) and **Private**, each with one line saying what it means. **New topic, project or document** in a private team: **Who reads it**, **Leadership only** (chosen) or **Whole company reads** (Miky, 7 December: radio buttons with a default, clear what you choose).
+- **Teams in the sidebar**: a private team has a lock, whose tooltip says "Private: only members see inside" (Katerina asked, 7 December). The lock is on the team only, never on what is inside it. Your own projects in Ship have a person, not a lock. Today every team has the people icon.
+- **Leaf page and Ship project header**: the chip says who reads it: "Only you", "You, Ravi", the team, "Leadership · Everyone" on what a private team shares, "Leadership only" inside it. Peek says the same in the message box ("Message Budget 2027 · Leadership only") and beside each topic.
+- **New team** (Peek, Ship): **Who can see it**: **Open** (chosen), "Anyone can join", or **Private**, "Only members see inside". **New topic, project or document** in a private team: **Who can see it**: **Leadership only** (chosen) or **Everyone**, "Anyone can see it and comment" (Miky, 7 December: radio buttons with a default, clear what you choose, and short words).
 - **Someone outside a private team** reads what it shares, and adds a message, a comment or an issue (title and text). They change nothing else, except their own words, which keep Edit and Delete. In Ship, the project's fields and the issue's status and owner are read-only for them.
 - **Leaf page and Ship project header**: **Publish**, on a private draft only.
 - **Leaf selection toolbar**: Link, Comment, **Private note**. Today: Link, Comment.
@@ -102,10 +102,10 @@ Parts no app has today, each with the existing one it could have been:
 - **⌘K, Write feedback** (Miky, 2 December): on a page where you left private notes, your bot turns them into one comment in the box, for you to edit and send. The kit's CommandPalette.
 - **Mine on the Desk** (Miky, 2 December): All your private notes, your bot, your private initiatives and topics. The kit's CollapsibleSection and NavItem.
 - **A group DM that holds a page** (Shared, lean 1B): the page the three of you read, named at the top of the group.
-- **Private teams in Peek**: Leadership from outside (Ask Leadership, its members) and as a member; **the box says who reads what you write** ("Message Ask Leadership · Whole company reads").
+- **Private teams in Peek**: Leadership from outside (Ask Leadership, its members) and as a member; **the box says who reads what you write** ("Message Ask Leadership · Everyone").
 - **Mentioning someone outside** (Peek): anyone can be mentioned; a line over the box says they can't read it, are told, and see "no access". The kit's comment box `top` slot. Could have been leaving them out of the @ list.
 - **The member list from outside**: the kit's MembersDialog without Add members, with one line saying only a member adds someone.
-- **Who can see it / Who reads it**: a choice between named options, one chosen, each with a line under it. The kit has no radio yet: drawn on Base UI's RadioGroup, as the kit's Checkbox is on Base UI's Checkbox, in its colours. A RadioGroup part goes into the kit when this is built. Could have been the kit's Checkbox (drawn first) or a Select.
+- **Who can see it**: a choice between named options, one chosen, each with a line under it. The kit has no radio yet: drawn on Base UI's RadioGroup, as the kit's Checkbox is on Base UI's Checkbox, in its colours. A RadioGroup part goes into the kit when this is built. Could have been the kit's Checkbox (drawn first) or a Select.
 - **What Mia doesn't see**: the same ⌘K search as you and as Mia, and a link to your private page she sees as "You can't open this page".
 - **Who-reads-it chip**: the kit's Chip and TeamChip, with the lock's tooltip on a private team.
 - **Publish dialog**: the kit's FormDialog, Field and Select. Could have been Move to team, which an accepted record says never changes who can read.
@@ -116,5 +116,5 @@ Parts no app has today, each with the existing one it could have been:
 - Mentions: that a mention in a private note notifies nobody is said, not drawn. Mentioning someone outside a private team is drawn in Peek only.
 - What "only you" means to the company (can an admin or a legal export read a private note?) is not a screen: it is a brief to come.
 - Whether your own agent reads a private team's inside because you are a member is a brief to come.
-- Leaf's page header is tight with the comments open: on what a private team shares, "Leadership · Whole company reads" pushes the title to "Co…".
+- Leaf's page header is tight with the comments open: on what a private team shares, "Leadership · Everyone" can still crowd the title.
 - For January, not this initiative: Open work, Starred and Mine overlap on the Desk, and the Screener takes too much room (meeting, 7 December).

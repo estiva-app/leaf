@@ -31,10 +31,10 @@ export interface PagePrivacy {
 }
 
 /** What a private team's lock means, wherever it is drawn: the same words in every app. */
-export const PRIVATE_TEAM = 'Private team: everyone sees the team and what it shares; only members see the rest'
+export const PRIVATE_TEAM = 'Private: only members see inside'
 
 /** Who reads a private team's page, in the one set of words every app uses. */
-export const readsLabel = (team: string, front?: boolean) => (front ? 'Whole company reads' : `${team} only`)
+export const readsLabel = (team: string, front?: boolean) => (front ? 'Everyone' : `${team} only`)
 
 /** The header's chip: who reads this page, in the words a person uses. */
 export function AudienceChip({ audience }: { audience: Audience }) {
