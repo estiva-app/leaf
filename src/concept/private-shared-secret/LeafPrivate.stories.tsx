@@ -95,12 +95,13 @@ const OTHER_TEAMS: NavTreeGroup[] = [
 ]
 
 /** The prototype's Leaf: its sidebar and one page open. */
-function LeafPrivate({ start, palette = false, notesAs }: { start: string; palette?: boolean; notesAs?: NotesAs }) {
+function LeafPrivate({ start, palette = false, notesAs = 'panel' }: { start: string; palette?: boolean; notesAs?: NotesAs | 'among' }) {
   const [open, setOpen] = useState(start)
   const [asking, setAsking] = useState(palette)
   const [written, setWritten] = useState(0)
   const page = PAGES[open]
-  const privacy = notesAs && page.privacy ? { ...page.privacy, notesAs } : page.privacy
+  // D, 🔒 in the top bar, is Miky's pick (7 December); "among" draws the notes among the comments, as first drawn.
+  const privacy = notesAs !== 'among' && page.privacy ? { ...page.privacy, notesAs } : page.privacy
   const write = () => {
     // The draft goes where the page's own box keeps it, so the box opens with it.
     createDraftStore(window.localStorage).write(draftKeys.object(page.file.address ?? ''), FEEDBACK)
@@ -173,7 +174,7 @@ export const Publish: Story = {
  * A team's page: Ravi's comment everyone sees, and your private note beside it, which only you see: "Private note" with
  * 🔒 in the face's place, its words lined up with the comment's. ⋯ on it: Post as comment.
  */
-export const NoteOnTeamPage: Story = { name: 'Team page: your private note', args: { start: 'launch-plan' } }
+export const NoteOnTeamPage: Story = { name: 'Not chosen: notes among comments', args: { start: 'launch-plan', notesAs: 'among' } }
 
 /** Select words: Private note sits beside Comment (Miky's "dedicated icon"). */
 export const SelectionToolbar: Story = {
@@ -196,11 +197,11 @@ export const SelectionToolbar: Story = {
  * Notes apart, option A: their own list. The column's tabs: Comments (Ravi's, everyone's) and Your notes. On Comments,
  * no note shows and only commented words are marked.
  */
-export const NotesTab: Story = { name: 'Notes apart A: a tab beside Comments', args: { start: 'launch-plan', notesAs: 'tab' } }
+export const NotesTab: Story = { name: 'Not chosen: A, a tab beside Comments', args: { start: 'launch-plan', notesAs: 'tab' } }
 
 /** …Your notes open: your three notes, their words in the note's colour; the box writes a note here, a comment on Comments. */
 export const NotesTabOpen: Story = {
-  name: 'Notes apart A: Your notes open',
+  name: 'Not chosen: A, Your notes open',
   args: { start: 'launch-plan', notesAs: 'tab' },
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('tab', { name: /Your notes/ }))
@@ -213,7 +214,7 @@ export const NotesTabOpen: Story = {
  * and a press on them opens the note over the page, with its thread (your bot's answers).
  */
 export const NotesOnPage: Story = {
-  name: 'Notes apart B: on the page',
+  name: 'Not chosen: B, on the page',
   args: { start: 'launch-plan', notesAs: 'page' },
   play: async ({ canvasElement }) => {
     // The note's words, as the editor marks them once the notes are read: a press on them opens the note.
@@ -236,14 +237,14 @@ export const NotesOnPage: Story = {
  * Notes apart, option D (Miky, 7 December): 🔒 in the page's top bar, beside the comments' button. The column shows
  * the comments; your notes are one press away.
  */
-export const NotesPanel: Story = { name: 'Notes apart D: 🔒 in the top bar', args: { start: 'launch-plan', notesAs: 'panel' } }
+export const NotesPanel: Story = { name: 'Team page: 🔒 your private notes', args: { start: 'launch-plan', notesAs: 'panel' } }
 
 /** Parked with notes on conversations (Miky, 7 December): your note about Ravi's comment, on that comment's card. */
 export const NotesOnComment: Story = { name: 'Parked: a note on a comment', args: { start: 'launch-plan', notesAs: 'comment' } }
 
 /** …pressed: your private notes in the comments' place, their words in the note's colour; the box writes a note. */
 export const NotesPanelOpen: Story = {
-  name: 'Notes apart D: your notes open',
+  name: 'Team page: your private notes open',
   args: { start: 'launch-plan', notesAs: 'panel' },
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Your private notes' }))
@@ -275,6 +276,7 @@ export const BotAnswersNote: Story = {
   name: 'Team page: your bot answers your private note',
   args: { start: 'pricing-page' },
   play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Your private notes' }))
     await userEvent.click(await within(canvasElement).findByText(/feels like hiding/))
     await expect(await within(canvasElement).findByText(/Worth asking what changed/)).toBeVisible()
   },
