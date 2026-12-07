@@ -73,6 +73,8 @@ export function NewDocumentDialog({
   const trimmed = title.trim()
   const ready = !!trimmed && !!folder
   const where = folders.find((f) => f.id === folder)
+  // Concept (Private, Shared, Secret): where the dialog asks who reads it, the line saying who reads it gives way.
+  const asked = conceptFields?.(folder)
 
   return (
     <FormDialog
@@ -87,9 +89,11 @@ export function NewDocumentDialog({
         <EmptyState scope="section" message="There is no team to put a document in yet." />
       ) : (
         <>
-          <p className="text-body-2 text-text-secondary">
-            {under ? `Everyone who can read ${under.title} can read it.` : `Everyone in ${where?.name ?? 'the team'} can read it.`}
-          </p>
+          {!asked && (
+            <p className="text-body-2 text-text-secondary">
+              {under ? `Everyone who can read ${under.title} can read it.` : `Everyone in ${where?.name ?? 'the team'} can read it.`}
+            </p>
+          )}
           <Field label="Title">
             <TextInput value={title} onChange={(event) => setTitle(event.target.value)} placeholder="What is it about?" aria-label="Document title" autoFocus />
           </Field>
@@ -108,7 +112,7 @@ export function NewDocumentDialog({
               />
             </Field>
           )}
-          {conceptFields?.(folder)}
+          {asked}
         </>
       )}
     </FormDialog>

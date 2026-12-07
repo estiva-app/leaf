@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, mocked, userEvent, waitFor, within } from 'storybook/test'
-import { AppProvider, AppShell, Checkbox, CommandPalette, CommandPaletteSearch, MembersDialog, NavItem, NavTree, NavTreeSection, NoAccessNotice, Sidebar, ToastProvider, useToast, WithTooltip, type NavTreeGroup } from '@estiva-app/ui'
+import { ChoiceField, readsChoices } from './ChoiceField'
+import { AppProvider, AppShell, CommandPalette, CommandPaletteSearch, MembersDialog, NavItem, NavTree, NavTreeSection, NoAccessNotice, Sidebar, ToastProvider, useToast, WithTooltip, type NavTreeGroup } from '@estiva-app/ui'
 import type { FolderSummary } from '@estiva-app/interop'
 import { createDraftStore, draftKeys } from '@estiva-app/conversation'
 import { NewDocumentDialog } from '../../folders/NewDocumentDialog'
@@ -114,9 +115,9 @@ function otherTeams(at: PrivateAt | undefined, onMembers: () => void): NavTreeGr
   ]
 }
 
-/** New document in Leadership: Whole company reads, under the team, off by default; the line says what it means. */
+/** New document in Leadership: who reads it, under the team, Leadership only chosen (Miky, 7 December). */
 function NewPage({ fails, onClose }: { fails: boolean; onClose: () => void }) {
-  const [front, setFront] = useState(false)
+  const [reads, setReads] = useState<'team' | 'company'>('team')
   const { showToast } = useToast()
   return (
     <NewDocumentDialog
@@ -127,14 +128,7 @@ function NewPage({ fails, onClose }: { fails: boolean; onClose: () => void }) {
         return !fails
       }}
       onClose={onClose}
-      conceptFields={(folder) =>
-        folder === TEAMS.leadership && (
-          <>
-            <Checkbox label="Whole company reads" checked={front} onChange={setFront} />
-            {front && <p className="text-body-2 text-text-secondary">Anyone in the company reads it and comments; only Leadership edits it.</p>}
-          </>
-        )
-      }
+      conceptFields={(folder) => folder === TEAMS.leadership && <ChoiceField label="Who reads it" value={reads} onChange={setReads} choices={readsChoices('Leadership')} />}
     />
   )
 }
@@ -356,7 +350,7 @@ export const PrivateTeamLinkFromOutside: Story = { name: 'Private team: a link t
 /** …and from inside, as a member: the guidelines, and Budget 2027, which only Leadership reads. */
 export const PrivateTeamInside: Story = { name: 'Private team: from inside', args: { start: 'budget', at: 'inside' } }
 
-/** New document in Leadership: Whole company reads is off, so it is Leadership's only until you tick it. */
+/** New document in Leadership: who reads it, Leadership only chosen, Whole company reads the other option. */
 export const PrivateTeamNewPage: Story = { name: 'Private team: a new document', args: { start: 'budget', at: 'new-page' } }
 
 /** …and when it fails: the dialog stays with what you typed, and says why. */
