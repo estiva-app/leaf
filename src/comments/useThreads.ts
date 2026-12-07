@@ -27,6 +27,8 @@ export interface ThreadsState {
  */
 export function useThreads(doc: Partial<Commented>): ThreadsState {
   const { address, folder } = doc
+  // A converted file's forms (ATO-4), as one key: a new array each render must not read again.
+  const formsKey = doc.forms?.join(' ') ?? ''
   const [read, setRead] = useState<Threads | null>(null)
   const [readAt, setReadAt] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -36,7 +38,7 @@ export function useThreads(doc: Partial<Commented>): ThreadsState {
   useEffect(() => {
     if (!address || !folder) return
     let live = true
-    readThreads({ address, folder }).then(
+    readThreads({ address, folder, ...(formsKey ? { forms: formsKey.split(' ') } : {}) }).then(
       (next) => {
         if (!live) return
         setRead(next)
@@ -51,7 +53,7 @@ export function useThreads(doc: Partial<Commented>): ThreadsState {
     return () => {
       live = false
     }
-  }, [address, folder, tick])
+  }, [address, folder, formsKey, tick])
 
   // What the watch matches by `e`: a resolution or a reaction names a comment or a reply by its id, and a take-back names the reaction's.
   const ids = useRef(new Set<string>())
@@ -73,7 +75,7 @@ export function useThreads(doc: Partial<Commented>): ThreadsState {
         // The Folder carries every file's comments: only this document's, or what names one of its comments or reactions.
         const ours =
           event.kind === KIND_COMMENT
-            ? event.tags.some((t) => t[0] === 'A' && t[1] === address)
+            ? event.tags.some((t) => t[0] === 'A' && (t[1] === address || (!!formsKey && formsKey.split(' ').includes(t[1]!))))
             : event.tags.some((t) => t[0] === 'e' && ids.current.has(t[1]))
         if (!ours) return
         // A burst — a reply and its resolution — is one read.
@@ -87,7 +89,7 @@ export function useThreads(doc: Partial<Commented>): ThreadsState {
       clearTimeout(timer)
       watch.stop()
     }
-  }, [address, folder, reread])
+  }, [address, folder, formsKey, reread])
 
   return { threads: read?.threads ?? null, reactionsOmitted: read?.reactionsOmitted ?? 0, reactionsCut: read?.reactionsCut ?? false, failed, readAt, reread }
 }

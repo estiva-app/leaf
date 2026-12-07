@@ -509,7 +509,7 @@ function DocumentView({
         {/* The kit's one column, 384px (ONE-5, step 4), the page's full height: placed as Ship places it. */}
         <div className="flex flex-none flex-col">
           <CommentsColumn
-            doc={{ address: file.address, folder: file.folder }}
+            doc={{ address: file.address, folder: file.folder, ...(file.forms ? { forms: file.forms } : {}) }}
             addressable={addressable}
             editor={editor}
             docBody={docBody}

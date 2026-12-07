@@ -13,9 +13,10 @@ type Filter = Record<string, unknown>
 
 /*
   `failing` refuses every read it matches, as the protocol's client fails one: `busy`, a `RelayBusyError` once its
-  quiet retries are spent; `refused`, any other error (a 403 after this person was removed from the Folder).
+  quiet retries are spent; `refused`, any other error (a 403 after this person was removed from the Folder);
+  `dropped`, the browser's own error for a request the network dropped (Sentry LEAF-H).
 */
-type Failing = { as: 'busy' | 'refused'; when: (filters: Filter[]) => boolean }
+type Failing = { as: 'busy' | 'refused' | 'dropped'; when: (filters: Filter[]) => boolean }
 const relay = vi.hoisted(() => ({ events: [] as SignedEvent[], sent: [] as SignedEvent[], failing: null as Failing | null }))
 
 const matches = (f: Filter, e: SignedEvent) => {
@@ -38,6 +39,7 @@ vi.mock('../relay/bridge', () => ({
   query: async (filters: Filter[]) => {
     if (relay.failing?.when(filters)) {
       if (relay.failing.as === 'refused') throw new Error('403 restricted: not a member of this group')
+      if (relay.failing.as === 'dropped') throw new TypeError('Failed to fetch')
       const { RelayBusyError } = await import('@estiva-app/protocol')
       throw new RelayBusyError(503)
     }
@@ -185,7 +187,9 @@ describe('a busy relay (APP-9)', () => {
       const view = renderHook(() => useWorkspace())
       await waitFor(() => expect(apiaryOf(view.result.current)?.failed).toBe(true), { timeout: 4000 })
       const apiary = groupsOf(view.result.current.folders, none)!.find((g) => g.id === APIARY)!
-      expect(apiary.message).toBe('This could not be read. Reload to try again.')
+      // A busy relay answers later: the Folder is read again on its own (c8260d1f).
+      expect(apiary.message).toBe('This could not be read. Trying again.')
+      view.unmount()
     } finally {
       relay.failing = null
     }
@@ -216,5 +220,64 @@ describe('an archived file (LTN-2)', () => {
     expect(apiaryOf(result.current)?.contents?.files.map((f) => f.ref)).toEqual([addressOf(north)])
     expect(findArchivedAt(result.current.folders, addressOf(south))?.archived).toBeTruthy()
     expect(findArchivedAt(result.current.folders, addressOf(north))).toBeNull()
+  })
+})
+
+describe('a read the network dropped is read again on its own (c8260d1f)', () => {
+  /** The tree as the person meets it: its first load, with what `failing` matches dropped until the network is back. */
+  async function openedWhileDropped(when: (filters: Filter[]) => boolean) {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    relay.events = world()
+    relay.failing = { as: 'dropped', when }
+    return renderHook(() => useWorkspace())
+  }
+  const back = async () => {
+    relay.failing = null
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+  }
+  const done = (view: { unmount: () => void }) => {
+    view.unmount()
+    relay.failing = null
+    vi.useRealTimers()
+  }
+
+  it('a Folder dropped on the way says it is trying again, and lists its files once the network is back, with no reload', async () => {
+    const view = await openedWhileDropped(apiaryOnly)
+    try {
+      await waitFor(() => expect(apiaryOf(view.result.current)?.failed).toBe(true), { timeout: 4000 })
+      expect(groupsOf(view.result.current.folders, none)!.find((g) => g.id === APIARY)!.message).toBe('This could not be read. Trying again.')
+      await back()
+      await waitFor(() => expect(statusOf(view.result.current, APIARY, addressOf(north))).toBe('swarming'), { timeout: 4000 })
+    } finally {
+      done(view)
+    }
+  })
+
+  it('the listing dropped on the way is read again, and every Folder fills, with no reload', async () => {
+    const view = await openedWhileDropped(always)
+    try {
+      await waitFor(() => expect(view.result.current).toMatchObject({ failed: true, retrying: true }), { timeout: 4000 })
+      await back()
+      await waitFor(() => expect(view.result.current.folders?.every((f) => f.contents)).toBe(true), { timeout: 4000 })
+      expect(view.result.current.failed).toBe(false)
+    } finally {
+      done(view)
+    }
+  })
+
+  it('a Folder that refuses the reader is not asked again: someone removed is not told it is trying', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    relay.events = world()
+    relay.failing = { as: 'refused', when: apiaryOnly }
+    const view = renderHook(() => useWorkspace())
+    try {
+      await waitFor(() => expect(apiaryOf(view.result.current)?.failed).toBe(true), { timeout: 4000 })
+      relay.failing = null
+      await act(() => vi.advanceTimersByTimeAsync(120_000))
+      expect(apiaryOf(view.result.current)).toMatchObject({ contents: null, failed: true })
+      expect(groupsOf(view.result.current.folders, none)!.find((g) => g.id === APIARY)!.message).toBe('This could not be read. Reload to try again.')
+    } finally {
+      done(view)
+    }
   })
 })

@@ -11,7 +11,7 @@ import {
   draftKeys,
   embedsToEdit,
   embedsToSend,
-  fileContext,
+  fileReadMarkers,
   namedBefore,
   offersEditAndDelete,
   openingWords,
@@ -1135,7 +1135,9 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   const inColumn = (t: Thread) => (!notesAs ? !onComment(t) : notesAs === 'tab' ? (view === 'notes') === ownNote(t) && !onComment(t) : !ownNote(t))
   useReportFailure(failed ? 'not-loaded' : undefined)
   const reading = topic && !hidden && threads !== null
-  useMarkRead(reading ? [fileContext(doc.address)] : [], reading ? newestAt(threads.flatMap((t) => (t.root ? [t.root] : []))) : undefined)
+  // Under its address and `file:<d>` (§11.6, ATO-4): the id is every form's, so a read here counts in every app.
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-files-unread-state-is-keyed-file-and-its-id.md
+  useMarkRead(reading && doc.address ? Object.keys(fileReadMarkers(doc.address, 0)) : [], reading ? newestAt(threads.flatMap((t) => (t.root ? [t.root] : []))) : undefined)
   const { showToast } = useToast()
   const [held] = useState(() => heldComments(doc.address))
   const [active, setActive] = useState<string | null>(held?.active ?? null)

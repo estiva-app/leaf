@@ -44,6 +44,11 @@ import { links } from './links'
 export interface Commented {
   address: string
   folder: string
+  /**
+   * Every form the file has had, `address` first, when it converted (§6.15, ATO-4; interop's `ForeignObject.forms`):
+   * what was said on the To-do an issue was converted from is the issue's.
+   */
+  forms?: readonly string[]
 }
 
 /** One comment or reply, as the column draws it. */
@@ -137,12 +142,13 @@ export interface Threads {
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-conversation-is-one-shared-thing-and-only-its-colours-are-the-apps.md
  */
 export async function readThreads(doc: Commented): Promise<Threads> {
-  const comments = (await query([{ kinds: [KIND_COMMENT], '#A': [doc.address], limit: 500 }])).filter((e) => e.kind === KIND_COMMENT)
+  const forms = doc.forms ?? [doc.address]
+  const comments = (await query([{ kinds: [KIND_COMMENT], '#A': [...forms], limit: 500 }])).filter((e) => e.kind === KIND_COMMENT)
   const { roots, replies, missingRoots } = groupThreads(comments)
   // A comment that names this document by `A` but is about another (§6.4) is not this column's, nor are its replies.
-  const on = roots.filter((e) => isCommentOn(e, doc.address))
+  const on = roots.filter((e) => isCommentOn(e, forms))
   // A reply under a comment not returned is kept only when it is itself about this document, as a root must be.
-  const kept = [...on, ...on.flatMap((root) => replies[root.id] ?? []), ...missingRoots.flatMap((id) => (replies[id] ?? []).filter((e) => isAbout(e, doc.address)))]
+  const kept = [...on, ...on.flatMap((root) => replies[root.id] ?? []), ...missingRoots.flatMap((id) => (replies[id] ?? []).filter((e) => isAbout(e, forms)))]
   // Everything the reads by `#e` return goes to the fold with the comments.
   const read: SignedEvent[] = []
   const recording = async (filters: Record<string, unknown>[]): Promise<SignedEvent[]> => {
@@ -272,8 +278,10 @@ export async function postReply(doc: Commented, thread: Thread, written: Written
   if (!pubkey) return send(null)
   const tags = [...(await earnedTags(written, { file: doc.address, parent: thread.id })), ...embedTagsOf(written.cards ?? [])]
   const folder = root.event.tags.find((t) => t[0] === 'h')?.[1] ?? doc.folder
+  // A reply names the file as its comment does (SPEC C16): a comment made while the file was a To-do keeps the To-do.
+  const anchor = root.event.tags.find((t) => t[0] === 'A')?.[1] ?? doc.address
   return send(
-    buildReply(pubkey, Date.now(), { comment: { id: thread.id, anchor: doc.address, author: root.by, place: placeOf(root.event) }, folder, body: written.text, files: written.files, tags }),
+    buildReply(pubkey, Date.now(), { comment: { id: thread.id, anchor, author: root.by, place: placeOf(root.event) }, folder, body: written.text, files: written.files, tags }),
   )
 }
 

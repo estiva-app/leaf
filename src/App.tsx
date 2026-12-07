@@ -210,7 +210,7 @@ function Frame() {
   useReopenHeld(takers.length ? NEW_DOCUMENT_HOLD : undefined, () => setMaking(heldUnder(NEW_DOCUMENT_HOLD) ?? true))
   /*
     Once the Folders are read: the linked one, if a document can go in it here. A read that failed refuses
-    nothing: Home says the Folders could not be read, and the link stays in the address bar for the reload.
+    nothing: Home says the Folders could not be read, and the link stays in the address bar until they are read again.
   */
   const settled = workspace.folders !== null && !workspace.failed
   // Drawn rather than toasted: the sidebar's "could not be read", and a document made but not listed (PROD-5).
@@ -275,7 +275,7 @@ function Frame() {
         relay={RELAY_URL}
         state={relayState}
         name={me.name}
-        recent={workspace.failed ? 'failed' : recent}
+        recent={workspace.failed ? (workspace.retrying ? 'retrying' : 'failed') : recent}
         onNew={takers.length ? () => setMaking(true) : undefined}
       />
     ) : route.page === 'topics' ? (
@@ -334,6 +334,7 @@ function Frame() {
               groups={groups}
               {...(yours ? { yours } : {})}
               failed={!!workspace.failed}
+              retrying={workspace.retrying}
               selected={litUnder ? undefined : current}
               selectedParent={!litUnder && under ? fileKey(under.file) : undefined}
               openTeam={litUnder ? undefined : open?.folder.folder.id}

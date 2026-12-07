@@ -144,11 +144,16 @@ describe("a topic's conversation in Leaf", () => {
     await act(() => vi.advanceTimersByTimeAsync(READ_DWELL_MS - 100))
     expect(lastMarks()).toBeUndefined()
     await pass()
-    expect(lastMarks()).toEqual({ [fileContext(TOPIC)!]: 1_790_000_100 })
+    // Under its address and its id (§11.6, ATO-4): a file read counts in every app whichever form each reads.
+    expect(lastMarks()).toEqual({ [fileContext(TOPIC)!]: 1_790_000_100, [`file:${TOPIC.split(':')[2]}`]: 1_790_000_100 })
     // Its reply is read only by opening its thread, as in Peek and Ship.
     act(() => void fireEvent.click(within(item(first.id)!).getByRole('button', { name: /^1 reply, open the thread$/ })))
     await pass()
-    expect(lastMarks()).toEqual({ [fileContext(TOPIC)!]: 1_790_000_100, [threadContext(first.id)!]: 1_790_000_200 })
+    expect(lastMarks()).toEqual({
+      [fileContext(TOPIC)!]: 1_790_000_100,
+      [`file:${TOPIC.split(':')[2]}`]: 1_790_000_100,
+      [threadContext(first.id)!]: 1_790_000_200,
+    })
   })
 
   it("reads back only Leaf's own slot before writing it: another app's slot is neither decrypted nor written over", async () => {

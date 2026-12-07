@@ -50,4 +50,12 @@ describe('the sidebar’s teams', () => {
     show({ groups: [], yours: new Set() })
     expect(screen.getByText('No teams yet.')).toBeTruthy()
   })
+
+  it('teams dropped on the way say Leaf is trying again, not to reload; refused, to reload (c8260d1f)', () => {
+    show({ failed: true, retrying: true })
+    expect(screen.getByText('Your teams could not be read. Trying again.')).toBeTruthy()
+    cleanup()
+    show({ failed: true })
+    expect(screen.getByText('Your teams could not be read. Reload to try again.')).toBeTruthy()
+  })
 })
