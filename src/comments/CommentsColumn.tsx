@@ -1092,6 +1092,8 @@ export interface CommentsColumnProps {
   onNoteMode?: (note: boolean) => void
   /** Concept: where your private notes are drawn, kept apart from the comments (meeting, 7 December); absent, among them. */
   notesAs?: NotesAs
+  /** Concept, with "panel": the page's top bar chose your notes over the comments. */
+  notesShown?: boolean
 }
 
 /** Words for the page's new comment, held as its box's draft: ⌘K's Draft a comment (KIN-5). The box shows them once drawn again. */
@@ -1113,7 +1115,7 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 }
 
 /** The comments column of a Leaf document, or a topic's conversation. */
-export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0, noteMode: noteChosen = false, onNoteMode, notesAs }: CommentsColumnProps) {
+export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0, noteMode: noteChosen = false, onNoteMode, notesAs: notesAsGiven, notesShown = false }: CommentsColumnProps) {
   const { threads: threadsRead, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
   // Concept: the notes written here, and the ones posted as comments, held in the story.
   const [written, setWritten] = useState<NoteThread[]>([])
@@ -1122,8 +1124,11 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   const noteActs = useMemo(() => ({ posted, post: (id: string) => setPosted((was) => new Set([...was, id])) }), [posted])
   // Concept, options after the meeting of 7 December: your notes never sit among the comments. "tab": their own list
   // beside them; "page": on the words, opened over the page; "comment": as "page", and a note about a comment on its card.
+  // "panel" (option D, Miky, 7 December): as "tab", but the page's top bar switches the list, and the column has one title.
+  const panel = notesAsGiven === 'panel'
+  const notesAs = panel ? 'tab' : notesAsGiven
   const [tab, setTab] = useState<'comments' | 'notes'>('comments')
-  const view = noteChosen ? 'notes' : tab
+  const view = noteChosen || (panel ? notesShown : tab === 'notes') ? 'notes' : 'comments'
   const noteMode = noteChosen || (notesAs === 'tab' && view === 'notes')
   const ownNote = (t: Thread) => isNote(t) && !posted.has(t.id)
   const onComment = (t: Thread) => (t as NoteThread).on
@@ -1406,7 +1411,12 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
             // Placement: the full height of the column the page puts it in, a `flex flex-col` box (Ship's way).
             className="min-h-0 flex-1"
             title={
-              notesAs === 'tab' ? (
+              panel && view === 'notes' ? (
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="truncate text-body-2-strong text-text-primary">Your private notes</p>
+                  {open.filter(inColumn).length > 0 && <Chip type="neutral" label={String(open.filter(inColumn).length)} className="shrink-0" />}
+                </div>
+              ) : notesAs === 'tab' && !panel ? (
                 // Concept: your notes as their own list beside the comments, never among them.
                 <Tabs
                   size="small"

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
-import { IconLayoutSidebarRight, IconMessage, IconMessageOff } from '@tabler/icons-react'
+import { IconLayoutSidebarRight, IconLock, IconMessage, IconMessageOff } from '@tabler/icons-react'
 import { AudienceChip, PublishDialog, type PagePrivacy } from '../concept/private-shared-secret/privacy'
 import { ArchivedNotice, Banner, Button, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
@@ -268,8 +268,12 @@ function DocumentView({
   const [noteMode, setNoteMode] = useState(false)
   const [privacy, setPrivacy] = useState(givenPrivacy)
   const [publishing, setPublishing] = useState(false)
+  // Concept, option D (Miky, 7 December): your notes open from the top bar, in the comments' place.
+  const [notesShown, setNotesShown] = useState(false)
+  const notesPanel = privacy?.notesAs === 'panel'
   function noteOn(anchor: Anchor | null) {
     setNoteMode(true)
+    if (notesPanel) setNotesShown(true)
     commentOn(anchor)
   }
   const docBody = useRef<HTMLDivElement | null>(null)
@@ -368,12 +372,33 @@ function DocumentView({
               Publish
             </Button>
           )}
+          {/* Concept, option D: your private notes beside the comments' button; either shows its own list in the column. */}
+          {notesPanel && (
+            <ToolbarButton
+              tooltip={comments.open && notesShown ? 'Hide your private notes' : 'Your private notes'}
+              aria-label={comments.open && notesShown ? 'Hide your private notes' : 'Your private notes'}
+              pressed={comments.open && notesShown}
+              onClick={() => {
+                const showing = comments.open && notesShown
+                setNoteMode(false)
+                setNotesShown(!showing)
+                comments.onOpenChange(!showing)
+              }}
+            >
+              <IconLock size={16} stroke={1.5} />
+            </ToolbarButton>
+          )}
           <ToolbarButton
-            tooltip={comments.open ? 'Hide comments' : 'Show comments'}
-            aria-label={comments.open ? 'Hide comments' : 'Show comments'}
-            onClick={() => comments.onOpenChange(!comments.open)}
+            tooltip={comments.open && !notesShown ? 'Hide comments' : 'Show comments'}
+            aria-label={comments.open && !notesShown ? 'Hide comments' : 'Show comments'}
+            onClick={() => {
+              const showing = comments.open && !notesShown
+              setNoteMode(false)
+              setNotesShown(false)
+              comments.onOpenChange(!showing)
+            }}
           >
-            {comments.open ? <IconMessageOff size={16} stroke={1.5} /> : <IconMessage size={16} stroke={1.5} />}
+            {comments.open && !notesShown ? <IconMessageOff size={16} stroke={1.5} /> : <IconMessage size={16} stroke={1.5} />}
           </ToolbarButton>
           {/* Ship's side-panel button, its icon and its words, pressed while the Overview is shown, to everyone, on every
               file (Katerina, 3 November). */}
@@ -464,8 +489,9 @@ function DocumentView({
               onCommentOn={
                 addressable && !locked
                   ? (anchor: Anchor | null) => {
-                      // Concept: Comment always writes a comment, after a Private note too.
+                      // Concept: Comment always writes a comment, after a Private note too, among the comments.
                       setNoteMode(false)
+                      setNotesShown(false)
                       commentOn(anchor)
                     }
                   : undefined
@@ -492,7 +518,7 @@ function DocumentView({
             closed={locked ? (commentLine ?? '') : undefined}
             hidden={!comments.open}
             draftNonce={draftNonce}
-            {...(privacy?.notes ? { noteMode, onNoteMode: setNoteMode, notesAs: privacy.notesAs } : {})}
+            {...(privacy?.notes ? { noteMode, onNoteMode: setNoteMode, notesAs: privacy.notesAs, notesShown } : {})}
           />
         </div>
       </div>

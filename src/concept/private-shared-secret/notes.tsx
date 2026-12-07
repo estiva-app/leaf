@@ -17,7 +17,7 @@ export type NoteThread = Thread & { private?: boolean; on?: string }
  * Where your notes are drawn, kept apart from the comments (meeting with Katerina, 7 December): their own tab beside
  * the comments; on the page, opened from their words; or, besides that, on the comment a note is about.
  */
-export type NotesAs = 'tab' | 'page' | 'comment'
+export type NotesAs = 'tab' | 'page' | 'comment' | 'panel'
 
 /** Whether a thread is a private note that has not been posted. */
 export function isNote(thread: Thread): boolean {

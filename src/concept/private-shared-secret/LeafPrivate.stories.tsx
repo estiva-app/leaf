@@ -233,10 +233,23 @@ export const NotesOnPage: Story = {
 }
 
 /**
- * Notes apart, option C: on what it is about. As B for words; and a note about a comment rides on that comment's card,
- * for you alone, never in the conversation (Miky's idea in the meeting).
+ * Notes apart, option D (Miky, 7 December): 🔒 in the page's top bar, beside the comments' button. The column shows
+ * the comments; your notes are one press away.
  */
-export const NotesOnComment: Story = { name: 'Notes apart C: on a comment', args: { start: 'launch-plan', notesAs: 'comment' } }
+export const NotesPanel: Story = { name: 'Notes apart D: 🔒 in the top bar', args: { start: 'launch-plan', notesAs: 'panel' } }
+
+/** Parked with notes on conversations (Miky, 7 December): your note about Ravi's comment, on that comment's card. */
+export const NotesOnComment: Story = { name: 'Parked: a note on a comment', args: { start: 'launch-plan', notesAs: 'comment' } }
+
+/** …pressed: your private notes in the comments' place, their words in the note's colour; the box writes a note. */
+export const NotesPanelOpen: Story = {
+  name: 'Notes apart D: your notes open',
+  args: { start: 'launch-plan', notesAs: 'panel' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Your private notes' }))
+    await expect(await within(canvasElement).findByText(/Monday is tight/)).toBeVisible()
+  },
+}
 
 /**
  * Your bot answers where you wrote (Miky, 2 December). On the first paragraph, your comment and its answer, which the
