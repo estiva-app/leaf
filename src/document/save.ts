@@ -28,8 +28,10 @@ import { refusalCause, refusalSentence } from '@estiva-app/conversation'
 
 /** A save that gave up: going too fast or a busy server in their few words (Miky, 8 Dec), anything else as before. */
 const notSaved = (result: unknown): string => {
-  const cause = refusalCause(result)
-  return cause === 'too-fast' || cause === 'busy' ? `${refusalSentence(result)} Your text is still here.` : 'Could not save. Your text is still here.'
+  // A field written in order says why under `refused` (interop's WriteChangeResult), which the mapper does not read.
+  const why = result && typeof result === 'object' && typeof (result as { refused?: unknown }).refused === 'string' ? (result as { refused: string }).refused : result
+  const cause = refusalCause(why)
+  return cause === 'too-fast' || cause === 'busy' ? `${refusalSentence(why)} Your text is still here.` : 'Could not save. Your text is still here.'
 }
 
 /** A change to a file's field (SPEC §6.2); protocol has no name for it yet. */
