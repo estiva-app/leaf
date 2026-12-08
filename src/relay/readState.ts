@@ -12,6 +12,7 @@
 import { READ_DWELL_MS, READ_STATE_PUBLISH_DEBOUNCE_MS, createReadStateQueue } from '@estiva-app/conversation'
 import { nip44 } from '../auth/nip44'
 import { changeWriter, query, viewerPubkey } from './bridge'
+import { quietly } from './writeWait'
 
 /** Leaf's slot, kept apart from anything else this app stores. Changing it gives every Leaf user a fresh slot. */
 export const SLOT_STORAGE_KEY = 'leaf.readstate.slot'
@@ -35,7 +36,8 @@ const queue = createReadStateQueue({
   pubkey: () => viewerPubkey() ?? undefined,
   query,
   nip44,
-  sign: (event) => changeWriter.sign(event),
+  // Leaf's own bookkeeping: it waits out the per-minute limit like any write, and never asks "Leave site?".
+  sign: async (event) => quietly(await changeWriter.sign(event)),
   publish: (event) => changeWriter.publish(event),
 })
 

@@ -365,6 +365,31 @@ describe('the comments column', () => {
   })
 
   /*
+    leaf#193 (Miky, 8 Dec): past the relay's per-minute limit a comment waits up to a minute for the minute to turn. It
+    looks sent meanwhile, as a Peek message does: in the column at once, the box empty. Still refused after the wait,
+    it comes off the column and its words go back in the box.
+  */
+  it('draws a comment the relay has not answered yet in the column at once, and takes it back with your words when refused', async () => {
+    let answer!: (result: { ok: boolean; reason?: string }) => void
+    publish.mockImplementationOnce(async (event, options?: { onSigned?: (signed: SignedEvent) => void }) => {
+      options?.onSigned?.({ ...event, id: 'f'.repeat(64), pubkey: ME, sig: 's'.repeat(128) } as SignedEvent)
+      return new Promise((resolve) => (answer = resolve))
+    })
+    await open([])
+    await waitFor(() => expect(screen.getByText(/No comments yet/)).toBeTruthy())
+    write('Comment on this document…', 'Moved to Thursday')
+    sendWithEnter('Comment on this document…')
+    await waitFor(() => expect(screen.queryByText(/No comments yet/)).toBeNull())
+    // The box is empty, so the words on screen are the comment's card.
+    expect(box('Comment on this document…').editor.getText()).toBe('')
+    expect(screen.getByText('Moved to Thursday')).toBeTruthy()
+    answer({ ok: false, reason: 'rate-limited: quota exceeded; retry in 3s' })
+    await waitFor(() => expect(box('Comment on this document…').editor.getText()).toBe('Moved to Thursday'))
+    // Back in the box, and in no card: the only copy on screen is the box's.
+    await waitFor(() => expect(screen.getByText(/No comments yet/)).toBeTruthy())
+  })
+
+  /*
     Guards, not red first (code review of 4 November): what the column kept from before the kit's cards, with no test
     of its own until now. Each passes on the code as it is. The two scrolls (a card → its words in the text, a highlight
     → its card in the column) are not here: jsdom has no layout to scroll.

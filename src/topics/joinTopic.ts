@@ -3,6 +3,7 @@ import type { SignedEvent } from '@estiva-app/protocol'
 import type { ReadTopic } from '@estiva-app/interop'
 import { nip44 } from '../auth/nip44'
 import { publish, query, viewerPubkey } from '../relay/bridge'
+import { holdWhileChanging } from '../relay/writeWait'
 import { newestMuted } from './muted'
 
 /**
@@ -20,7 +21,11 @@ export type JoinResult = { ok: true; level: 'important' | 'all'; stillMuted?: tr
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-team-holds-three-kinds-of-place-and-add-puts-you-in-one.md
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-persons-level-on-a-place-is-theirs-alone.md
  */
-export async function joinTopic(topic: ReadTopic): Promise<JoinResult> {
+export function joinTopic(topic: ReadTopic): Promise<JoinResult> {
+  // It reads your muted list between its two writes: the whole of it holds the person on the page (`relay/writeWait.ts`).
+  return holdWhileChanging(joinNow(topic))
+}
+async function joinNow(topic: ReadTopic): Promise<JoinResult> {
   const me = viewerPubkey()
   if (!me) return { ok: false, reason: 'Sign in again, then try again.' }
   // What lights once in: a level you chose before stays (you can only have one and still be outside it while muted);

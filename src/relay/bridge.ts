@@ -5,6 +5,7 @@ import { heldToken, renew, sessionEnded } from '../auth/estivaId'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
+import { WRITE_WAIT, answering } from './writeWait'
 
 /**
  * The relay's HTTP bridge, for reads and writes that are one request each: the
@@ -30,7 +31,12 @@ function bridge(): Held | null {
   })
   // Every refused write is reported by its reason code, busy answers included (PROD-5).
   // Plain reads that start together go out as one request, as Ship's do (SHI-61): an open spends less of the minute.
-  held = { relay: new Relay(RELAY_URL, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS }), signer, pubkey: token.pubkey }
+  // A write past the per-minute limit waits for the minute to turn and goes through (43513783, `writeWait.ts`).
+  held = {
+    relay: answering(new Relay(RELAY_URL, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, ...WRITE_WAIT })),
+    signer,
+    pubkey: token.pubkey,
+  }
   return held
 }
 type Held = { relay: Relay; signer: Signer; pubkey: string }
@@ -155,7 +161,7 @@ export const changeWriter = {
  * Sign through Estiva ID and publish. Read `ok`, never a status code: the relay
  * refuses as 200 with `accepted: false`.
  */
-export async function publish(unsigned: UnsignedEvent): Promise<PublishResult> {
+export async function publish(unsigned: UnsignedEvent, options: { onSigned?: (event: SignedEvent) => void } = {}): Promise<PublishResult> {
   const b = bridge()
   if (!b) return { ok: false, reason: 'Not signed in to a relay.' }
   let signed: SignedEvent
@@ -166,6 +172,8 @@ export async function publish(unsigned: UnsignedEvent): Promise<PublishResult> {
     console.warn('[relay] could not sign', error)
     return { ok: false, reason: signingFailure(error) }
   }
+  // Signed and about to go: a screen that draws it at once draws this event (a comment, leaf#193).
+  options.onSigned?.(signed)
   try {
     // The signed event's id is the one the relay keeps, whether or not its answer names it.
     const result = await b.relay.publish(signed)

@@ -23,6 +23,7 @@ import { nip44 } from '../auth/nip44'
 import { changeWriter, query as relayQuery, queryAll, viewerPubkey } from '../relay/bridge'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { currentPrev, times } from '../relay/fileReads'
+import { holdWhileChanging } from '../relay/writeWait'
 
 /** A topic that lists a file, as the file's Topics row draws it. */
 export interface TopicOfFile {
@@ -216,7 +217,8 @@ async function listInOrder(pubkey: string, topic: { address: string; folder: str
 export async function setListedInTopic(topic: Pick<TopicOfFile, 'address' | 'folder'>, file: string, listed: boolean): Promise<PublishResult> {
   const pubkey = viewerPubkey()
   if (!pubkey) return { ok: false, reason: 'Sign in to change its initiatives.' }
-  const result = await listInOrder(pubkey, { address: topic.address, folder: topic.folder }, file, listed)
+  // It reads the topic's last change before it writes: the whole of it holds the person on the page (`relay/writeWait.ts`).
+  const result = await holdWhileChanging(listInOrder(pubkey, { address: topic.address, folder: topic.folder }, file, listed))
   if (result.ok) {
     listedHere = new Map(listedHere).set(topic.address, new Map(listedHere.get(topic.address)).set(file, listed))
     for (const listener of listedListeners) listener()
