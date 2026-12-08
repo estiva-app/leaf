@@ -271,7 +271,7 @@ function Marking({ children, hls: hls0, viewer, open, notice: notice0, strip, tu
   const noticed = hls.find((h) => h.id === notice)
   return (
     <ConceptBlockRows.Provider value={blockRows}>
-      <ConceptSide.Provider value={openHl ? <ItemPanel key={openHl.id} item={itemOf(openHl, turns)} me={viewer === KATERINA ? 'katerina' : 'miky'} onClose={() => setOpened(undefined)} /> : null}>
+      <ConceptSide.Provider value={openHl ? <ItemPanel key={openHl.id} item={itemOf(openHl, turns)} me={viewer === KATERINA ? 'katerina' : 'miky'} onClose={() => setOpened(undefined)} onDelete={() => (setHls((all) => all.filter((h) => h.id !== openHl.id)), setOpened(undefined))} /> : null}>
         <style>{`${highlightCss}\n::highlight(hl-select){background-color:Highlight;color:HighlightText}\n${edgeCss(hls)}`}</style>
         <div ref={page} className="contents">
           {children}

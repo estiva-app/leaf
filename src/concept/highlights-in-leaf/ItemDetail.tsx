@@ -101,6 +101,8 @@ function LoopChange({ change }: { change: NonNullable<Item['changed']> }) {
 }
 
 /** Days a Proposed item has left before it fades (Miky, 19 Nov); 0 or less: archived. */
+/** Leaf draws only the supply side: a highlight's own fields, never a reading app's status or workflow (Miky, 8 Dec). */
+const SUPPLY_ONLY = true
 const leftOf = (item: Item, restored: boolean) => (restored ? FADE_DAYS : fadesIn(item))
 
 /** A Proposed item that faded: archived, and the way back (Jan's words), in the notice look. */
@@ -194,12 +196,16 @@ export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; ti
           {title}
           <span className="min-w-0 truncate">
             <Quiet>
-              Suggested by {item.markedBy.name}, {item.at}
-              {item.acceptedBy && status !== 'proposed' ? ` · added by ${item.acceptedBy.name}` : ''}
+              Marked by {item.markedBy.name}, {item.at}
             </Quiet>
           </span>
         </div>
         {words}
+      </div>
+      {/* Leaf is the supply side (Miky, 8 Dec): no status, no Accept, no project. People steer a highlight here by editing its
+          title, commenting on it or deleting it; each app that reads it keeps its own workflow (Ship's Add, its statuses). */}
+      {SUPPLY_ONLY ? null : (
+        <>
         <div className="flex flex-wrap items-center gap-2">
           <LinkPickers
             status={{ value: status, options: STATUSES[item.type], onChange: (v) => setStatus(v as Status) }}
@@ -209,7 +215,6 @@ export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; ti
           {item.type === 'insight' && <Select size="small" fill="wash" className="w-auto" ariaLabel="Category" placeholder="Category" value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c, label: c }))} />}
           {item.type === 'risk' && item.word !== 'Blocker' && <Select size="small" fill="wash" className="w-auto" ariaLabel="Severity" placeholder="Severity" value={severity} onChange={setSeverity} options={SEVERITIES.map((s) => ({ value: s, label: s }))} />}
         </div>
-      </div>
       {/* What it asks of you, while it is Proposed: one notice, its way forward in it. */}
       {status === 'proposed' && !archived && (
         <HighlightNotice icon={<IconHourglass size={16} stroke={1.5} />} title={`Fades in ${left} days unless used or added`}>
@@ -224,6 +229,8 @@ export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; ti
         </HighlightNotice>
       )}
       {archived && <Archived left={left} onRestore={() => setRestored(true)} />}
+        </>
+      )}
       {item.changed && <LoopChange change={item.changed} />}
       {/* Its details under the kit's section header: the kit's Property, its row layout — "a details panel" — as the kit's
           own panel lays them out, 8px apart, the values in the caption size (Katerina, 29 Nov: the right component). */}
@@ -307,8 +314,8 @@ export function ItemContent({ item, me = 'miky', words = true, onDecide, decidin
   const quote = item.visual?.kind === 'quote'
   return (
     <div className="flex flex-col gap-6">
-      {item.word === 'Question' && item.status !== 'proposed' && <QuestionPhase item={item} me={me} onDecide={onDecide} deciding={deciding} />}
-      {item.word === 'Blocker' && item.status !== 'proposed' && <BlockerWait item={item} />}
+      {!SUPPLY_ONLY && item.word === 'Question' && item.status !== 'proposed' && <QuestionPhase item={item} me={me} onDecide={onDecide} deciding={deciding} />}
+      {!SUPPLY_ONLY && item.word === 'Blocker' && item.status !== 'proposed' && <BlockerWait item={item} />}
       {item.visual && (
         <Card fill="inset" className="flex flex-col p-3">
           <InsightVisual visual={item.visual} />

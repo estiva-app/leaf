@@ -7,8 +7,8 @@
  * (the kit's ReplyCard); a comment box at the foot, 12px in, as Peek's panel has it. Never merged.
  */
 import { useState } from 'react'
-import { IconX } from '@tabler/icons-react'
-import { Divider, IconButton, InlineChip, Panel, ReplyCard, RichText, type RichTextRun } from '@estiva-app/ui'
+import { IconTrash, IconX } from '@tabler/icons-react'
+import { Divider, EditableText, IconButton, InlineChip, Panel, ReplyCard, RichText, type RichTextRun } from '@estiva-app/ui'
 import { CommentBox } from '@estiva-app/ui/editor'
 import { whenOf } from '../../home/recent'
 import { ItemContent, ItemFields, ItemWords, fromTool } from './ItemDetail'
@@ -44,7 +44,8 @@ function Words({ text }: { text: string }) {
 }
 
 /** The item in the comments' place: what it is, the item, its comments and a box for one more. */
-export function ItemPanel({ item, me = 'miky', onClose }: { item: Item; me?: string; onClose: () => void }) {
+export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item; me?: string; onClose: () => void; onDelete?: () => void }) {
+  const [title, setTitle] = useState(item.title)
   const talk = talkOn(item)
   // When the panel opened: the comments' times are said from it, as the column says them from its read.
   const [now] = useState(() => Date.now())
@@ -53,10 +54,16 @@ export function ItemPanel({ item, me = 'miky', onClose }: { item: Item; me?: str
       className="min-h-0 w-96 flex-1"
       // The kind as the small chip, as the comment wears it (Peek's panel, Katerina, 29 Nov).
       title={<MarkChip word={item.word} />}
+      // Steering on the supply side is editing, commenting and deleting (Miky, 8 Dec): Delete sits on the highlight itself.
       actions={
-        <IconButton variant="muted" tooltip="Close" aria-label="Close" onClick={onClose}>
-          <IconX size={16} stroke={1.5} />
-        </IconButton>
+        <span className="flex items-center gap-1">
+          <IconButton variant="muted" tooltip="Delete highlight" aria-label="Delete highlight" onClick={onDelete ?? onClose}>
+            <IconTrash size={16} stroke={1.5} />
+          </IconButton>
+          <IconButton variant="muted" tooltip="Close" aria-label="Close" onClick={onClose}>
+            <IconX size={16} stroke={1.5} />
+          </IconButton>
+        </span>
       }
       // The box stays at the panel's foot, 12px in, as Peek's panel has it.
       footer={
@@ -66,7 +73,7 @@ export function ItemPanel({ item, me = 'miky', onClose }: { item: Item; me?: str
       }
     >
       <div className="flex flex-col gap-6 px-4 pb-6 pt-4">
-        <ItemFields key={item.id} item={item} me={me} title={<span className="text-h4 text-text-primary">{item.title}</span>} words={<ItemWords item={item} />} />
+        <ItemFields key={item.id} item={item} me={me} title={<span className="text-h4 text-text-primary"><EditableText label="Title" placeholder="Title" value={title} onCommit={(t) => (setTitle(t.trim() || title), true)} /></span>} words={<ItemWords item={item} />} />
         <ItemContent key={`${item.id}-${item.status}`} item={item} me={me} words={false} />
       </div>
       {/* Its comments, as Peek's panel opens them: the kit's labelled divider, then the cards 8px apart. */}
