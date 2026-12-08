@@ -5,7 +5,7 @@ import type { SignedEvent, UnsignedEvent } from '@estiva-app/protocol'
  * A relay that keeps a project's fields in order (SPEC §6.2): a change naming a `prev` that is no longer its field's
  * newest is refused with `conflict: <field> follows <id>`, as production answers.
  */
-const relay = vi.hoisted(() => ({ events: [] as SignedEvent[], sent: [] as SignedEvent[], next: 0 }))
+const relay = vi.hoisted(() => ({ events: [] as SignedEvent[], sent: [] as SignedEvent[], next: 0, refuseWith: '' }))
 const newest = (address: string, field: string) =>
   relay.events.filter((e) => e.kind === 1851 && e.tags.some((t) => t[0] === 'a' && t[1] === address) && e.tags.some((t) => t[0] === 'field' && t[1] === field)).at(-1)
 vi.mock('../relay/bridge', () => ({
@@ -18,6 +18,7 @@ vi.mock('../relay/bridge', () => ({
     sign: async (event: UnsignedEvent) => ({ ...event, id: (++relay.next).toString(16).padStart(64, '0'), sig: '' }) as SignedEvent,
     publish: async (event: SignedEvent) => {
       relay.sent.push(event)
+      if (relay.refuseWith) return { ok: false, reason: relay.refuseWith, eventId: event.id }
       const address = event.tags.find((t) => t[0] === 'a')![1]
       const field = event.tags.find((t) => t[0] === 'field')![1]
       const prev = event.tags.find((t) => t[0] === 'prev')?.[1]
@@ -65,6 +66,19 @@ const opened = (text: string, prevs: Record<string, string> = {}) => {
 beforeEach(() => {
   relay.events = [ROOT]
   relay.sent = []
+  relay.refuseWith = ''
+})
+
+describe('a save the server keeps refusing (37b768b1)', () => {
+  it('says going too fast in the decided few words, never "Could not save"', async () => {
+    relay.refuseWith = 'rate-limited: quota exceeded; retry in 90s'
+    expect(await saveField(opened(''), 'title', 'Renamed')).toEqual({ ok: false, reason: 'Wait a moment, then try again. Your text is still here.' })
+  })
+
+  it('says a busy server in the decided few words', async () => {
+    relay.refuseWith = 'the relay is busy, try again in a moment'
+    expect(await saveField(opened(''), 'title', 'Renamed')).toEqual({ ok: false, reason: 'Server busy. Try again in a moment. Your text is still here.' })
+  })
 })
 
 // A project and an issue (ALO-6, ISS-6): the same saves.
