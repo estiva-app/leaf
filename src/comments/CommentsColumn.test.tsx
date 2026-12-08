@@ -1082,12 +1082,12 @@ describe('reactions on a comment (COMM-4)', () => {
     expect((await pill('Makes sense, 1')).getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('says to try again in a moment when the relay refuses a reaction for coming too fast', async () => {
+  it('says to wait a moment when the relay refuses a reaction for coming too fast', async () => {
     const root = comment([], 'Too long?')
     await open([root, reaction(root.id, '👍', QA2, '7'.repeat(64))])
     publish.mockResolvedValueOnce({ ok: false, reason: 'rate-limited: slow down' })
     act(() => void fireEvent.click(screen.getByRole('button', { name: 'Makes sense, 1' })))
-    expect(await screen.findByText('Not reacted: too many at once, try again in a moment.')).toBeTruthy()
+    expect(await screen.findByText('Not reacted: wait a moment, then try again.')).toBeTruthy()
   })
 
   it("shows someone else's reaction without a reload, and its going when they take it back", async () => {
