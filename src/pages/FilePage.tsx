@@ -196,7 +196,8 @@ function DocumentView({
   const commitText = useCallback(
     async (saved: FileText & { content: string }, editedFrom: FileText) => {
       const result = await saveText(target.current, saved, editedFrom, unadded.current)
-      if (!result.ok) return result.asks ?? false
+      // Not saved: what asks, or why, said under the text ("Server busy. Try again in a moment.", Miky, 8 Dec).
+      if (!result.ok) return result.asks ?? result.reason
       unadded.current = result.refused
       if (result.refused.length > 0) {
         const names = result.refused.map((pubkey) => knownName(pubkey) ?? 'someone').join(', ')
