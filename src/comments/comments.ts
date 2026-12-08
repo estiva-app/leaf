@@ -401,7 +401,11 @@ function relayKeyInTime(): Promise<string | undefined> {
  * someone, that someone, which takes the relay's key to tell.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-reaction-names-whose-message-it-reacts-to.md
  */
-export async function react(comment: CommentItem, emoji: string): Promise<WriteResult> {
+export function react(comment: CommentItem, emoji: string): Promise<WriteResult> {
+  // It may read the relay's key before it is sent: the whole of it holds the person on the page (`relay/writeWait.ts`).
+  return holdWhileChanging(reactNow(comment, emoji))
+}
+async function reactNow(comment: CommentItem, emoji: string): Promise<WriteResult> {
   const pubkey = viewerPubkey()
   if (!pubkey) return send(null)
   const target = comment.event
