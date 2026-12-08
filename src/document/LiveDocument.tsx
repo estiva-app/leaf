@@ -16,7 +16,7 @@ import {
 import { uploadIntoText } from '../relay/blobs'
 import type { FileText } from '@estiva-app/conversation'
 import { MenuItem } from '@estiva-app/ui'
-import { DocumentEditor, type DocumentAsks, type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
+import { DocumentEditor, type DocumentCommitAnswer, type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
 import { CardActsProvider } from './linked'
 import { PageLink, PageNamesProvider } from './PageLink'
 import { ReferencesProvider, useEditorReferences } from './references'
@@ -95,8 +95,11 @@ export function LiveDocument({
   changedBy: ChangedBy | null
   /** A save merges onto someone's newer one, and a block both changed asks (a project read by its fields, ALO-6): no "saved a newer version" line. */
   merges?: boolean
-  /** Save the text, given the text it was edited from, so whoever it names anew is added; or what asks, nothing saved. */
-  onCommit: (saved: FileText & { content: string }, editedFrom: FileText) => Promise<boolean | DocumentAsks>
+  /**
+   * Save the text, given the text it was edited from, so whoever it names anew is added; or what asks, nothing saved;
+   * or the sentence saying why it was not saved, which the editor says under the text.
+   */
+  onCommit: (saved: FileText & { content: string }, editedFrom: FileText) => Promise<DocumentCommitAnswer>
   onLeftUnsaved: () => void
   /** The editor, once it is there: the comments column draws its highlights in it and finds its blocks. */
   onEditor?: (editor: Editor | null) => void

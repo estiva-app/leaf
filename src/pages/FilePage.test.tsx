@@ -197,6 +197,19 @@ describe('a Ship issue opened in Leaf (LEAF-13)', () => {
     expect([...document.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toContain(PICTURE)
   })
 
+  it('says a text the busy server did not save is not saved, in the decided words, and keeps it', async () => {
+    const issue = shipIssue()
+    ;(await import('../document/save')).noteRead(issue)
+    answers.push({ ok: false, reason: 'the relay is busy, try again in a moment' })
+    render(<ToastProvider><FilePage file={issue} loading={false} /></ToastProvider>)
+    const box = await documentBox()
+    write(box, 'Rewritten while busy.')
+    leave(box)
+    expect(await screen.findByText('Server busy. Try again in a moment. Your text is still here.')).toBeTruthy()
+    expect(screen.queryByText('Could not save. Your text is still here.')).toBeNull()
+    expect(box.textContent).toContain('Rewritten while busy.')
+  })
+
   it('saves its text when you leave it: one block-document change on `description`, at the issue, in its own Folder', async () => {
     const issue = shipIssue()
     // As an issue opened by its address is held (`readDocument`): its save follows the change holding the text it shows.
