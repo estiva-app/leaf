@@ -158,7 +158,7 @@ it('a read the server stays busy for past the client’s quiet retries is asked 
   expect(seen.value).toEqual([NOTE])
 })
 
-it('a read the server stays busy for a whole minute fails, so the page can say it could not load', async () => {
+it('a read the server stays busy for a whole minute stops waiting and fails', async () => {
   relayAnswers(() => new Response(JSON.stringify({ error: 'the relay is busy' }), { status: 503 }))
   const seen = watch(query(reading))
 
