@@ -143,3 +143,16 @@ it('while a read waits out the minute the page can say so, and stops saying it o
   expect(seen.value).toEqual([NOTE])
   expect(readsWaiting()).toBe(false)
 })
+
+it('while the client asks a busy server again quietly the page can say so, and stops once the server answers', async () => {
+  const busy = () => new Response(JSON.stringify({ error: 'error: relay busy' }), { status: 503 })
+  const fetch = relayAnswers(busy, answered)
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(100)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(readsWaiting()).toBe(true)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(seen.value).toEqual([NOTE])
+  expect(readsWaiting()).toBe(false)
+})

@@ -137,10 +137,13 @@ describe('a page still loading while its read waits out the per-minute limit (37
   it('says "Wait a moment…" over the page’s skeleton while the read waits, and stops once it is done waiting', () => {
     // A read refused for the minute, as the bridge counts it while it waits.
     waiting(+1)
+    let done = false
+    onTestFinished(() => void (done || waiting(-1)))
     render(<ToastProvider><FilePage file={null} loading /></ToastProvider>)
     expect(screen.getByText('Wait a moment…')).toBeTruthy()
 
     act(() => waiting(-1))
+    done = true
     expect(screen.queryByText('Wait a moment…')).toBeNull()
   })
 
