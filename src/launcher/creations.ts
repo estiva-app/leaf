@@ -17,6 +17,7 @@ import { KIND, pointerToAddress, referenceToPointer, type AddressPointer, type U
 import { relayStates } from '../document/fileMenu'
 import { readFolders } from '../folders/workspace'
 import { changeWriter, publish, query, viewerPubkey } from '../relay/bridge'
+import { holdWhileChanging } from '../relay/writeWait'
 import { projections as manifests } from '../relay/manifests'
 
 const people = createPeopleCache()
@@ -101,7 +102,12 @@ const fail = (reason: string): LauncherApplied => ({ ok: false, reason })
  * file, then the team command a listed one is followed by, and for an issue its text as its first change (SPEC §6.1,
  * §7.3). Anything but a creation is refused: Leaf's ⌘K offers none.
  */
-export async function applyAction(args: LauncherApply): Promise<LauncherApplied> {
+export function applyAction(args: LauncherApply): Promise<LauncherApplied> {
+  // It reads the manifest and the file it acts on before it writes: the whole of it holds the person on the page
+  // (`relay/writeWait.ts`).
+  return holdWhileChanging(applyNow(args))
+}
+async function applyNow(args: LauncherApply): Promise<LauncherApplied> {
   const pubkey = viewerPubkey()
   if (!pubkey) return fail('Sign in to create it.')
   if (typeof args.value === 'string') return fail('Leaf does not do this.')

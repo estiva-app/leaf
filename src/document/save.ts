@@ -19,6 +19,7 @@ import { KIND, addrToNaddr, addressToPointer, attachmentsInDocument, changeTypeT
 import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, type FileText } from '@estiva-app/conversation'
 import type { DocumentAsks } from '@estiva-app/ui/editor'
 import { changeWriter, publish, viewerPubkey } from '../relay/bridge'
+import { holdWhileChanging } from '../relay/writeWait'
 import { isFileKind } from '../relay/fileReads'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { markRowOnly } from '../relay/rowOnly'
@@ -298,7 +299,9 @@ async function writeInOrder(
 ): Promise<WriteChangeResult> {
   const pointer = pointerOf(file.address)
   try {
-    const result = await writeChange({
+    // After a conflict it reads the newer change before it writes again: the whole of it holds the person on the page
+    // (`relay/writeWait.ts`).
+    const result = await holdWhileChanging(writeChange({
       field,
       value,
       ...(contentFormat ? { format: contentFormat } : {}),
@@ -309,7 +312,7 @@ async function writeInOrder(
       publish: changeWriter.publish,
       query,
       current: async (asked) => (await openFile(query, pointer, { text: asked === TEXT_FIELD }))?.fields[asked]?.event,
-    })
+    }))
     if (result.ok && field !== TEXT_FIELD) heldOf(file.address).prevs[field] = result.id
     return result
   } catch (error) {

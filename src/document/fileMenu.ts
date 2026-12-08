@@ -23,6 +23,7 @@ import { isListed, titleOf } from '../folders/tree'
 import { ownFailure } from '../folders/workspace'
 import { manifestContent } from '../manifest'
 import { changeWriter, publish, query, viewerPubkey } from '../relay/bridge'
+import { holdWhileChanging } from '../relay/writeWait'
 import { projections as manifests } from '../relay/manifests'
 import { currentPrev } from '../relay/fileReads'
 
@@ -125,7 +126,11 @@ export type DeleteOutcome = { ok: false; reason: string } | { ok: true }
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/every-file-type-is-kept-in-order-and-a-delete-only-marks-the-file.md
  */
-export async function deleteDocument(file: Document): Promise<DeleteOutcome> {
+export function deleteDocument(file: Document): Promise<DeleteOutcome> {
+  // It reads the file's last change before it writes: the whole of it holds the person on the page (`relay/writeWait.ts`).
+  return holdWhileChanging(deleteNow(file))
+}
+async function deleteNow(file: Document): Promise<DeleteOutcome> {
   const pubkey = viewerPubkey()
   if (!pubkey) return { ok: false, reason: 'Sign in to delete it.' }
   const { address, folder } = file
@@ -288,10 +293,18 @@ async function readMoveListing(id: string): Promise<ForeignObject[]> {
  * changing both lists or neither, planned by interop's `planMoveFromFolders` (SPEC §3.3) — then its place, the manifest's `move`, a `1851` on
  * `parent`. Each source is read again here, at the move. `parent` absent leaves it where it is in the new Folder.
  */
-export async function moveDocument(
+export function moveDocument(
   file: Document & Pick<ForeignObject, 'ref' | 'parentRef' | 'scopedTo'>,
   move: { from: readonly MoveFolder[]; to: MoveFolder; parent?: string },
   read: (id: string) => Promise<ForeignObject[]> = readMoveListing,
+): Promise<MoveOutcome> {
+  // It reads each team it leaves before it writes: the whole of it holds the person on the page (`relay/writeWait.ts`).
+  return holdWhileChanging(moveNow(file, move, read))
+}
+async function moveNow(
+  file: Document & Pick<ForeignObject, 'ref' | 'parentRef' | 'scopedTo'>,
+  move: { from: readonly MoveFolder[]; to: MoveFolder; parent?: string },
+  read: (id: string) => Promise<ForeignObject[]>,
 ): Promise<MoveOutcome> {
   const pubkey = viewerPubkey()
   if (!pubkey) return { ok: false, reason: 'Sign in to move it.' }

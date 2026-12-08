@@ -38,6 +38,7 @@ import {
   type SignedEvent,
 } from '@estiva-app/protocol'
 import { publish, query, viewerPubkey } from '../relay/bridge'
+import { holdWhileChanging } from '../relay/writeWait'
 import { links } from './links'
 
 /** A document as its comments name it: its address, its Folder (the `h` every comment carries) and its author. */
@@ -251,7 +252,11 @@ async function earnedTags(written: Written, own: { file: string; parent?: string
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/what-belongs-to-a-file-is-stored-with-it.md
  */
-export async function postComment(doc: Commented, written: Written, anchor?: Anchor): Promise<WriteResult> {
+export function postComment(doc: Commented, written: Written, anchor?: Anchor): Promise<WriteResult> {
+  // It reads what its links point at before it is sent: the whole of it holds the person on the page (`relay/writeWait.ts`).
+  return holdWhileChanging(commentNow(doc, written, anchor))
+}
+async function commentNow(doc: Commented, written: Written, anchor?: Anchor): Promise<WriteResult> {
   // Signed out says so at once, not after the links' answers (up to 5 s), as an edit does.
   const pubkey = viewerPubkey()
   if (!pubkey) return send(null)
@@ -269,7 +274,10 @@ export async function postComment(doc: Commented, written: Written, anchor?: Anc
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-reply-on-a-page-keeps-its-threads-place.md
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/what-belongs-to-a-file-is-stored-with-it.md
  */
-export async function postReply(doc: Commented, thread: Thread, written: Written): Promise<WriteResult> {
+export function postReply(doc: Commented, thread: Thread, written: Written): Promise<WriteResult> {
+  return holdWhileChanging(replyNow(doc, thread, written))
+}
+async function replyNow(doc: Commented, thread: Thread, written: Written): Promise<WriteResult> {
   const pubkey = viewerPubkey()
   const root = thread.root
   // Its comment gone (deleted while the reply was written): refused here as the relay would, and the reply box says the
@@ -294,7 +302,7 @@ export async function postReply(doc: Commented, thread: Thread, written: Written
  * add rides it as the whole card set (`written.cards`), as Peek's edit writes it.
  */
 export function editComment(comment: CommentItem, written: Written): Promise<WriteResult> {
-  return sendEdit(comment, written.text, written.cards, written.files)
+  return holdWhileChanging(sendEdit(comment, written.text, written.cards, written.files))
 }
 
 /**
