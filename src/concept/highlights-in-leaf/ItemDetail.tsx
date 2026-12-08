@@ -235,9 +235,6 @@ export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; ti
               <span className="truncate">{item.team}</span>
             </span>
           </Property>
-          <Property label="About">
-            <span className="min-w-0 truncate text-caption text-text-primary">{item.about ? item.about.title : 'the team’s own'}</span>
-          </Property>
           {/* Why the AI marked it, in its own words: the black box opened (Miky, 19 Nov). Its label stays at the first line. */}
           {item.why && (
             <Property label="Why" className="items-start">

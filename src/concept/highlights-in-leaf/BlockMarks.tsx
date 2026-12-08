@@ -13,7 +13,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { IconPencil } from '@tabler/icons-react'
-import { IconButton, WithTooltip } from '@estiva-app/ui'
+import { Button, IconButton, Menu, MenuItem, WithTooltip } from '@estiva-app/ui'
 import { blockLineCss, wordIcon, wordTone, type MarkWord } from './MarkAs'
 
 /** The wash and edge on each marked block, and "Changed" on a changed one: the shared CSS, its drawn label taken off. */
@@ -26,7 +26,7 @@ export function blockWashCss(marks: Record<string, MarkWord>, changed: string[] 
 type Spot = { id: string; word?: MarkWord; top: number; left: number }
 
 /** The buttons beside the marked blocks of the editor inside `root`. */
-export function BlockMarkButtons({ root, marks, changed = [], waiting = [], onOpen }: { root: RefObject<HTMLElement | null>; marks: Record<string, MarkWord>; changed?: string[]; waiting?: string[]; onOpen: (id: string) => void }) {
+export function BlockMarkButtons({ root, marks, titles = {}, changed = [], waiting = [], onOpen }: { root: RefObject<HTMLElement | null>; marks: Record<string, MarkWord>; titles?: Record<string, string>; changed?: string[]; waiting?: string[]; onOpen: (id: string) => void }) {
   const [host, setHost] = useState<HTMLElement | null>(null)
   const [spots, setSpots] = useState<Spot[]>([])
   const key = JSON.stringify([marks, changed.filter((id) => !marks[id])])
@@ -86,10 +86,35 @@ export function BlockMarkButtons({ root, marks, changed = [], waiting = [], onOp
     return () => (sizes.disconnect(), edits.disconnect(), cancelAnimationFrame(frame), layer.remove())
   }, [found, key])
   if (!host) return null
+  // A turn holding two or more highlights shows one button, the generic highlight's icon and their count, and a menu
+  // to pick one (Miky, 8 Dec, judging the prototype: buttons side by side do not scale).
+  const byBlock = new Map<string, Spot[]>()
+  for (const s of spots) if (s.word) byBlock.set(s.id.split('#')[0], [...(byBlock.get(s.id.split('#')[0]) ?? []), s])
+  const grouped = [...byBlock.values()].filter((g) => g.length > 1)
+  const inGroup = new Set(grouped.flat().map((s) => s.id))
   // @estiva-escape(no-rebuilt-behaviour): concept only, not a layer of its own: the kit's IconButtons, placed beside blocks the editor draws and keeps
   return createPortal(
     <>
-      {spots.map((s) => (
+      {grouped.map((g) => (
+        <span key={g[0].id} className="absolute" style={{ top: g[0].top, left: Math.min(...g.map((s) => s.left)), opacity: g.every((s) => waiting.includes(s.id)) ? 0.5 : 1 }}>
+          <Menu
+            className="w-72"
+            trigger={
+              <Button variant="muted" size="small" aria-label={`${g.length} highlights`}>
+                <span className="flex items-center gap-1" style={wordTone('Highlight')}>
+                  {wordIcon('Highlight', 16)}
+                  <span className="text-caption">{g.length}</span>
+                </span>
+              </Button>
+            }
+          >
+            {g.map((s) => (
+              <MenuItem key={s.id} label={titles[s.id] ?? s.word!} leading={<span className="flex" style={wordTone(s.word!)}>{wordIcon(s.word!, 16)}</span>} onClick={() => onOpen(s.id)} />
+            ))}
+          </Menu>
+        </span>
+      ))}
+      {spots.filter((s) => !inGroup.has(s.id)).map((s) => (
         // A waiting highlight Claude made is a hint (Miky, 8 Dec): its button drawn at half strength until it is opened.
         <span key={s.id} className="absolute" style={{ top: s.top, left: s.left, opacity: waiting.includes(s.id) ? 0.5 : 1 }}>
           {s.word ? (

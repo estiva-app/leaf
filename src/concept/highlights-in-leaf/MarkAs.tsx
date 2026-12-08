@@ -279,15 +279,7 @@ export function MarkedNotice({ word, team, about, title, onTitle, onOpen, onClos
           <span className="text-body-2">
             <EditableText label="Title" value={title} placeholder="Title" onCommit={(t) => (onTitle?.(t.trim() || title), true)} />
           </span>
-          {/* About, optional and empty by default (Miky, 8 Dec): a project or an issue, picked as Ship's Move picks one. */}
-          {about !== undefined || title !== undefined ? (
-            <span className="flex items-center gap-2 text-body-2">
-              <span className="text-text-muted">About</span>
-              <Button variant="muted" size="small" onClick={() => {}}>
-                {about ?? 'No project'}
-              </Button>
-            </span>
-          ) : null}
+          {/* No project here (Miky, 8 Dec, judging the prototype): Leaf never names one; each app that reads a highlight decides where it belongs. */}
           <span className="text-caption text-text-muted">The title and the words you marked are kept in the highlight.</span>
         </div>
       </Card>

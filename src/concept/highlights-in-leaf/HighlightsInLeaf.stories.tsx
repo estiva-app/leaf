@@ -15,7 +15,7 @@ import { BlockMarkButtons } from './BlockMarks'
 import { ItemPanel } from './ItemPanel'
 import { LeafFrame, leafPage, type StoryInitiative, type StoryTeam } from './LeafFrame'
 import { MarkAsRows, MarkedNotice, TYPE_OF, wordColour, type MarkWord } from './MarkAs'
-import { CLAUDE, KATERINA as KATERINA_P, MIKY as MIKY_P, PROJECT, TEAM, type Item, type Person, type Source } from './fixtures'
+import { CLAUDE, KATERINA as KATERINA_P, MIKY as MIKY_P, TEAM, type Item, type Person, type Source } from './fixtures'
 import { acceptedStatus } from './ItemParts'
 import katerinaPhoto from './assets/katerina.png'
 import mikyPhoto from './assets/miky.png'
@@ -109,19 +109,18 @@ interface Hl {
   title: string
   by: Person
   waiting?: boolean
-  about?: boolean
   source?: Partial<Source>
 }
 const hl = (id: string, block: string, word: MarkWord, title: string, more: Partial<Hl> = {}): Hl => ({ id, block, word, title, by: CLAUDE, ...more })
 
 /** Claude's run on the page: one Decision Miky kept last week, the rest waiting. */
-const KEPT_DECISION = hl('a', 't3', 'Decision', 'The sidebar shows Teams and Topics in every app, never Folders', { quote: 'we keep Teams and Topics at the top in every app and drop Folders from the sidebar completely', about: true })
+const KEPT_DECISION = hl('a', 't3', 'Decision', 'The sidebar shows Teams and Topics in every app, never Folders', { quote: 'we keep Teams and Topics at the top in every app and drop Folders from the sidebar completely' })
 const RUN: Hl[] = [
   KEPT_DECISION,
   hl('c', 't2', 'Insight', 'People look for a thing, not for the app it is in', { quote: 'I look for a thing, not for an app.', waiting: true }),
   hl('d', 't2', 'Question', 'One search for everything?', { quote: 'Can we have one search for everything?', waiting: true }),
-  hl('b', 't4', 'Concern', 'Being a member of many issues is already noisy in Ship', { quote: 'being a member of many issues is already noisy, and this could make it worse', waiting: true, about: true }),
-  hl('e', 't5', 'To-do', 'Write down what Ship shows by default before building it', { waiting: true, about: true }),
+  hl('b', 't4', 'Concern', 'Being a member of many issues is already noisy in Ship', { quote: 'being a member of many issues is already noisy, and this could make it worse', waiting: true }),
+  hl('e', 't5', 'To-do', 'Write down what Ship shows by default before building it', { waiting: true }),
   hl('f', 't6', 'Question', 'Who looks at the Leaf sidebar?', { quote: 'who looks at the Leaf sidebar?', waiting: true }),
   hl('g', 't7', 'Decision', 'Show each other the new sidebar on Friday', { quote: 'Let’s show the new sidebar to each other on Friday.', waiting: true }),
 ]
@@ -140,7 +139,6 @@ function itemOf(h: Hl, turns: Record<string, string>): Item {
     at: 'Today',
     day: '2026-12-03',
     team: TEAM,
-    ...(h.about ? { about: { kind: 'project' as const, title: PROJECT } } : {}),
     markedBy: h.by,
     ...(h.by.bot ? { why: 'Marked in a run Miky started on this page.' } : {}),
     source: { app: 'Leaf', what: 'block', place: PAGE_TITLE, author: TURN[h.block]?.by ?? MIKY_P, quote, ...(turns[h.block] && turns[h.block] !== TURNS[h.block] ? { now: turns[h.block] } : {}), ...h.source },
@@ -245,6 +243,7 @@ function Marking({ children, hls: hls0, viewer, open, notice: notice0, strip, tu
     keyOf[n ? `${h.block}#${n}` : h.block] = h
   }
   const buttons = Object.fromEntries(Object.entries(keyOf).map(([k, h]) => [k, h.word]))
+  const titles = Object.fromEntries(Object.entries(keyOf).map(([k, h]) => [k, h.title]))
   const waiting = Object.entries(keyOf).flatMap(([k, h]) => (h.waiting ? [k] : []))
   const openHl = hls.find((h) => h.id === opened)
   const blockRows = (id: string) => {
@@ -277,7 +276,7 @@ function Marking({ children, hls: hls0, viewer, open, notice: notice0, strip, tu
         <div ref={page} className="contents">
           {children}
         </div>
-        <BlockMarkButtons root={page} marks={buttons} waiting={waiting} onOpen={(k) => setOpened(keyOf[k]?.id)} />
+        <BlockMarkButtons root={page} marks={buttons} titles={titles} waiting={waiting} onOpen={(k) => setOpened(keyOf[k]?.id)} />
         {strip && stripAt && <SelectionStrip at={stripAt} />}
         {noticed && <MarkedNotice word={noticed.word} team={TEAM} title={noticed.title} onTitle={(t) => setHls((all) => all.map((h) => (h.id === noticed.id ? { ...h, title: t } : h)))} onOpen={() => setOpened(noticed.id)} onClose={() => setNotice(undefined)} />}
       </ConceptSide.Provider>
@@ -368,7 +367,7 @@ const blockAt = (canvas: HTMLElement, id: string) =>
 
 // ——— Marking by hand ———
 
-/** A block's menu: Mark as… after Comment, with the seven words. Marking opens the notice, where the title and About are set. */
+/** A block's menu: Mark as… after Comment, with the seven words. Marking opens the notice, where the title is set. */
 export const MarkAsFromTheBlockMenu: Story = {
   render: page([]),
   play: async ({ canvasElement }) => {
@@ -383,7 +382,7 @@ export const MarkAsFromTheBlockMenu: Story = {
 /** A sentence selected: the strip offers Mark as… after Comment, so a mark can point at the exact words, as a comment does. */
 export const MarkAsFromASelection: Story = { render: page([], { strip: { block: 't4', quote: 'being a member of many issues is already noisy, and this could make it worse' } }) }
 
-/** Just marked by hand: the notice holds the title, taken from the words and editable, and About, empty by default. */
+/** Just marked by hand: the notice holds the title, taken from the words and editable. No project: Leaf never names one. */
 export const JustMarked: Story = { render: page([byHand({ ...RUN[3], id: 'n' })], { notice: 'n' }) }
 
 /** A whole turn marked as a To-do by hand: the wash and the side edge on the block, the word's button in the margin. */
@@ -392,10 +391,20 @@ export const MarkedBlock: Story = { render: page([byHand(RUN[4])]) }
 /** One sentence marked as a Decision: the wash only on its words, the edge on its block. */
 export const MarkedSentence: Story = { render: page([byHand(KEPT_DECISION)]) }
 
-/** Two highlights in one turn, an Insight and a Question: each on its own words, two buttons side by side in the margin. */
+/** Two highlights in one turn, an Insight and a Question: each on its own words, and one button in the margin, the highlight's icon and their count. */
 export const TwoInOneBlock: Story = { render: page([byHand(RUN[1]), byHand(RUN[2])]) }
 
-/** A highlight opened from its button: beside the page, in the comments' place, with what it is about and its passage as marked. */
+/** The same turn with its button pressed: a menu of the two, each by its word and title; picking one opens it beside the page. */
+export const TwoInOneBlockPicking: Story = {
+  render: page([byHand(RUN[1]), byHand(RUN[2])]),
+  play: async ({ canvasElement }) => {
+    // The margin's buttons are placed once the editor has drawn its blocks.
+    for (let i = 0; i < 40 && !canvasElement.querySelector('[aria-label$=" highlights"]'); i++) await new Promise((r) => setTimeout(r, 100))
+    canvasElement.querySelector<HTMLElement>('[aria-label$=" highlights"]')?.click()
+  },
+}
+
+/** A highlight opened from its button: beside the page, in the comments' place, with its passage as marked. */
 export const MarkedOpenBeside: Story = { render: page([byHand(KEPT_DECISION)], { open: 'a' }) }
 
 // ——— Claude's run ———
@@ -422,7 +431,7 @@ export const KaterinasView: Story = { parameters: { viewer: KATERINA }, render: 
  * Miky deleted the Concern on Katerina's worry last week; a later run marked the same passage again, with other words
  * (Miky, 8 Dec: a deleted highlight is not a firm no). Turned down (✕) is the firm no: that passage is never marked again.
  */
-export const DeletedThenMarkedAgain: Story = { render: page([KEPT_DECISION, hl('b2', 't4', 'Concern', 'Ship’s issue lists may get noisier with the new sidebar', { quote: 'this could make it worse', waiting: true, about: true })]) }
+export const DeletedThenMarkedAgain: Story = { render: page([KEPT_DECISION, hl('b2', 't4', 'Concern', 'Ship’s issue lists may get noisier with the new sidebar', { quote: 'this could make it worse', waiting: true })]) }
 
 // ——— When the page changes ———
 
