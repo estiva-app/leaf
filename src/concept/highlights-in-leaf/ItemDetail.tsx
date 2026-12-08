@@ -6,13 +6,12 @@
  * unchanged into Leaf.
  */
 import { useState, type ReactNode } from 'react'
-import { IconArchive, IconExternalLink, IconHourglass, IconSparkles, IconUsers } from '@tabler/icons-react'
-import { Button, Card, Link, LinkPickers, Property, Select } from '@estiva-app/ui'
+import { IconExternalLink, IconSparkles, IconUsers } from '@tabler/icons-react'
+import { Button, Card, Link, Property } from '@estiva-app/ui'
 import { PanelSection, Quiet } from './PanelParts'
-import { STATUSES, type Status } from './MarkAs'
-import { AcceptReject, ItemTag, JournalExtras, SourceAsMarked, acceptedStatus } from './ItemParts'
-import { DecideDialog, InsightVisual, QuestionOptions, SeverityMark, needs, waited } from './ItemKinds'
-import { CATEGORIES, SEVERITIES, PEOPLE, type Item } from './fixtures'
+import { ItemTag, JournalExtras, SourceAsMarked } from './ItemParts'
+import { InsightVisual, QuestionOptions, SeverityMark } from './ItemKinds'
+import { type Item } from './fixtures'
 
 /** An Insight sent by another tool on the protocol: its chart or quote is the source, live. */
 export const fromTool = (item: Item) => item.source?.app === 'PostHog' || item.source?.app === 'Intercom'
@@ -40,14 +39,7 @@ export function usesOf(item: Item): Use[] {
 }
 const ago = (days: number) => (days === 0 ? 'today' : `${days}d ago`)
 
-/**
- * Proposed items fade (Miky, 19 Nov, as Linear archives what nobody touches): one nobody used or added for this long is
- * archived, out of every list and of what agents read, and anyone can restore it. Accepted items never fade; a person
- * or a dreaming loop marks them Outdated.
- */
-export const FADE_DAYS = 30
-const daysSince = (day: string) => Math.floor((Date.parse('2026-11-19') - Date.parse(day)) / 86_400_000)
-const fadesIn = (item: Item) => FADE_DAYS - Math.min(daysSince(item.day), ...usesOf(item).map((u) => u.days))
+/** Leaf keeps no status and nothing fades here: a highlight stays until a person deletes it or its passage is cut (Miky, 8 Dec). */
 
 /**
  * A highlight's notice — archived, deleted, changed by a loop — in the look of the kit's ArchivedNotice and DeletedNotice
@@ -96,28 +88,6 @@ function LoopChange({ change }: { change: NonNullable<Item['changed']> }) {
         {change.why}
         <span className="whitespace-nowrap">{' '}· {change.ago}</span>
       </span>
-    </HighlightNotice>
-  )
-}
-
-/** Days a Proposed item has left before it fades (Miky, 19 Nov); 0 or less: archived. */
-/** Leaf draws only the supply side: a highlight's own fields, never a reading app's status or workflow (Miky, 8 Dec). */
-const SUPPLY_ONLY = true
-const leftOf = (item: Item, restored: boolean) => (restored ? FADE_DAYS : fadesIn(item))
-
-/** A Proposed item that faded: archived, and the way back (Jan's words), in the notice look. */
-function Archived({ left, onRestore }: { left: number; onRestore: () => void }) {
-  return (
-    <HighlightNotice
-      icon={<IconArchive size={16} stroke={1.5} />}
-      title={`Archived ${-left} days ago`}
-      action={
-        <Button variant="outlined" size="small" onClick={onRestore}>
-          Restore
-        </Button>
-      }
-    >
-      <span className="text-caption text-text-muted">{`Nobody used or added it in ${FADE_DAYS} days, so agents no longer read it.`}</span>
     </HighlightNotice>
   )
 }
@@ -177,17 +147,7 @@ export function ItemWords({ item }: { item: Item }) {
  * - its details as label and value: its team, what it is about, and why an agent marked it.
  * Archived, a loop's change: the notice, in the one notice look. Jan's words throughout.
  */
-export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; title: ReactNode; words?: ReactNode; me?: string }) {
-  const [status, setStatus] = useState<Status>(item.status)
-  const person = item.word === 'Decision' ? { p: item.decidedBy, label: 'Decided by' } : item.word === 'Question' ? { p: item.decider, label: 'Decides' } : item.word === 'Blocker' ? { p: item.waitingOn, label: 'Waiting on' } : undefined
-  const [who, setWho] = useState(person?.p?.key)
-  const [category, setCategory] = useState<string>(item.category ?? '')
-  const [severity, setSeverity] = useState<string>(item.severity ?? '')
-  const people = PEOPLE.map((p) => ({ value: p.key, label: p.name }))
-  const waitingOn = status === 'proposed' && item.decidedBy && item.decidedBy.key !== me ? item.decidedBy.name : undefined
-  const [restored, setRestored] = useState(false)
-  const left = leftOf(item, restored)
-  const archived = status === 'proposed' && left <= 0
+export function ItemFields({ item, title, words }: { item: Item; title: ReactNode; words?: ReactNode; me?: string }) {
   return (
     <div className="flex flex-col gap-6">
       {/* What it is. */}
@@ -204,33 +164,6 @@ export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; ti
       </div>
       {/* Leaf is the supply side (Miky, 8 Dec): no status, no Accept, no project. People steer a highlight here by editing its
           title, commenting on it or deleting it; each app that reads it keeps its own workflow (Ship's Add, its statuses). */}
-      {SUPPLY_ONLY ? null : (
-        <>
-        <div className="flex flex-wrap items-center gap-2">
-          <LinkPickers
-            status={{ value: status, options: STATUSES[item.type], onChange: (v) => setStatus(v as Status) }}
-            {...(person ? { owner: { value: who, options: people, onChange: setWho }, ownerLabel: person.label } : {})}
-          />
-          {/* The kit's small Select on the wash, at its own width: the status beside it is drawn the same (LinkPickers). */}
-          {item.type === 'insight' && <Select size="small" fill="wash" className="w-auto" ariaLabel="Category" placeholder="Category" value={category} onChange={setCategory} options={CATEGORIES.map((c) => ({ value: c, label: c }))} />}
-          {item.type === 'risk' && item.word !== 'Blocker' && <Select size="small" fill="wash" className="w-auto" ariaLabel="Severity" placeholder="Severity" value={severity} onChange={setSeverity} options={SEVERITIES.map((s) => ({ value: s, label: s }))} />}
-        </div>
-      {/* What it asks of you, while it is Proposed: one notice, its way forward in it. */}
-      {status === 'proposed' && !archived && (
-        <HighlightNotice icon={<IconHourglass size={16} stroke={1.5} />} title={`Fades in ${left} days unless used or added`}>
-          {waitingOn ? (
-            <span className="text-caption text-text-muted">Waiting for {waitingOn} to add it</span>
-          ) : (
-            // Whoever may answer a suggested item answers it here too, not only in the list (review, 17 Nov).
-            <span className="mt-2 flex">
-              <AcceptReject onAnswer={(yes) => setStatus(yes ? acceptedStatus(item) : 'rejected')} />
-            </span>
-          )}
-        </HighlightNotice>
-      )}
-      {archived && <Archived left={left} onRestore={() => setRestored(true)} />}
-        </>
-      )}
       {item.changed && <LoopChange change={item.changed} />}
       {/* Its details under the kit's section header: the kit's Property, its row layout — "a details panel" — as the kit's
           own panel lays them out, 8px apart, the values in the caption size (Katerina, 29 Nov: the right component). */}
@@ -258,64 +191,14 @@ export function ItemFields({ item, title, words, me = 'miky' }: { item: Item; ti
 }
 
 /**
- * A Question's phase and next step, as its box's footer says it (Miky, 16 Nov), with Decide for its decider. Once
- * decided, the Decision it ended in.
- */
-function QuestionPhase({ item, me, onDecide, deciding = false }: { item: Item; me: string; onDecide?: (choice: number, why: string) => void; deciding?: boolean }) {
-  const [open, setOpen] = useState(deciding)
-  if (item.decidedIn)
-    return (
-      <Card fill="inset" className="flex flex-col gap-0.5 p-3">
-        <span className="text-body-2 text-text-muted">Decided, in the Journal</span>
-        <Link href="#" variant="quiet">
-          {item.decidedIn}
-        </Link>
-      </Card>
-    )
-  return (
-    <Card fill="inset" className="flex items-center justify-between gap-3 p-3">
-      <span className="text-body-2 font-medium text-text-primary">{needs(item, me)}</span>
-      {item.step === 'decide' && item.decider?.key === me && (
-        <Button variant="primary" size="small" onClick={() => setOpen(true)}>
-          Decide
-        </Button>
-      )}
-      {(item.step ?? 'raised') === 'raised' && (
-        <Button variant="outlined" size="small" leadingIcon={<IconSparkles size={14} stroke={1.5} />} onClick={() => undefined}>
-          Research options
-        </Button>
-      )}
-      {open && <DecideDialog item={item} onDecide={(c, why) => onDecide?.(c, why)} onClose={() => setOpen(false)} />}
-    </Card>
-  )
-}
-
-/** A Blocker's wait: what stops, and who has to act, for how long. */
-function BlockerWait({ item }: { item: Item }) {
-  return (
-    <Card fill="inset" className="flex flex-col gap-1 p-3">
-      {item.blocks && (
-        <span className="text-body-2">
-          <span className="text-text-muted">Stops: </span>
-          {item.blocks}
-        </span>
-      )}
-      {item.waitingOn && <span className="text-body-2 text-text-muted">Waiting {waited(item.day)}</span>}
-    </Card>
-  )
-}
-
-/**
  * The item's own content under its fields, kind by kind, as its list shows it. `words`: draw the summary and details
  * here (the side panel); the item page leaves them to its header and description.
  */
-export function ItemContent({ item, me = 'miky', words = true, onDecide, deciding }: { item: Item; me?: string; words?: boolean; onDecide?: (choice: number, why: string) => void; deciding?: boolean }) {
+export function ItemContent({ item, words = true }: { item: Item; me?: string; words?: boolean; onDecide?: (choice: number, why: string) => void; deciding?: boolean }) {
   const tool = fromTool(item)
   const quote = item.visual?.kind === 'quote'
   return (
     <div className="flex flex-col gap-6">
-      {!SUPPLY_ONLY && item.word === 'Question' && item.status !== 'proposed' && <QuestionPhase item={item} me={me} onDecide={onDecide} deciding={deciding} />}
-      {!SUPPLY_ONLY && item.word === 'Blocker' && item.status !== 'proposed' && <BlockerWait item={item} />}
       {item.visual && (
         <Card fill="inset" className="flex flex-col p-3">
           <InsightVisual visual={item.visual} />

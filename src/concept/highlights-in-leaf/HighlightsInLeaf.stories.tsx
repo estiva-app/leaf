@@ -27,8 +27,9 @@ import mikyPhoto from './assets/miky.png'
   (concept/insights-journal-risks), with this project's calls (8 Dec):
   - a highlight points at the exact words, as a comment does: a sentence, or a whole block;
   - the mark is the comment's wash on the words, plus the side edge in the word's colour (Katerina, 29 Nov);
-  - Claude's highlights wait, and in Leaf a waiting one is a hint that stays drawn: a dotted line under the words and a
-    half-strength button, never a wash; accepting is what Ship is for;
+  - Leaf makes highlights and never answers for them (Miky, 8 Dec): readers edit, comment on or delete one; no status,
+    no Accept, no project. Claude's highlights you have not opened yet are a hint: a dotted line and a half-strength
+    button, never a wash (`waiting` in the code means "unopened by you");
   - a highlight keeps the words it quotes, and opens on the passage as it read when marked.
   The page is made up for these stories. Never merged.
 */
@@ -100,7 +101,7 @@ const TEAMS: StoryTeam[] = [
 ]
 const INITIATIVES: StoryInitiative[] = [{ address: `30840:${MIKY}:friday-meetings`, title: 'Meeting notes', files: [meetingPage()] }]
 
-/** A highlight on the page: a sentence of a block (`quote`), or the whole block; Claude's or a person's; waiting or kept. */
+/** A highlight on the page: a sentence of a block (`quote`), or the whole block; Claude's or a person's; unopened by you or opened. */
 interface Hl {
   id: string
   block: string
@@ -113,7 +114,7 @@ interface Hl {
 }
 const hl = (id: string, block: string, word: MarkWord, title: string, more: Partial<Hl> = {}): Hl => ({ id, block, word, title, by: CLAUDE, ...more })
 
-/** Claude's run on the page: one Decision Miky kept last week, the rest waiting. */
+/** Claude's run on the page: one Decision from last week's run you already opened, the rest unopened. */
 const KEPT_DECISION = hl('a', 't3', 'Decision', 'The sidebar shows Teams and Topics in every app, never Folders', { quote: 'we keep Teams and Topics at the top in every app and drop Folders from the sidebar completely' })
 const RUN: Hl[] = [
   KEPT_DECISION,
@@ -135,7 +136,7 @@ function itemOf(h: Hl, turns: Record<string, string>): Item {
     type,
     word: h.word,
     title: h.title,
-    status: h.waiting ? 'proposed' : acceptedStatus({ type }),
+    status: acceptedStatus({ type }), // Leaf keeps no status: one value so the shared panel draws; `waiting` is only "unopened by you"
     at: 'Today',
     day: '2026-12-03',
     team: TEAM,
@@ -410,17 +411,17 @@ export const MarkedOpenBeside: Story = { render: page([byHand(KEPT_DECISION)], {
 // ——— Claude's run ———
 
 /**
- * After Miky asked Claude to go through the page. Its highlights wait, and in Leaf a waiting one is a hint: a dotted
- * line under the words and a half-strength button, no wash. The Decision Miky accepted after last week's run is drawn
- * in full. The summary is never marked, and nothing is told in Activity: Miky started the run, and the page shows it.
- * This is also how a second run looks: it skips every passage that already carries a highlight (the Decision), and a
- * passage someone turned down stays unmarked (here, the pricing line in the last turn).
+ * After Miky asked Claude to go through the page. Claude's highlights you have not opened yet are drawn as a hint: a
+ * dotted line under the words and a half-strength button, no wash. That is your own unopened state, not a status. The
+ * Decision from last week's run, which you opened, is drawn in full. The summary is never marked, and nothing is told
+ * in Activity: Miky started the run, and the page shows it. A second run skips every passage that already carries a
+ * highlight (the Decision).
  */
 export const AfterARun: Story = { render: page(RUN) }
 
 /**
- * One of Claude's waiting highlights opened. For Miky's look: in Leaf a highlight is a hint, so is Accept and ✕ here at
- * all? Drawn as Ship answers a waiting Journal entry today.
+ * One of Claude's highlights opened: its title to edit, its words, comments, and Delete. No Accept or ✕ in Leaf, which
+ * makes highlights; each app that uses them answers for itself (Miky, 8 Dec).
  */
 export const AfterARunOpened: Story = { render: page(RUN, { open: 'b' }) }
 
@@ -429,18 +430,18 @@ export const KaterinasView: Story = { parameters: { viewer: KATERINA }, render: 
 
 /**
  * Miky deleted the Concern on Katerina's worry last week; a later run marked the same passage again, with other words
- * (Miky, 8 Dec: a deleted highlight is not a firm no). Turned down (✕) is the firm no: that passage is never marked again.
+ * (Miky, 8 Dec: a deleted highlight is not a firm no). Leaf has no other no: there is no turn-down where highlights are made.
  */
 export const DeletedThenMarkedAgain: Story = { render: page([KEPT_DECISION, hl('b2', 't4', 'Concern', 'Ship’s issue lists may get noisier with the new sidebar', { quote: 'this could make it worse', waiting: true })]) }
 
 // ——— When the page changes ———
 
-/** The marked passage was reworded after Miky accepted it: the highlight stays, and opens on its words as marked, "edited since marked". */
+/** The marked passage was reworded after Miky marked it: the highlight stays, and opens on its words as marked, "edited since marked". */
 export const PassageReworded: Story = { render: page([byHand(KEPT_DECISION, MIKY_P)], { open: 'a', turns: { ...TURNS, t3: REWORDED_T3 } }) }
 
 /**
- * The turns with the Decision and the Concern were cut. The Concern was waiting, so it went with its passage (it comes
- * back if the cut is undone). The Decision was accepted, so it stays: opened from Ship, it shows its words and says its
+ * The turns with the Decision and the Concern were cut. Claude marked the Concern and no app added it, so it went with
+ * its passage (it comes back if the cut is undone). Ship added the Decision to a project, so it stays: opened, it shows its words and says its
  * passage is no longer in the page.
  */
 export const PassageCut: Story = {
@@ -464,7 +465,7 @@ export const KaterinasActivityRow: Story = {
         <Avatar name="Miky" size={24} />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-body-2 text-text-primary">Miky’s Claude marked 6 passages in your page “Weekly notes”</span>
-          <span className="text-caption text-text-muted">Estiva HQ · 2 min ago · all waiting</span>
+          <span className="text-caption text-text-muted">Estiva HQ · 2 min ago</span>
         </span>
       </Card>
     </div>

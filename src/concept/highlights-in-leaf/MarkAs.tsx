@@ -4,7 +4,7 @@
  * the shared conversation menu and block menu in @estiva-app/ui that the build would add.
  *
  * Decided at kickoff (Miky, 16 Nov): Mark as… is one submenu of five words and marks at once, with the source's
- * team, its issue or project, and a title started from its first line, edited in the notice, which offers Open. A marked block or message
+ * team and a title (no project: Leaf never names one, Miky 8 Dec) started from its first line, edited in the notice, which offers Open. A marked block or message
  * has a thin line in its type's colour; "changed since your last visit" a neutral grey one.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -252,8 +252,8 @@ export function MarkAfterRows({ mark, onUnmark, refused = false }: { mark?: Mark
  * Marking stays at once (kickoff, 16 Nov): the title reads as text and a click edits it, so marking while writing
  * keeps the caret in the page and a closing menu cannot steal the field's focus.
  */
-export function MarkedNotice({ word, team, about, title, onTitle, onOpen, onClose }: { word: MarkWord; team: string; about?: string; title?: string; onTitle?: (title: string) => void; onOpen?: () => void; onClose?: () => void }) {
-  const where = about ?? team
+export function MarkedNotice({ word, team, title, onTitle, onOpen, onClose }: { word: MarkWord; team: string; title?: string; onTitle?: (title: string) => void; onOpen?: () => void; onClose?: () => void }) {
+  const where = team
   if (title === undefined) return <ToastOnce label={isUnsorted(word) ? `Highlighted in ${where}.` : `Marked as ${word} in ${where}.`} type="success" actionLabel="Open" onAction={onOpen} onClose={onClose} />
   // Jan's notice that holds the title: where the kit's toasts stand, bottom-left, 16px in (its ToastProvider's place).
   return (
