@@ -24,6 +24,13 @@ import { isFileKind } from '../relay/fileReads'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { markRowOnly } from '../relay/rowOnly'
 import { documentPath } from '../route'
+import { refusalCause, refusalSentence } from '@estiva-app/conversation'
+
+/** A save that gave up: going too fast or a busy server in their few words (Miky, 8 Dec), anything else as before. */
+const notSaved = (result: unknown): string => {
+  const cause = refusalCause(result)
+  return cause === 'too-fast' || cause === 'busy' ? `${refusalSentence(result)} Your text is still here.` : 'Could not save. Your text is still here.'
+}
 
 /** A change to a file's field (SPEC §6.2); protocol has no name for it yet. */
 export const CHANGE = 1851
@@ -358,7 +365,7 @@ export async function saveField(file: Writable, field: DocumentField, value: str
   }
   // The relay's reason names kinds and rules: the console keeps it.
   console.warn('[relay] save refused', result)
-  return { ok: false, reason: 'Could not save. Your text is still here.' }
+  return { ok: false, reason: notSaved(result) }
 }
 
 /** A field written in order, as a save answers it; the relay's words go to the console. */
@@ -368,7 +375,7 @@ function answered(result: WriteChangeResult): SaveResult {
     return { ok: true }
   }
   console.warn('[relay] save refused', result)
-  return { ok: false, reason: 'Could not save. Your text is still here.' }
+  return { ok: false, reason: notSaved(result) }
 }
 
 /**

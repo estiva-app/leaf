@@ -1,10 +1,11 @@
 import { estivaIdSigner, SignRefused } from '@estiva-app/identity'
 import { DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS, isRateLimited, retryHintMs } from '@estiva-app/platform'
-import { MERGE_READS_MS, Relay, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
+import { MERGE_READS_MS, Relay, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
 import { heldToken, renew, sessionEnded } from '../auth/estivaId'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
+import { heardAnswer, heardBusy, waiting } from './readsWaiting'
 import { WRITE_WAIT, answering } from './writeWait'
 
 /**
@@ -33,13 +34,24 @@ function bridge(): Held | null {
   // Plain reads that start together go out as one request, as Ship's do (SHI-61): an open spends less of the minute.
   // A write past the per-minute limit waits for the minute to turn and goes through (43513783, `writeWait.ts`).
   held = {
-    relay: answering(new Relay(RELAY_URL, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, ...WRITE_WAIT })),
+    relay: answering(new Relay(RELAY_URL, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, fetch: hearingBusy, ...WRITE_WAIT })),
     signer,
     pubkey: token.pubkey,
   }
   return held
 }
 type Held = { relay: Relay; signer: Signer; pubkey: string }
+
+/**
+ * The relay's transport, hearing whether the server is busy: the client asks a busy server again quietly, and a page
+ * still loading says "Wait a moment…" meanwhile (37b768b1). The runtime's `fetch`, looked up on each ask.
+ */
+const hearingBusy: FetchLike = async (url, init) => {
+  const response = await fetch(url, init)
+  if (response.status === 502 || response.status === 503) heardBusy()
+  else if (response.ok) heardAnswer()
+  return response
+}
 let held: Held | null = null
 
 /** How long a read waits out the person's per-minute limit before it fails as any other read does: three of the relay's minutes. */
@@ -72,7 +84,12 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
       // the tabs that waited from all asking in the instant the minute turns.
       if (clearAt <= now) clearAt = now + Math.max(retryHintMs(reason) ?? DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS) + Math.random() * MIN_BACKOFF_MS
       if (clearAt > giveUpAt) throw error
-      await new Promise((resolve) => setTimeout(resolve, clearAt - now))
+      waiting(+1)
+      try {
+        await new Promise((resolve) => setTimeout(resolve, clearAt - now))
+      } finally {
+        waiting(-1)
+      }
     }
   }
 }
