@@ -6,6 +6,7 @@ import type { FolderContents, FolderSummary, ForeignObject } from '@estiva-app/i
 import { encodeNaddr, type PublishResult, type SignedEvent } from '@estiva-app/protocol'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { assumeTeamsOpenForTests, forgetInside } from './insideLinks'
 import { drawOnce } from './test/drawOnce'
 import { MIKY, shipIssue } from './pages/fixtures/shipFiles'
 
@@ -108,6 +109,9 @@ beforeAll(() => {
 afterEach(cleanup)
 
 beforeEach(() => {
+  // Not about private teams: every team counts as open (PRI-5's own tests cover the default).
+  forgetInside()
+  assumeTeamsOpenForTests()
   held = [event(30851, MIKY, [['d', D]]), event(30840, MIKY, [['d', TOPIC_D]])]
 })
 

@@ -24,6 +24,7 @@ import { changeWriter, query as relayQuery, queryAll, viewerPubkey } from '../re
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { currentPrev, times } from '../relay/fileReads'
 import { holdWhileChanging } from '../relay/writeWait'
+import { rememberFileTeams } from '../insideLinks'
 
 /** A topic that lists a file, as the file's Topics row draws it. */
 export interface TopicOfFile {
@@ -129,7 +130,13 @@ async function decryptOnce(ciphertext: string): Promise<string | undefined> {
 export async function loadYourTopics(): Promise<YourTopicsRead> {
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read your initiatives.')
-  return readYourTopics(relayQuery, me, { cache: manifests, decrypt: decryptOnce, spaces: true, times })
+  return withTopicTeams(await readYourTopics(relayQuery, me, { cache: manifests, decrypt: decryptOnce, spaces: true, times }))
+}
+
+/** Each topic's team remembered before it is drawn, so a link to one inside a private team carries no title (PRI-5). */
+function withTopicTeams<R extends { topics: readonly { address: string; folder: string }[] }>(read: R): R {
+  rememberFileTeams(read.topics.map((topic) => ({ address: topic.address, team: topic.folder })))
+  return read
 }
 
 /** Test seam: forget the held topics, yours and every one. */
@@ -148,7 +155,7 @@ export function resetTopicChoicesForTests(): void {
 export async function loadTopics(): Promise<TopicsRead> {
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read your initiatives.')
-  return readTopics(queryAll, me, { cache: manifests })
+  return withTopicTeams(await readTopics(queryAll, me, { cache: manifests }))
 }
 
 function choicesOf(read: TopicsRead, folders: ReadonlySet<string>): TopicChoices {

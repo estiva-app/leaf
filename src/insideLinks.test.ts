@@ -34,4 +34,23 @@ describe('a link to a document inside a private team carries no title', () => {
     const file = { kind: KIND.DOCUMENT, address: `${KIND.DOCUMENT}:${PK}:${BUDGET}`, scopedTo: 'leadership', slots: { title: { value: 'Budget 2027' } } }
     expect(blockLinkOf(file as never, 'b1', 'https://leaf.estiva.app')).not.toMatch(/budget/i)
   })
+
+  it('before the teams are read, a document whose team is known loses its title rather than leak it', () => {
+    forgetInside()
+    rememberFileTeams([{ address: `${KIND.DOCUMENT}:${PK}:${GUIDE}`, team: 'product' }])
+    expect(documentPath(GUIDE, 'Company guidelines')).toBe(`/document/${GUIDE}`)
+    expect(pagePath(doc(BUDGET, 'Budget 2027', 'leadership'))).not.toMatch(/budget/i)
+  })
+
+  it('a private team stays private when a later listing leaves it out (the sidebar lists only top-level teams)', () => {
+    rememberFileTeams([{ address: `${KIND.DOCUMENT}:${PK}:${BUDGET}`, team: 'leadership' }])
+    rememberPrivateTeams([{ id: 'product' }])
+    expect(documentPath(BUDGET, 'Budget 2027')).toBe(`/document/${BUDGET}`)
+  })
+
+  it('a document another author holds by the same id in an open team still gets no title', () => {
+    rememberFileTeams([{ address: `${KIND.DOCUMENT}:${PK}:${BUDGET}`, team: 'leadership' }])
+    rememberFileTeams([{ address: `${KIND.DOCUMENT}:${'d'.repeat(64)}:${BUDGET}`, team: 'product' }])
+    expect(documentPath(BUDGET, 'Budget 2027')).toBe(`/document/${BUDGET}`)
+  })
 })

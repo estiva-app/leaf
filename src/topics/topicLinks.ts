@@ -1,6 +1,7 @@
 import { KIND_BARE_FILE, objectRef, type ForeignObject } from '@estiva-app/interop'
 import { heldTopics, heldYourTopics } from '../document/fileTopics'
 import { dOf } from '../route'
+import { isInside } from '../insideLinks'
 
 /**
  * Where a topic opens from inside Leaf (LTN-3): its page here, as Ship's opens in Ship (SHIPS-4), except a space,
@@ -10,7 +11,8 @@ import { dOf } from '../route'
 
 /** A topic's page here, slug and all: the path Peek and Ship show it at (SPEC §7.7). */
 export function topicPath(address: string, title?: string): string {
-  return `/topic/${objectRef(dOf(address), title)}`
+  // Inside a private team, no title (PRI-5, SPEC §7.7).
+  return `/topic/${objectRef(dOf(address), isInside(address) ? undefined : title)}`
 }
 
 /** Whether an address is a topic's: a bare file (KINDS), which is what Peek's topics are. */
@@ -25,7 +27,7 @@ export function isTopicAddress(address: string | undefined): address is string {
 export function topicInPeek(openUrl: string | undefined, address: string, title: string): string | undefined {
   const url = parsed(openUrl)
   if (!url || url.protocol !== 'https:') return undefined
-  return `${url.origin}/topic/${objectRef(dOf(address), title)}`
+  return `${url.origin}/topic/${objectRef(dOf(address), isInside(address) ? undefined : title)}`
 }
 
 /** A URL from the relay (a manifest's template, a page's written link), or `undefined` where it does not parse: never a throw while a page draws. */

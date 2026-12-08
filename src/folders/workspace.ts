@@ -41,10 +41,10 @@ export function loadQuery(): QueryFn {
  * Folders view does (Miky, LEAF-2's kickoff) — not only the ones they joined.
  */
 export async function readFolders(read: QueryFn = query): Promise<FolderSummary[]> {
-  const folders = topLevelFolders(await listFolders(read))
-  // Which teams are private, before anything draws a link into one (PRI-5).
-  rememberPrivateTeams(folders)
-  return folders
+  const every = await listFolders(read)
+  // Which teams are private, before anything draws a link into one (PRI-5): every one, a team another lists included.
+  rememberPrivateTeams(every)
+  return topLevelFolders(every)
 }
 
 /** Each file's team (its `h`, `scopedTo`) remembered before it is drawn, so a link into a private team has no title (PRI-5). */

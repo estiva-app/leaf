@@ -1,7 +1,7 @@
 import type { ForeignObject } from '@estiva-app/interop'
 import { addrToNaddr } from '@estiva-app/protocol'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { forgetInside, rememberPrivateTeams } from '../insideLinks'
+import { assumeTeamsOpenForTests, forgetInside } from '../insideLinks'
 import { shipIssue, shipProject } from '../pages/fixtures/shipFiles'
 import { findDocument, findFile, groupsOf, typeOf, type Expansion } from './tree'
 import type { WorkspaceFolder } from './useWorkspace'
@@ -24,7 +24,7 @@ const none: Expansion = { children: {}, opened: new Set(), setOpen: () => {}, se
 // The teams' listing read, none of them private: every row's link keeps its title (PRI-5).
 beforeEach(() => {
   forgetInside()
-  rememberPrivateTeams([])
+  assumeTeamsOpenForTests()
 })
 
 describe('the Folders tree', () => {

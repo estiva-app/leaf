@@ -3,6 +3,7 @@ import { parseMutedBlob } from '@estiva-app/conversation'
 import { ToastProvider, TooltipProvider } from '@estiva-app/ui'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { assumeTeamsOpenForTests, forgetInside } from '../insideLinks'
 import { HQ, ME, MIKY, archive, file, markSpace, muteList, nip44, relay, said, sign, topic } from '../topics/fixtures/topicsRelay'
 
 /* TOPI-4: Explore initiatives as a person sees it — its tabs, search and rows — and Join as the relay receives it. */
@@ -34,6 +35,9 @@ let topics: Record<string, string> = {}
 /* A page you muted too: Join takes only the topic off the list. */
 let mutedPage = ''
 beforeEach(() => {
+  // Not about private teams: every team counts as open (PRI-5's own tests cover the default).
+  forgetInside()
+  assumeTeamsOpenForTests()
   relay.reset()
   nip44.refuseDecrypt = false
   resetTopicChoicesForTests()
