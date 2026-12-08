@@ -1,6 +1,7 @@
 import { estivaIdSigner, SignRefused } from '@estiva-app/identity'
 import { DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS, isRateLimited, retryHintMs } from '@estiva-app/platform'
 import { MERGE_READS_MS, Relay, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
+import { refusalCause } from '@estiva-app/conversation'
 import { heldToken, renew, sessionEnded } from '../auth/estivaId'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
@@ -56,6 +57,14 @@ let held: Held | null = null
 
 /** How long a read waits out the person's per-minute limit before it fails as any other read does: three of the relay's minutes. */
 export const WAIT_OUT_MS = 180_000
+/** How long a read waits out a busy server, after the client's own quiet retries, before it fails as any other does. */
+export const BUSY_WAIT_OUT_MS = 60_000
+/** How long after a busy answer the reads waiting ask again the first time; each round after waits twice as long. */
+const BUSY_AGAIN_MS = 5_000
+const BUSY_AGAIN_MAX_MS = 20_000
+/** When this tab's reads waiting out a busy server ask again, and how many rounds the server has been busy for. */
+let busyAgainAt = 0
+let busyRounds = 0
 
 /**
  * A read the relay refuses because this person's minute is spent (300 requests, every app together) waits the time
@@ -68,18 +77,39 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
   const asked = bridge()
   if (!asked) throw notSignedIn()
   const giveUpAt = Date.now() + WAIT_OUT_MS
+  const busyGiveUpAt = Date.now() + BUSY_WAIT_OUT_MS
   for (;;) {
     // Whoever is signed in now: a read that waited through a sign-out is not asked again as the person before.
     const b = bridge()
     if (!b || b.pubkey !== asked.pubkey) throw notSignedIn()
     try {
-      return await read(b.relay)
+      const value = await read(b.relay)
+      busyRounds = 0
+      return value
     } catch (error) {
       // Why, for the report of the failure a screen draws if this read ends as one (34396209).
       heardFailure(error)
       const reason = error instanceof Error ? error.message : String(error)
-      if (!isRateLimited(reason)) throw error
       const now = Date.now()
+      // A server still busy after the client's quiet retries (about seven seconds) is asked again later, for up to a
+      // minute, so the page says "Wait a moment…" and then draws, never "You can't open this page" (37b768b1). One
+      // moment for the whole tab, as the minute's `clearAt` is, so the reads waiting go out together and merge, and
+      // each round waits twice as long as the last (5, 10, 20 s): a busy server is not asked harder while it is busy.
+      if (refusalCause(reason) === 'busy' && !isRateLimited(reason)) {
+        if (busyAgainAt <= now) {
+          busyRounds += 1
+          busyAgainAt = now + Math.min(BUSY_AGAIN_MS * 2 ** (busyRounds - 1), BUSY_AGAIN_MAX_MS) + Math.random() * MIN_BACKOFF_MS
+        }
+        if (busyAgainAt > busyGiveUpAt) throw error
+        waiting(+1)
+        try {
+          await new Promise((resolve) => setTimeout(resolve, busyAgainAt - now))
+        } finally {
+          waiting(-1)
+        }
+        continue
+      }
+      if (!isRateLimited(reason)) throw error
       // The relay's seconds are what is left of its minute, rounded down. The spread, one per tab and minute, keeps
       // the tabs that waited from all asking in the instant the minute turns.
       if (clearAt <= now) clearAt = now + Math.max(retryHintMs(reason) ?? DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS) + Math.random() * MIN_BACKOFF_MS
