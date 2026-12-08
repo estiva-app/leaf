@@ -33,7 +33,7 @@ vi.mock('@estiva-app/identity', async (original) => ({
 
 import { channelContext } from '@estiva-app/conversation'
 import { postComment } from '../comments/comments'
-import { deleteDocument } from '../document/fileMenu'
+import { deleteDocument, moveDocument } from '../document/fileMenu'
 import { flushReadState, markRead } from './readState'
 
 const QUOTA = JSON.stringify({ error: 'rate-limited: quota exceeded; retry in 12s' })
@@ -131,6 +131,19 @@ describe('a Leaf change past the per-minute limit', () => {
     expect(sent).toHaveLength(0)
     expect(leavingAsks()).toBe(true)
     await settled(deleting)
+    expect(leavingAsks()).toBe(false)
+  })
+
+  it('a move whose read of the team it leaves waits out the limit asks before the page is left, before anything is sent', async () => {
+    const sent = relayAnswering([200], [429, 200])
+    const HERE = { id: FOLDER, name: 'QA', hasState: true }
+    const THERE = { id: '11111111-1111-4111-8111-111111111111', name: 'Steer', hasState: true }
+    const file = { ...PAGE, kind: 30842, ref: PAGE.address } as Parameters<typeof moveDocument>[0]
+    const moving = moveDocument(file, { from: [HERE], to: THERE })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toHaveLength(0)
+    expect(leavingAsks()).toBe(true)
+    await settled(moving)
     expect(leavingAsks()).toBe(false)
   })
 

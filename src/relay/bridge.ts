@@ -161,7 +161,7 @@ export const changeWriter = {
  * Sign through Estiva ID and publish. Read `ok`, never a status code: the relay
  * refuses as 200 with `accepted: false`.
  */
-export async function publish(unsigned: UnsignedEvent): Promise<PublishResult> {
+export async function publish(unsigned: UnsignedEvent, options: { onSigned?: (event: SignedEvent) => void } = {}): Promise<PublishResult> {
   const b = bridge()
   if (!b) return { ok: false, reason: 'Not signed in to a relay.' }
   let signed: SignedEvent
@@ -172,6 +172,8 @@ export async function publish(unsigned: UnsignedEvent): Promise<PublishResult> {
     console.warn('[relay] could not sign', error)
     return { ok: false, reason: signingFailure(error) }
   }
+  // Signed and about to go: a screen that draws it at once draws this event (a comment, leaf#193).
+  options.onSigned?.(signed)
   try {
     // The signed event's id is the one the relay keeps, whether or not its answer names it.
     const result = await b.relay.publish(signed)

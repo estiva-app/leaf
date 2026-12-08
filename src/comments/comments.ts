@@ -201,12 +201,37 @@ function threadOf(thread: FoldedThread): Thread {
 }
 
 /** Publish `unsigned`, or answer signed out when there is none. A refusal is handed on as the relay said it; the console keeps it too. */
-async function send(unsigned: Parameters<typeof publish>[0] | null): Promise<WriteResult> {
+async function send(unsigned: Parameters<typeof publish>[0] | null, shown?: Shown): Promise<WriteResult> {
   if (!unsigned) return { ok: false, reason: SIGNED_OUT }
-  const result = await publish(unsigned)
+  const result = await publish(unsigned, shown ? { onSigned: shown } : {})
   if (result.ok) return result.eventId ? { ok: true, id: result.eventId } : { ok: true }
   console.warn('[relay] write refused', unsigned.kind, result)
   return { ok: false, reason: result.reason }
+}
+
+/**
+ * Told the signed comment or reply before it is sent, so the column draws it at once: past the per-minute limit it
+ * waits up to a minute for the relay, and looks sent meanwhile, as a Peek message does (Miky, 8 Dec, leaf#193). Its
+ * own signed event, so a reply or reaction made on it while it waits names it.
+ */
+export type Shown = (event: SignedEvent) => void
+
+/**
+ * `read` with the comments and replies drawn at once ({@link Shown}) that the read does not hold yet: a comment as its
+ * own thread, a reply under its thread. One the read holds is the read's.
+ */
+export function withShown(read: Thread[], shown: readonly SignedEvent[]): Thread[] {
+  const known = new Set(read.flatMap((t) => [t.id, ...t.replies.map((r) => r.id)]))
+  const fresh = shown.filter((e) => !known.has(e.id))
+  if (fresh.length === 0) return read
+  const viewer = viewerPubkey() ?? undefined
+  const out = [...read]
+  for (const thread of foldThreads(fresh, viewer ? { viewer } : {}).map(threadOf)) {
+    const at = out.findIndex((t) => t.id === thread.id)
+    if (at >= 0) out[at] = { ...out[at]!, replies: [...out[at]!.replies, ...thread.replies] }
+    else out.push(thread)
+  }
+  return out
 }
 
 /** Where a comment is: a run of blocks, and the words where the selection starts and ends unless it covers them whole (SPEC §13.6). */
@@ -252,17 +277,17 @@ async function earnedTags(written: Written, own: { file: string; parent?: string
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/what-belongs-to-a-file-is-stored-with-it.md
  */
-export function postComment(doc: Commented, written: Written, anchor?: Anchor): Promise<WriteResult> {
+export function postComment(doc: Commented, written: Written, anchor?: Anchor, shown?: Shown): Promise<WriteResult> {
   // It reads what its links point at before it is sent: the whole of it holds the person on the page (`relay/writeWait.ts`).
-  return holdWhileChanging(commentNow(doc, written, anchor))
+  return holdWhileChanging(commentNow(doc, written, anchor, shown))
 }
-async function commentNow(doc: Commented, written: Written, anchor?: Anchor): Promise<WriteResult> {
+async function commentNow(doc: Commented, written: Written, anchor?: Anchor, shown?: Shown): Promise<WriteResult> {
   // Signed out says so at once, not after the links' answers (up to 5 s), as an edit does.
   const pubkey = viewerPubkey()
   if (!pubkey) return send(null)
   const place = anchor ? [blockRunTag(anchor.blocks), ...(anchor.quote ? [quoteTag(anchor.quote)] : [])] : []
   const tags = [...place, ...(await earnedTags(written, { file: doc.address })), ...embedTagsOf(written.cards ?? [])]
-  return send(buildComment(pubkey, Date.now(), { about: doc.address, folder: doc.folder, body: written.text, files: written.files, tags }))
+  return send(buildComment(pubkey, Date.now(), { about: doc.address, folder: doc.folder, body: written.text, files: written.files, tags }), shown)
 }
 
 /**
@@ -274,10 +299,10 @@ async function commentNow(doc: Commented, written: Written, anchor?: Anchor): Pr
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-reply-on-a-page-keeps-its-threads-place.md
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/what-belongs-to-a-file-is-stored-with-it.md
  */
-export function postReply(doc: Commented, thread: Thread, written: Written): Promise<WriteResult> {
-  return holdWhileChanging(replyNow(doc, thread, written))
+export function postReply(doc: Commented, thread: Thread, written: Written, shown?: Shown): Promise<WriteResult> {
+  return holdWhileChanging(replyNow(doc, thread, written, shown))
 }
-async function replyNow(doc: Commented, thread: Thread, written: Written): Promise<WriteResult> {
+async function replyNow(doc: Commented, thread: Thread, written: Written, shown?: Shown): Promise<WriteResult> {
   const pubkey = viewerPubkey()
   const root = thread.root
   // Its comment gone (deleted while the reply was written): refused here as the relay would, and the reply box says the
@@ -290,6 +315,7 @@ async function replyNow(doc: Commented, thread: Thread, written: Written): Promi
   const anchor = root.event.tags.find((t) => t[0] === 'A')?.[1] ?? doc.address
   return send(
     buildReply(pubkey, Date.now(), { comment: { id: thread.id, anchor, author: root.by, place: placeOf(root.event) }, folder, body: written.text, files: written.files, tags }),
+    shown,
   )
 }
 

@@ -26,7 +26,7 @@ import {
   type DraftStore,
   type RowLine,
 } from '@estiva-app/conversation'
-import { contentFormatOf, decodeNevent, decodeNpub, findNostrUris, toRenderTree, type EditorDocument, type Embed, type Imeta } from '@estiva-app/protocol'
+import { contentFormatOf, decodeNevent, decodeNpub, findNostrUris, toRenderTree, type EditorDocument, type Embed, type Imeta, type SignedEvent } from '@estiva-app/protocol'
 import {
   caretOnOpen,
   Chip,
@@ -79,7 +79,24 @@ import { placeComment, referenceOfValue } from './commentBody'
 import { linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
 import { whenOf } from '../home/recent'
-import { deleteComment, editComment, removeCard, postComment, postReply, react, setResolved, unreact, type Anchor, type Commented, type CommentItem, type Thread, type WriteResult, type Written } from './comments'
+import {
+  deleteComment,
+  editComment,
+  removeCard,
+  postComment,
+  postReply,
+  react,
+  setResolved,
+  unreact,
+  withShown,
+  type Anchor,
+  type Commented,
+  type CommentItem,
+  type Shown,
+  type Thread,
+  type WriteResult,
+  type Written,
+} from './comments'
 import { viewerPubkey } from '../relay/bridge'
 import { COMMENTS_HASH, pagePath } from '../route'
 import { uploadFile } from '../relay/blobs'
@@ -293,9 +310,12 @@ function Box({
   closed,
   about,
   reply,
+  showsAtOnce,
 }: {
   /** A reply box: a send refused because its comment was deleted meanwhile says so (ONE-10). */
   reply?: boolean
+  /** The send is drawn in the column at once and the box empties; a refusal puts the words back (the kit's `showsAtOnce`). */
+  showsAtOnce?: boolean
   /** Said in the empty box, and its accessible name. */
   placeholder: string
   draftKey?: string
@@ -380,6 +400,7 @@ function Box({
         label={placeholder}
         placeholder={<span>{placeholder}</span>}
         reply={reply}
+        showsAtOnce={showsAtOnce}
         people={people.people}
         references={(typed) => commentReferenceSections(scope, typed, people.nameOf)}
         referencesChanged={subscribeReferences}
@@ -966,7 +987,7 @@ function ThreadReplies(props: ThreadProps) {
   // the text, and Send says why it is refused (ONE-10, Decided 9 November).
   const takesNoReply = !thread.root && !replyHoldsText(thread.id)
   const box = opensBox ? (
-    <Box key={thread.id} reply placeholder="Reply…" draftKey={draftKeys.thread(thread.id)} scope={scope} people={people} onSend={onReply} {...(takesNoReply ? { closed: GONE_CLOSED } : {})} />
+    <Box key={thread.id} reply showsAtOnce placeholder="Reply…" draftKey={draftKeys.thread(thread.id)} scope={scope} people={people} onSend={onReply} {...(takesNoReply ? { closed: GONE_CLOSED } : {})} />
   ) : undefined
   return (
     <KitThread place="under" box={box}>
@@ -1078,7 +1099,21 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 
 /** The comments column of a Leaf document, or a topic's conversation. */
 export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0 }: CommentsColumnProps) {
-  const { threads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
+  const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
+  // Comments and replies drawn at once, before the relay answers: past the per-minute limit one waits up to a minute and
+  // looks sent meanwhile (Miky, 8 Dec, leaf#193). The read's copy replaces each once it holds it; a refused one goes.
+  const [shownAtOnce, setShownAtOnce] = useState<readonly SignedEvent[]>([])
+  const threads = useMemo(() => (readThreads === null ? null : withShown(readThreads, shownAtOnce)), [readThreads, shownAtOnce])
+  /** Sends with `post`, drawing the signed event at once; a refusal takes it back off the column. */
+  async function sendShown(post: (drawn: Shown) => Promise<WriteResult>): Promise<WriteResult> {
+    const ids: string[] = []
+    const result = await post((event) => {
+      ids.push(event.id)
+      setShownAtOnce((now) => [...now, event])
+    })
+    if (!result.ok) setShownAtOnce((now) => now.filter((e) => !ids.includes(e.id)))
+    return result
+  }
   useReportFailure(failed ? 'not-loaded' : undefined)
   const reading = topic && !hidden && threads !== null
   // Under its address and `file:<d>` (§11.6, ATO-4): the id is every form's, so a read here counts in every app.
@@ -1229,18 +1264,15 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
 
   const { address, folder } = doc
   const commented = useMemo(() => (address && folder ? { address, folder } : null), [address, folder])
-  const send = useCallback(
-    async (written: Written): Promise<WriteResult> => {
-      if (!commented) return { ok: false, reason: NO_TEAM }
-      const result = await postComment(commented, written, draft ?? undefined)
-      if (result.ok) reread()
-      return result
-    },
-    [commented, draft, reread],
-  )
+  const send = async (written: Written): Promise<WriteResult> => {
+    if (!commented) return { ok: false, reason: NO_TEAM }
+    const result = await sendShown((drawn) => postComment(commented, written, draft ?? undefined, drawn))
+    if (result.ok) reread()
+    return result
+  }
   const reply = async (thread: Thread, written: Written): Promise<WriteResult> => {
     if (!commented) return { ok: false, reason: NO_TEAM }
-    const result = await postReply(commented, thread, written)
+    const result = await sendShown((drawn) => postReply(commented, thread, written, drawn))
     if (result.ok) reread()
     return result
   }
@@ -1373,6 +1405,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
                 scope={pageScope}
                 people={people}
                 onSend={send}
+                showsAtOnce
                 // Back to the whole document once the box has let go of what it sent, so the next box opens empty.
                 onSent={backToWhole}
                 autoFocus={!!draft && closed === undefined}
