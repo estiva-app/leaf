@@ -92,6 +92,7 @@ held = []
 
 const { TopicPage } = await import('./TopicPage')
 const { resetTopicChoicesForTests } = await import('../document/fileTopics')
+const { assumeTeamsOpenForTests, forgetInside } = await import('../insideLinks')
 const { projections } = await import('../relay/manifests')
 const { resetReadStateForTests } = await import('../relay/readState')
 
@@ -150,6 +151,9 @@ const linksUnder = (heading: string) => {
 }
 
 beforeEach(() => {
+  // Not about private teams: every team counts as open (PRI-5's own tests cover the default).
+  forgetInside()
+  assumeTeamsOpenForTests()
   held = [
     sign({
       kind: 31990,

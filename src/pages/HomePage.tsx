@@ -92,7 +92,7 @@ export function HomePage({ relay, state, name, recent = null, onNew, now }: Home
             ) : (
               recent.map((r) => (
                 // The summary is one line under the title, and the row keeps to one line without it (the short-summary story's LeafRecentRow).
-                <Card key={r.address} href={pagePath(r, words)} hover="fill" quietUntilHover className={cn('flex gap-3 px-3 py-2', r.summary ? 'items-start' : 'items-center')}>
+                <Card key={r.address} href={pagePath({ ...r, scopedTo: r.folderId }, words)} hover="fill" quietUntilHover className={cn('flex gap-3 px-3 py-2', r.summary ? 'items-start' : 'items-center')}>
                   <span className={cn('flex shrink-0', r.summary && 'pt-0.5')}>
                     <KindIcon kind={r.type ? thingKindOf(r.kind) : 'file'} />
                   </span>

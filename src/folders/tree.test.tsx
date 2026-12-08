@@ -1,6 +1,7 @@
 import type { ForeignObject } from '@estiva-app/interop'
 import { addrToNaddr } from '@estiva-app/protocol'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { assumeTeamsOpenForTests, forgetInside } from '../insideLinks'
 import { shipIssue, shipProject } from '../pages/fixtures/shipFiles'
 import { findDocument, findFile, groupsOf, typeOf, type Expansion } from './tree'
 import type { WorkspaceFolder } from './useWorkspace'
@@ -19,6 +20,12 @@ const folder = (files: ForeignObject[] | null, failed?: boolean): WorkspaceFolde
 })
 
 const none: Expansion = { children: {}, opened: new Set(), setOpen: () => {}, setFolderOpen: () => {} }
+
+// The teams' listing read, none of them private: every row's link keeps its title (PRI-5).
+beforeEach(() => {
+  forgetInside()
+  assumeTeamsOpenForTests()
+})
 
 describe('the Folders tree', () => {
   it("draws a document by its title, and leaves out a file the viewer cannot read", () => {

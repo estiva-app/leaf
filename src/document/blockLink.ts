@@ -3,6 +3,7 @@ import { blockUrlOf, urlPatternsOf, type ForeignObject } from '@estiva-app/inter
 import { KIND, resolveBlockAnchor, type ContentFormat } from '@estiva-app/protocol'
 import { buildManifest } from '../manifest'
 import { dOf } from '../route'
+import { isInside, isPrivateTeam } from '../insideLinks'
 
 /**
  * A link to one block of a document: `/document/<slug>-<d>#block-<id>`, built
@@ -11,10 +12,12 @@ import { dOf } from '../route'
  * 31990 that claims documents under another host. Only a document has one: a
  * file another app owns opens there, so its link is that app's.
  */
-export function blockLinkOf(file: Pick<ForeignObject, 'kind' | 'address' | 'slots'>, block: string, origin: string = window.location.origin): string | undefined {
+export function blockLinkOf(file: Pick<ForeignObject, 'kind' | 'address' | 'slots' | 'scopedTo'>, block: string, origin: string = window.location.origin): string | undefined {
   if (file.kind !== KIND.DOCUMENT || !file.address) return undefined
   const shapes = urlPatternsOf(buildManifest('', 0, origin))
-  return blockUrlOf(shapes, { kind: KIND.DOCUMENT, d: dOf(file.address), title: file.slots.title?.value, block })
+  // Inside a private team, no title (PRI-5, SPEC §7.7).
+  const inside = isPrivateTeam(file.scopedTo) || isInside(file.address)
+  return blockUrlOf(shapes, { kind: KIND.DOCUMENT, d: dOf(file.address), title: file.slots.title?.value, block, inside })
 }
 
 /** Copy a link and say so; where the clipboard is refused, offer it to copy by hand (Ship's copyText). */

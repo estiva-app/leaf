@@ -21,7 +21,9 @@ import { APP_TITLE, ID_CONFIG, RELAY_URL } from './config'
 import { heldUnder, NewDocumentDialog, type NewDocumentUnder } from './folders/NewDocumentDialog'
 import { naddrOf } from './fileAddress'
 import { fileKey, findArchivedAt, findDocument, findFile, findFileAt, groupsOf, isDocument, titleOf } from './folders/tree'
-import { useTeamsYouAreIn } from './folders/teamsYouAreIn'
+import { useTeamsRosters } from './folders/teamsYouAreIn'
+import { TeamMembers } from './folders/TeamMembers'
+import { rememberFileTeams } from './insideLinks'
 import { TeamsTree } from './folders/TeamsTree'
 import { useWorkspace } from './folders/useWorkspace'
 import { createDocument, listDocument, takesNewDocuments } from './folders/workspace'
@@ -128,7 +130,11 @@ function Frame() {
     [folders, children, opened, setOpen, setFolderOpen, linkWords.words],
   )
   // Which teams you are in: those first, the rest folded under Other teams (Katerina, 23 November, as Peek's Teams column).
-  const yours = useTeamsYouAreIn(useMemo(() => folders?.map(({ folder }) => folder.id), [folders]))
+  const rosters = useTeamsRosters(useMemo(() => folders?.map(({ folder }) => folder.id), [folders]))
+  const yours = rosters?.yours
+  // Private teams (PRI-5): one you are not in offers its members, whom to ask.
+  const privateTeams = useMemo(() => new Set((folders ?? []).filter(({ folder }) => folder.private).map(({ folder }) => folder.id)), [folders])
+  const [membersOf, setMembersOf] = useState<string>()
   const reading = workspace.folders === null || workspace.folders.some((f) => f.contents === null && !f.failed)
   // Your topics, read once the Folders are, so the page's text is not behind them (LTN-2).
   const inTree = (address: string) => findFileAt(folders, children, address)?.file ?? null
@@ -243,6 +249,8 @@ function Frame() {
       showToast({ label: result.reason, type: 'error', failure: 'not-created' })
       return false
     }
+    // Its team known before its page opens, so a document made inside a private team opens at a link with no title (PRI-5).
+    rememberFileTeams([{ address: result.address, team: folder }])
     if (!result.ok) {
       const folderName = takers.find((f) => f.id === folder)?.name ?? 'its team'
       setUnlisted({ address: result.address, folder, folderName })
@@ -339,6 +347,8 @@ function Frame() {
               selectedParent={!litUnder && under ? fileKey(under.file) : undefined}
               openTeam={litUnder ? undefined : open?.folder.folder.id}
               {...(takers.length ? { onNewDocument: () => setMaking(true) } : {})}
+              privateTeams={privateTeams}
+              onMembers={setMembersOf}
             />
           </Sidebar>
         }
@@ -354,6 +364,13 @@ function Frame() {
         </ErrorBoundary>
       </AppShell>
       {kept.launcher}
+      {membersOf && rosters?.members.get(membersOf) && (
+        <TeamMembers
+          members={rosters.members.get(membersOf)!}
+          owners={folders?.find(({ folder }) => folder.id === membersOf)?.folder.admins}
+          onClose={() => setMembersOf(undefined)}
+        />
+      )}
       {(making || handoffFolder) && (
         <NewDocumentDialog
           folders={takers}

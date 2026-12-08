@@ -5,6 +5,10 @@ import { KIND } from '@estiva-app/protocol'
 import { Chip, KindIcon, thingKindOf, type NavTreeGroup, type NavTreeNode } from '@estiva-app/ui'
 import { dOf, pagePath } from '../route'
 import type { Workspace, WorkspaceFolder } from './useWorkspace'
+import { PrivateTeamLock } from './PrivateTeamLock'
+
+/** What a team whose list is empty says. */
+export const NOTHING_IN_IT = 'Nothing in this yet.'
 
 /** What a file is called on screen: its title, or what a file with none is. */
 export function titleOf(file: ForeignObject): string {
@@ -99,7 +103,9 @@ export function groupsOf(folders: WorkspaceFolder[] | null, expansion: Expansion
       onOpenChange: (open) => expansion.setFolderOpen(folder.id, open),
       nodes: nesting ? nesting.roots.map((f) => nodeOf(f, nesting.childrenOf, expansion, words)) : failed ? [] : null,
       // Said in the rows' place, so a Folder that kept its files through a busy re-read (APP-9) shows them, not this.
-      message: !nesting && failed ? (retrying ? 'This could not be read. Trying again.' : 'This could not be read. Reload to try again.') : readable?.length === 0 ? 'Nothing in this yet.' : undefined,
+      message: !nesting && failed ? (retrying ? 'This could not be read. Trying again.' : 'This could not be read. Reload to try again.') : readable?.length === 0 ? NOTHING_IN_IT : undefined,
+      // A private team wears the lock, saying what it means, as in Peek and Ship (PRI-5); an open one draws no icon, as before.
+      ...(folder.private ? { icon: <PrivateTeamLock /> } : {}),
     }
   })
 }
