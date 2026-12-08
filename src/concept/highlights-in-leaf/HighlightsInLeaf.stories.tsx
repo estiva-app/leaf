@@ -64,7 +64,7 @@ const REWORDED_T3 = 'Me: Okay. Then we keep Teams and Topics at the top in every
 const blocksOf = (turns: Record<string, string>) => [
   { id: 'p0', node: para('Miky (Me), Katerina (Them) · 3 December, 25 minutes') },
   { id: 'h1', node: heading('Summary') },
-  { id: 's1', node: { type: 'bulletList', content: [{ type: 'listItem', content: [para('The sidebar shows Teams and Topics in every app; Folders leave it.')] }, { type: 'listItem', content: [para('Ship’s defaults to be written down first; Leaf’s sidebar reviewed on Friday.')] }] } },
+  { id: 's1', node: { type: 'bulletList', content: [{ type: 'listItem', content: text('The sidebar shows Teams and Topics in every app; Folders leave it.') }, { type: 'listItem', content: text('Ship’s defaults to be written down first; Leaf’s sidebar reviewed on Friday.') }] } },
   { id: 'h2', node: heading('Transcript') },
   ...Object.entries(turns).map(([id, words]) => ({ id, node: para(words) })),
 ]
