@@ -26,6 +26,7 @@ vi.mock('@estiva-app/identity', async (original) => ({
 }))
 
 import { query } from './bridge'
+import { readsWaiting } from './readsWaiting'
 
 const NOTE = { id: 'f'.repeat(64), kind: 1, pubkey: ME, created_at: 5, tags: [], content: 'Week of 26 October', sig: 's'.repeat(128) }
 const reading = [{ kinds: [1], authors: [ME] }]
@@ -130,4 +131,15 @@ it('a read refused for three minutes running fails, so the page can say it could
   expect(seen).toEqual({})
   await vi.advanceTimersByTimeAsync(20_000)
   expect(String(seen.error)).toContain('rate-limited')
+})
+
+it('while a read waits out the minute the page can say so, and stops saying it once the read answers', async () => {
+  relayAnswers(spent(8), answered)
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(readsWaiting()).toBe(true)
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(seen.value).toEqual([NOTE])
+  expect(readsWaiting()).toBe(false)
 })

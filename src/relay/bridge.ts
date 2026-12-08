@@ -5,6 +5,7 @@ import { heldToken, renew, sessionEnded } from '../auth/estivaId'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
+import { waiting } from './readsWaiting'
 import { WRITE_WAIT, answering } from './writeWait'
 
 /**
@@ -72,7 +73,12 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
       // the tabs that waited from all asking in the instant the minute turns.
       if (clearAt <= now) clearAt = now + Math.max(retryHintMs(reason) ?? DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS) + Math.random() * MIN_BACKOFF_MS
       if (clearAt > giveUpAt) throw error
-      await new Promise((resolve) => setTimeout(resolve, clearAt - now))
+      waiting(+1)
+      try {
+        await new Promise((resolve) => setTimeout(resolve, clearAt - now))
+      } finally {
+        waiting(-1)
+      }
     }
   }
 }

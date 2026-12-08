@@ -63,7 +63,7 @@ export function PageSummary({
     }
     // You changed it while the relay was answering: the reason is about text no longer there.
     if (written.current !== text) return false
-    setRefused(result || 'Not saved. Try again.')
+    setRefused(result || 'Try again.')
     return false
   }
 

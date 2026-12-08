@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
@@ -12,7 +12,7 @@ import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
 import { PageSummary } from '../document/PageSummary'
 import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../document/save'
-import { archivedLine, type FileText } from '@estiva-app/conversation'
+import { archivedLine, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
 import { useLiveDocument } from '../document/useLiveDocument'
 import { writableFields, sharesText } from '../document/writable'
@@ -33,6 +33,7 @@ import { lastEditLine, setMember, useFileFacts } from '../document/fileFacts'
 import { useDirectory } from '../comments/people'
 import { exactly } from '../home/recent'
 import { viewerPubkey } from '../relay/bridge'
+import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
 
 /**
  * One file, opened from the tree or by its address. A document is written in place, and so is any file whose own
@@ -66,7 +67,17 @@ export function FilePage({
   const reread = useFileByAddress(recheck)
   const file = reread.file && !reread.file.unreachable ? reread.file : listed
   // While it is read: the page in the shape it arrives in, with what the column beside it will hold (ONE-5, step 5).
-  const skeleton = <PageSkeleton comments={side.comments.open} overview={side.overview.open} />
+  // A read waiting out the per-minute limit says so above it, as Ship's and Peek's do (37b768b1): the page still comes.
+  const waiting = useSyncExternalStore(onReadsWaiting, readsWaiting)
+  const shape = <PageSkeleton comments={side.comments.open} overview={side.overview.open} />
+  const skeleton = waiting ? (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <Banner tone="info">{WAITING_LINE}</Banner>
+      {shape}
+    </div>
+  ) : (
+    shape
+  )
   if (!file || file.unreachable) {
     // Gone, not yours to read, or never there: the link says nothing about which, and no title (the kit's notice).
     return loading ? skeleton : <NoAccessNotice what="page" />

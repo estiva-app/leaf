@@ -8,8 +8,14 @@ import { refusalCause, refusalSentence } from '@estiva-app/conversation'
 import { newestMuted } from './muted'
 
 /** A refusal as a toast says it: going too fast or a busy server in their few words (Miky, 8 Dec). */
-const said = (reason: string | undefined): string =>
-  !reason ? 'The server did not take it. Try again.' : refusalCause(reason) === 'too-fast' || refusalCause(reason) === 'busy' ? refusalSentence(reason) : reason
+function said(reason: string | undefined): string {
+  if (!reason) return 'The server did not take it. Try again.'
+  const cause = refusalCause(reason)
+  if (cause !== 'too-fast' && cause !== 'busy') return reason
+  // The relay's own words, kept for whoever reads the console: the toast says only what the person can do.
+  console.warn('[topics] refused:', reason)
+  return refusalSentence(reason)
+}
 
 /**
  * What Join did: joined, at the level that now lights for you; joined while the mute stays (Join again takes it out); or

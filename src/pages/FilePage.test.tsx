@@ -66,6 +66,7 @@ await drawOnce(async () => {
 published.length = 0
 
 const { FilePage } = await import('./FilePage')
+const { waiting } = await import('../relay/readsWaiting')
 const { PROFILES, shipIssue, shipProject } = await import('./fixtures/shipFiles')
 const ADDRESS = `30842:${ME}:page-1`
 const tag = (event: UnsignedEvent, name: string) => event.tags.find((t) => t[0] === name)?.[1]
@@ -130,6 +131,23 @@ afterEach(() => {
   manifests = []
   roots = []
   profiles = []
+})
+
+describe('a page still loading while its read waits out the per-minute limit (37b768b1)', () => {
+  it('says "Wait a moment…" over the page’s skeleton while the read waits, and stops once it is done waiting', () => {
+    // A read refused for the minute, as the bridge counts it while it waits.
+    waiting(+1)
+    render(<ToastProvider><FilePage file={null} loading /></ToastProvider>)
+    expect(screen.getByText('Wait a moment…')).toBeTruthy()
+
+    act(() => waiting(-1))
+    expect(screen.queryByText('Wait a moment…')).toBeNull()
+  })
+
+  it('says nothing over the skeleton while the read is only on its way', () => {
+    render(<ToastProvider><FilePage file={null} loading /></ToastProvider>)
+    expect(screen.queryByText('Wait a moment…')).toBeNull()
+  })
 })
 
 describe('a Ship issue opened in Leaf (LEAF-13)', () => {
