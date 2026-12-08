@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createReadAgain } from '../relay/readAgain'
 import { isDocument } from './tree'
 import { loadQuery, readChildren, readFolder, readFolders } from './workspace'
+import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
 
 /**
  * Where this browser keeps which Folders and rows are open, so a reload or a new tab — every card in another app opens
@@ -80,6 +81,8 @@ export function useWorkspace(): Workspace {
       // The archived files are kept aside, not drawn: Topics would otherwise read each again, every change of it, only
       // to leave it out (LTN-2: three finished projects, 6 MB of every one of Miky's opens).
       const all = await readFolder(folder.id, read, { includeArchived: true })
+      // Each file's team, before its row draws its link (PRI-5).
+      rememberFileTeams(all.files.flatMap((file) => (file.address ? [{ address: file.address, team: file.scopedTo }] : [])))
       next = { folder, contents: { ...all, files: all.files.filter((f) => !isArchived(f)) }, archived: all.files.filter(isArchived) }
       again.answered(`folder:${folder.id}`)
     } catch (error) {
@@ -108,6 +111,8 @@ export function useWorkspace(): Workspace {
     let listing: FolderSummary[]
     try {
       listing = await readFolders(read)
+      // Which teams are private, before the tree draws a link into one (PRI-5).
+      rememberPrivateTeams(listing)
     } catch (error) {
       const willRetry = again.failed('listing', error, () => retry.current.reload())
       // Busy once the tree is drawn: keep it, as a Folder's re-read does (APP-9). Only a first read says it failed.

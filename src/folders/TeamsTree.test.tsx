@@ -3,6 +3,8 @@ import { TooltipProvider } from '@estiva-app/ui'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TeamsTree } from './TeamsTree'
+import { groupsOf, type Expansion } from './tree'
+import type { WorkspaceFolder } from './useWorkspace'
 
 /* Katerina, 23 November: as Peek's Teams column, your teams first and the rest folded under "Other teams". */
 
@@ -57,5 +59,36 @@ describe('the sidebar’s teams', () => {
     cleanup()
     show({ failed: true })
     expect(screen.getByText('Your teams could not be read. Reload to try again.')).toBeTruthy()
+  })
+})
+
+/* PRI-1's stories, approved 7 December: a private team you are not in shows its lock, whom to ask, and nothing inside. */
+describe('a private team you are not in (PRI-5)', () => {
+  const leadership = (over: Partial<WorkspaceFolder['folder']> = {}): WorkspaceFolder => ({
+    folder: { id: 'lead', name: 'Leadership', hasState: true, private: true, ...over },
+    contents: { id: 'lead', name: 'Leadership', hasState: true, files: [], source: 'state' } as WorkspaceFolder['contents'],
+  })
+  const none: Expansion = { children: {}, opened: new Set(['lead']), setOpen: () => {}, setFolderOpen: () => {} }
+  const drawn = (folders: WorkspaceFolder[], props: Partial<Parameters<typeof TeamsTree>[0]> = {}) =>
+    show({ groups: groupsOf(folders, none, { words: {} } as never), yours: new Set(), openTeam: 'lead', ...props })
+
+  it('wears the lock, which says what it means', () => {
+    drawn([leadership()], { privateTeams: new Set(['lead']) })
+    expect(screen.getByLabelText('Private team')).toBeTruthy()
+  })
+
+  it('offers its Members, whom to ask, and says Nothing shared yet. when it shares nothing', () => {
+    const asked: string[] = []
+    drawn([leadership()], { privateTeams: new Set(['lead']), onMembers: (team) => asked.push(team) })
+    expect(screen.getByText('Nothing shared yet.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Members' }))
+    expect(asked).toEqual(['lead'])
+  })
+
+  it('an open team you are not in keeps its words, no lock and no Members', () => {
+    drawn([leadership({ private: undefined })], { privateTeams: new Set(), onMembers: () => {} })
+    expect(screen.queryByLabelText('Private team')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Members' })).toBeNull()
+    expect(screen.getByText('Nothing in this yet.')).toBeTruthy()
   })
 })

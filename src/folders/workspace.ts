@@ -18,6 +18,7 @@ import { publish, viewerPubkey } from '../relay/bridge'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { isFileKind } from '../relay/fileReads'
 import { markRowOnly } from '../relay/rowOnly'
+import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
 
 /*
   Leaf's reads of the workspace: the same interop calls Peek's and Ship's trees
@@ -40,7 +41,16 @@ export function loadQuery(): QueryFn {
  * Folders view does (Miky, LEAF-2's kickoff) — not only the ones they joined.
  */
 export async function readFolders(read: QueryFn = query): Promise<FolderSummary[]> {
-  return topLevelFolders(await listFolders(read))
+  const folders = topLevelFolders(await listFolders(read))
+  // Which teams are private, before anything draws a link into one (PRI-5).
+  rememberPrivateTeams(folders)
+  return folders
+}
+
+/** Each file's team (its `h`, `scopedTo`) remembered before it is drawn, so a link into a private team has no title (PRI-5). */
+function withTeams<F extends { address?: string; scopedTo?: string }>(files: F[]): F[] {
+  rememberFileTeams(files.flatMap((file) => (file.address ? [{ address: file.address, team: file.scopedTo }] : [])))
+  return files
 }
 
 /**
@@ -52,6 +62,7 @@ export async function readFolder(id: string, read: QueryFn = query, options: { i
   // address, with its current text.
   const contents = await resolveFolderContents(id, read, people.viaRelay(read), manifests, options)
   markRowOnly(contents.files.filter((file) => isFileKind(file.address)))
+  withTeams(contents.files)
   return contents
 }
 
@@ -66,10 +77,10 @@ export async function readChildren(naddr: string, address?: string): Promise<For
     const [file] = await resolveForeignRoots([address], query, manifests, { children: true })
     const children = file?.children ?? []
     markRowOnly(children)
-    return children
+    return withTeams(children)
   }
   const file = await resolveForeignObject(naddr, query, people.viaRelay(query), 0, manifests)
-  return file?.children ?? []
+  return withTeams(file?.children ?? [])
 }
 
 /**

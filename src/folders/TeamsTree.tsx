@@ -1,6 +1,7 @@
-import { IconFilePlus } from '@tabler/icons-react'
+import { IconFilePlus, IconUsers } from '@tabler/icons-react'
 import { NavTree, NavTreeSection, type NavTreeGroup } from '@estiva-app/ui'
 import { forgetOpenedFromInitiative } from '../topics/openedFrom'
+import { NOTHING_IN_IT } from './tree'
 
 /**
  * The sidebar's teams, each a fold over its pages: yours first, the rest folded under "Other teams" with their count,
@@ -8,7 +9,7 @@ import { forgetOpenedFromInitiative } from '../topics/openedFrom'
  * click would. Before Leaf knows which teams you are in (`yours` absent), every team is in one list, as before. A row
  * clicked here is lit here, even one lit under an initiative a moment ago (`openedFrom`).
  */
-export function TeamsTree({ groups, yours, failed, retrying, selected, selectedParent, openTeam, onNewDocument }: {
+export function TeamsTree({ groups, yours, failed, retrying, selected, selectedParent, openTeam, onNewDocument, privateTeams, onMembers }: {
   /** Every team's group (`groupsOf`); `null` while the teams are read. */
   groups: NavTreeGroup[] | null
   /** The teams you are in (`useTeamsYouAreIn`); absent while read, or when the read failed. */
@@ -23,9 +24,27 @@ export function TeamsTree({ groups, yours, failed, retrying, selected, selectedP
   openTeam?: string
   /** New document, beside the heading, where some team takes one. */
   onNewDocument?: () => void
+  /** The private teams, by id: one you are not in offers its Members and says "Nothing shared yet." when empty. */
+  privateTeams?: ReadonlySet<string>
+  /** Opens a private team's members, for someone outside it who wants to know whom to ask (PRI-1's story). */
+  onMembers?: (team: string) => void
 }) {
   const mine = groups && yours ? groups.filter((group) => yours.has(group.id)) : groups
-  const others = groups && yours ? groups.filter((group) => !yours.has(group.id)) : []
+  /*
+    A private team you are not in: its members in place of Ask to join (Journal, 7 December), and an empty front says
+    what it is, nothing shared yet (PRI-1's stories, approved 7 December).
+
+    why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-private-team-has-a-front-room-and-an-inside-room.md
+  */
+  const outside = (group: NavTreeGroup): NavTreeGroup =>
+    privateTeams?.has(group.id)
+      ? {
+          ...group,
+          ...(group.message === NOTHING_IN_IT ? { message: 'Nothing shared yet.' } : {}),
+          ...(onMembers ? { actions: [{ icon: <IconUsers size={16} stroke={1.5} />, tooltip: 'Members', onClick: () => onMembers(group.id) }] } : {}),
+        }
+      : group
+  const others = groups && yours ? groups.filter((group) => !yours.has(group.id)).map(outside) : []
   const otherOpen = !!openTeam && others.some((group) => group.id === openTeam)
   // A plain click: the kit still follows the link after it.
   const spend = () => forgetOpenedFromInitiative()

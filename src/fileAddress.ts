@@ -17,6 +17,7 @@ import { encodeNaddr, KIND } from '@estiva-app/protocol'
 import { query } from './relay/bridge'
 import { declaredManifests } from './relay/manifests'
 import { isOtherAppsWord } from './route'
+import { isInside, isPrivateTeam } from './insideLinks'
 
 /** A published `kind:31990`, as far as words are concerned. */
 export interface Manifest {
@@ -144,7 +145,7 @@ function manifestOfLink<M extends Manifest>(url: string, manifests: readonly M[]
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-files-path-is-the-same-on-every-apps-host.md
  */
 export function ownerBlockLinker(
-  file: Pick<ForeignObject, 'kind' | 'address' | 'openUrl'>,
+  file: Pick<ForeignObject, 'kind' | 'address' | 'openUrl' | 'scopedTo'>,
   manifests: readonly Manifest[],
   origin: string = window.location.origin,
 ): ((block: string, title?: string) => string | undefined) | undefined {
@@ -164,5 +165,6 @@ export function ownerBlockLinker(
   })
   if (!shapes.length) return undefined
   const d = address.split(':').slice(2).join(':')
-  return (block, title) => blockUrlOf(shapes, { kind: file.kind, d, title, block })
+  // Inside a private team, no title (PRI-5, SPEC §7.7); asked when the link is made, as the team's listing may land later.
+  return (block, title) => blockUrlOf(shapes, { kind: file.kind, d, title, block, inside: isPrivateTeam(file.scopedTo) || isInside(address) })
 }

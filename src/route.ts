@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { filePathOf, identifierFromRef, objectRef, type FileLinkWords } from '@estiva-app/interop'
 import { linkWords } from './linkWords'
+import { isInside, isPrivateTeam } from './insideLinks'
 
 /**
  * Leaf's places: Home at `/`, a document at `/document/<slug>-<d>`, any
@@ -71,7 +72,8 @@ function decodeRef(ref: string): string {
 
 /** The path of a document's page: `/document/<slug>-<d>`, the slug from its title. */
 export function documentPath(d: string, title?: string): string {
-  return `/document/${objectRef(d, title)}`
+  // Inside a private team, no title (PRI-5, SPEC §7.7): `objectRef` takes none then.
+  return `/document/${objectRef(d, isInside(d) ? undefined : title)}`
 }
 
 /** The `d` of an address `<kind>:<pubkey>:<d>`. */
@@ -86,8 +88,10 @@ export function dOf(address: string): string {
  * (an id that is not a random lowercase uuid, which the relay refuses): there is no link to write.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-files-id-is-a-random-uuid-the-same-rule-as-a-teams-id.md
  */
-export function pagePath(file: { kind: number; address?: string; title?: string }, words: FileLinkWords = linkWords()): string {
-  return (file.address && filePathOf(file.address, words, file.title)) || '/'
+export function pagePath(file: { kind: number; address?: string; title?: string; scopedTo?: string }, words: FileLinkWords = linkWords()): string {
+  // Inside a private team, no title (PRI-5, SPEC §7.7): its `h` when the file carries it, else what Leaf read of it.
+  const inside = !!file.address && (isPrivateTeam(file.scopedTo) || isInside(file.address))
+  return (file.address && filePathOf(file.address, words, file.title, { inside })) || '/'
 }
 
 /**
