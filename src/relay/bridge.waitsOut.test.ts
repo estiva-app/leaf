@@ -144,6 +144,30 @@ it('while a read waits out the minute the page can say so, and stops saying it o
   expect(readsWaiting()).toBe(false)
 })
 
+it('a read the server stays busy for past the client’s quiet retries is asked again and answers, never failing as no access', async () => {
+  const busy = () => new Response(JSON.stringify({ error: 'the relay is busy' }), { status: 503 })
+  // Busy for the client's four asks, then once more after its wait: a busy spell of about fifteen seconds.
+  const fetch = relayAnswers(busy, busy, busy, busy, busy, answered)
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(9_000)
+  expect(seen).toEqual({})
+  expect(readsWaiting()).toBe(true)
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(fetch).toHaveBeenCalledTimes(6)
+  expect(seen.value).toEqual([NOTE])
+})
+
+it('a read the server stays busy for a whole minute fails, so the page can say it could not load', async () => {
+  relayAnswers(() => new Response(JSON.stringify({ error: 'the relay is busy' }), { status: 503 }))
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(50_000)
+  expect(seen).toEqual({})
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(String(seen.error)).toMatch(/busy/)
+})
+
 it('while the client asks a busy server again quietly the page can say so, and stops once the server answers', async () => {
   const busy = () => new Response(JSON.stringify({ error: 'error: relay busy' }), { status: 503 })
   const fetch = relayAnswers(busy, answered)
