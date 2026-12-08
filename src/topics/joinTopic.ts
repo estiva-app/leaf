@@ -4,7 +4,12 @@ import type { ReadTopic } from '@estiva-app/interop'
 import { nip44 } from '../auth/nip44'
 import { publish, query, viewerPubkey } from '../relay/bridge'
 import { holdWhileChanging } from '../relay/writeWait'
+import { refusalCause, refusalSentence } from '@estiva-app/conversation'
 import { newestMuted } from './muted'
+
+/** A refusal as a toast says it: going too fast or a busy server in their few words (Miky, 8 Dec). */
+const said = (reason: string | undefined): string =>
+  !reason ? 'The server did not take it. Try again.' : refusalCause(reason) === 'too-fast' || refusalCause(reason) === 'busy' ? refusalSentence(reason) : reason
 
 /**
  * What Join did: joined, at the level that now lights for you; joined while the mute stays (Join again takes it out); or
@@ -34,7 +39,7 @@ async function joinNow(topic: ReadTopic): Promise<JoinResult> {
   let followed = false
   try {
     const result = await publish(buildMembershipChange(me, Date.now(), { file: topic.address, folder: topic.folder, person: me, member: true }))
-    if (!result.ok) return { ok: false, reason: result.reason || 'The relay did not take it. Try again.' }
+    if (!result.ok) return { ok: false, reason: said(result.reason) }
     followed = true
     const newest = newestMuted(await query([mutedFilter(me) as Record<string, unknown>]), me)
     if (!newest) return { ok: true, level }
@@ -66,7 +71,7 @@ export async function leaveTopic(topic: { address: string; folder: string; follo
   const writes = switchWrites(me, Date.now(), { place: { address: topic.address, team: topic.folder }, folder: topic.folder, choice: 'not-following', following: topic.following })
   for (const change of writes.changes) {
     const result = await publish(change)
-    if (!result.ok) return { ok: false, reason: result.reason || 'The relay did not take it. Try again.' }
+    if (!result.ok) return { ok: false, reason: said(result.reason) }
   }
   return { ok: true }
 }
@@ -81,5 +86,5 @@ export async function addToTopic(topic: { address: string; folder: string }, per
   const me = viewerPubkey()
   if (!me) return { ok: false, reason: 'Sign in again, then try again.' }
   const result = await publish(buildPlaceAdd(me, Date.now(), { place: { address: topic.address, team: topic.folder }, folder: topic.folder, person, events }))
-  return result.ok ? { ok: true } : { ok: false, reason: result.reason || 'The relay did not take it. Try again.' }
+  return result.ok ? { ok: true } : { ok: false, reason: said(result.reason) }
 }

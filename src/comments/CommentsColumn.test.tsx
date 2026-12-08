@@ -2198,7 +2198,7 @@ describe("a thread on the kit's cards", () => {
     await waitFor(() => expect(item(onParagraph.id)).not.toBeNull())
     publish.mockResolvedValueOnce({ ok: false, reason: 'rate-limited: slow down' })
     const dialog = await resolveWith(onParagraph.id, 'Cut to one line.')
-    expect(await within(dialog).findByText('Not resolved: too many at once, try again in a moment.')).toBeTruthy()
+    expect(await within(dialog).findByText('Not resolved: wait a moment, then try again.')).toBeTruthy()
     // The relay keeps what it accepts, so the column's read after the write finds it.
     publish.mockImplementationOnce(async (e) => {
       relay.events = [...relay.events, { ...e, id: 'f'.repeat(64), sig: '' } as SignedEvent]
