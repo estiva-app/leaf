@@ -64,5 +64,10 @@
     "typescript-eslint": "^8.69.0",
     "vite": "^8.0.1",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "@estiva-app/launcher": {
+      "@estiva-app/ui": "$@estiva-app/ui"
+    }
   }
 }
