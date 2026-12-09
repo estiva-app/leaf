@@ -32,9 +32,11 @@ export function usePageHighlights(address: string | undefined): PageHighlight[] 
   }, [pageId, reads])
   // The highlights' ids: their changes are heard by them.
   const ids = useMemo(() => highlights.map((h) => dOf(h.address)).sort().join(' '), [highlights])
+  // What was heard on this page, kept while the watch is opened again for a new highlight: its minute back replays it.
+  const seen = useMemo(() => (pageId ? new Set<string>() : undefined), [pageId])
   useEffect(() => {
     const client = relayClient()
-    if (!pageId || !client) return
+    if (!pageId || !client || !seen) return
     // From a minute back, not from now: a change made while the read above was on its way, or while this watch was
     // being opened again for a new highlight, is heard rather than lost. What it hears twice only reads again.
     const since = Math.floor(Date.now() / 1000) - 60
@@ -43,7 +45,6 @@ export function usePageHighlights(address: string | undefined): PageHighlight[] 
     // At most 100 values to a filter, as the relay takes them.
     for (let i = 0; i < all.length; i += 100) filters.push({ kinds: [CHANGE], '#O': all.slice(i, i + 100), since })
     let timer: ReturnType<typeof setTimeout> | undefined
-    const seen = new Set<string>()
     const watch = client.watch(filters, (event) => {
       if (seen.has(event.id)) return
       seen.add(event.id)
@@ -55,6 +56,6 @@ export function usePageHighlights(address: string | undefined): PageHighlight[] 
       clearTimeout(timer)
       watch.stop()
     }
-  }, [pageId, ids])
+  }, [pageId, ids, seen])
   return highlights
 }
