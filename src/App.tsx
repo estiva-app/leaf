@@ -53,6 +53,7 @@ import { useInitiativeLitUnder } from './topics/openedFrom'
 import { useSidebarTopics } from './topics/useSidebarTopics'
 import { useReportFailure } from '@/lib/failureReports'
 import { refusalCause, type RefusalCause } from '@estiva-app/conversation'
+import { TeamsReadContext } from './comments/readers'
 
 /** A document that was made but its Folder does not list yet: shown in its place until the listing is retried. */
 type Unlisted = { address: string; folder: string; folderName: string }
@@ -137,6 +138,8 @@ function Frame() {
   // Which teams you are in: those first, the rest folded under Other teams (Katerina, 23 November, as Peek's Teams column).
   const rosters = useTeamsRosters(useMemo(() => folders?.map(({ folder }) => folder.id), [folders]))
   const yours = rosters?.yours
+  // Every page's comment boxes: which teams are private, and who is in each (PRI-12).
+  const teamsRead = useMemo(() => ({ teams: folders?.map(({ folder }) => folder), members: rosters?.members }), [folders, rosters])
   // Private teams (PRI-5): one you are not in offers its members, whom to ask.
   const privateTeams = useMemo(() => new Set((folders ?? []).filter(({ folder }) => folder.private).map(({ folder }) => folder.id)), [folders])
   const [membersOf, setMembersOf] = useState<string>()
@@ -348,6 +351,7 @@ function Frame() {
 
   return (
     <AppProvider navigate={navigate}>
+      <TeamsReadContext.Provider value={teamsRead}>
       <AppShell
         variant="inset"
         logo={APP_TITLE}
@@ -413,6 +417,7 @@ function Frame() {
           holdKey={NEW_DOCUMENT_HOLD}
         />
       )}
+      </TeamsReadContext.Provider>
     </AppProvider>
   )
 }

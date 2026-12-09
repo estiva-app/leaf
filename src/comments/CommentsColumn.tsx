@@ -106,6 +106,7 @@ import { useOpenThreads } from '../launcher/openPage'
 import { knownName, useMentionPeople } from './people'
 import { useThreads } from './useThreads'
 import { useMarkRead } from './useMarkRead'
+import { BoxReadersContext, useBoxReaders } from './readers'
 import { useReportFailure } from '@/lib/failureReports'
 
 /** The newest of these comments, in ms; undefined when there are none. */
@@ -335,6 +336,8 @@ function Box({
   // Names from the latest read of the people, when the draft opens: they may land after the box does.
   const draft = useMemo(() => (draftKey ? composerDraft(draftStore(), draftKey, { personLabel: knownName }) : undefined), [draftKey])
   const here = useContext(PageHere)
+  // Only a private team's members read the page: the kit's box warns of a mention of anyone else (PRI-12).
+  const readers = useContext(BoxReadersContext)
   // What the comment named before the edit, so only a file the edit names first gets a card, as in Peek's edit box; and
   // the cards it had then, so the one it shows is under the edit box too.
   const [previous] = useState(() => (editing ? namedBefore(editing.comment.body, LINK_CONTEXT) : undefined))
@@ -416,6 +419,7 @@ function Box({
         onSent={onSent ? () => onSent() : undefined}
         closed={closed !== undefined ? { reason: closed } : undefined}
         about={about}
+        {...(readers ? { readers } : {})}
       />
     </div>
   )
@@ -1100,6 +1104,8 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 /** The comments column of a Leaf document, or a topic's conversation. */
 export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0 }: CommentsColumnProps) {
   const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
+  // A page only a private team reads: its boxes warn of a mention of someone outside it (PRI-12).
+  const readers = useBoxReaders(doc.folder)
   // Comments and replies drawn at once, before the relay answers: past the per-minute limit one waits up to a minute and
   // looks sent meanwhile (Miky, 8 Dec, leaf#193). The read's copy replaces each once it holds it; a refused one goes.
   const [shownAtOnce, setShownAtOnce] = useState<readonly SignedEvent[]>([])
@@ -1356,6 +1362,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   }))
 
   return (
+    <BoxReadersContext.Provider value={readers}>
     <PageHere.Provider value={doc.address}>
       <ReferencesProvider value={references}>
         {/* An archived file's comments only show: their cards' status and owner too (PEEKM-8). */}
@@ -1417,5 +1424,6 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
         </CardActsProvider>
       </ReferencesProvider>
     </PageHere.Provider>
+    </BoxReadersContext.Provider>
   )
 }
