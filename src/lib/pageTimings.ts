@@ -22,6 +22,10 @@ export const pageTimer = createPageTimer({
   screen: () => screenOf(window.location.pathname),
   screens: SCREENS,
   page: browserPage(window),
+  // Where the wait went: sign-in, code, Estiva ID and the relay with their counts, and Leaf's own work. Leaf keeps no
+  // copy on the device, so it has no copy step and never says whether anything was kept.
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
+  tally: {},
 })
 
 /** Times this page load, then every page opened in place: a link, back or forward. Returns the way to stop. */

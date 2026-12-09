@@ -1,4 +1,5 @@
 import { createEstivaId, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
+import { waitingOn } from '@estiva-app/platform'
 import { ID_CONFIG } from '../config'
 import { forgetLinkMemory } from '../document/linkMemory'
 import { forgetHeldTyping, holdTyping, holdTypingFor } from './heldTyping'
@@ -52,6 +53,12 @@ const client = ID_CONFIG
             // A timer that fails only loses this one timing.
           }
         window.location.assign(url)
+      },
+      // A token request (the sign-in's code, a renewal) is a wait on Estiva ID in the page-open timing, until its answer.
+      // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
+      fetch: (url, init) => {
+        const waited = waitingOn('id')
+        return fetch(url, init).finally(waited)
       },
     })
   : null
@@ -234,8 +241,15 @@ export function guardAttemptedAt(): number | null {
 export async function whoAmI(): Promise<{ name?: string; email?: string } | null> {
   const token = heldToken()
   if (!ID_CONFIG || !token) return null
-  const response = await fetch(`${ID_CONFIG.base}/directory/${token.pubkey}`, { headers: { Authorization: `Bearer ${token.accessToken}` } })
-  if (!response.ok) return null
-  const entry = (await response.json()) as { displayName?: string; email?: string }
+  // A wait on Estiva ID in the page-open timing, until its answer is read.
+  const waited = waitingOn('id')
+  let entry: { displayName?: string; email?: string }
+  try {
+    const response = await fetch(`${ID_CONFIG.base}/directory/${token.pubkey}`, { headers: { Authorization: `Bearer ${token.accessToken}` } })
+    if (!response.ok) return null
+    entry = (await response.json()) as { displayName?: string; email?: string }
+  } finally {
+    waited()
+  }
   return { name: entry.displayName, email: entry.email }
 }

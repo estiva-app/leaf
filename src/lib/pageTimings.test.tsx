@@ -53,6 +53,18 @@ async function load(ms: number) {
 
 const bodies = () => requests.map((r) => JSON.parse(r.body))
 
+/** Where the wait of an open that asked nothing went: all of it Leaf's own work. */
+const onlyWork = (ms: number) => ({
+  spentSignInMs: 0,
+  spentCodeMs: 0,
+  spentCopyMs: 0,
+  spentIdMs: 0,
+  spentRelayMs: 0,
+  spentWorkMs: ms,
+  idAsks: 0,
+  relayAsks: 0,
+})
+
 beforeEach(async () => {
   vi.useFakeTimers()
   vi.resetModules()
@@ -88,8 +100,10 @@ describe('Leaf page-open timings', () => {
     navigate(OTHER_DOC)
     await load(700)
     expect(bodies()).toEqual([
-      { release: expect.any(String), screen: 'document', how: 'in-app', waitMs: 700, ready: 'placeholder-gone' },
+      { release: expect.any(String), screen: 'document', how: 'in-app', waitMs: 700, ready: 'placeholder-gone', ...onlyWork(700) },
     ])
+    // Leaf keeps no copy on the device: it never says whether anything was kept.
+    expect(bodies()[0]).not.toHaveProperty('kept')
     expect(requests[0]?.url).toBe('https://id.estiva.app/timing')
     expect(requests[0]?.body).not.toMatch(/planted|offsite|9c69f247/)
   })
@@ -99,6 +113,43 @@ describe('Leaf page-open timings', () => {
     navigate('/')
     await load(300)
     expect(bodies().map((b) => [b.screen, b.how])).toEqual([['home', 'in-app']])
+  })
+
+  it('a move says where its wait went: Estiva ID and the relay with their counts, a moment both hold counted as Estiva ID, adding up to the wait', async () => {
+    const { navigate } = await import('@/route')
+    const { waitingOn } = await import('@estiva-app/platform') // as Leaf's decrypts, reads and the shared signer call it
+    navigate(OTHER_DOC)
+    const main = document.createElement('main')
+    main.innerHTML = '<div class="animate-pulse h-4"></div>'
+    document.body.replaceChildren(main)
+    await flush()
+    const decrypt = waitingOn('id')
+    vi.advanceTimersByTime(200)
+    const read = waitingOn('relay')
+    const secondRead = waitingOn('relay')
+    vi.advanceTimersByTime(100) // both wait: Estiva ID's
+    decrypt()
+    vi.advanceTimersByTime(400)
+    read()
+    secondRead()
+    vi.advanceTimersByTime(300) // Leaf draws
+    main.innerHTML = `<h1>${PLANTED_TITLE}</h1>`
+    await flush()
+    vi.advanceTimersByTime(1000)
+    await flush()
+    expect(bodies()).toEqual([
+      expect.objectContaining({ screen: 'document', how: 'in-app', waitMs: 1000, spentIdMs: 300, spentRelayMs: 400, spentWorkMs: 300, idAsks: 1, relayAsks: 2 }),
+    ])
+  })
+
+  it('times another tab on the same page as a move, named by its screen', async () => {
+    const route: { navigate: (href: string) => void; openedInPlace?: () => void } = await import('@/route')
+    route.navigate('/topics')
+    await load(300)
+    requests = []
+    route.openedInPlace?.() // as Topics calls it when a person picks another of its tabs
+    await load(250)
+    expect(bodies().map((b) => [b.screen, b.how, b.waitMs, b.spentWorkMs])).toEqual([['topics', 'in-app', 250, 250]])
   })
 
   it('starts no timing for a redirect in place, nor for a link to the page already open', async () => {

@@ -5,6 +5,7 @@
  * The mute list is the only caller (TOPI-4): Leaf's topics leave out the ones you muted, as Peek's and Ship's do, and
  * Join takes a topic off it. A 401 renews the session once and asks again, as `/sign` does (AUT-5).
  */
+import { waitingOn } from '@estiva-app/platform'
 import { ID_CONFIG } from '../config'
 import { heldToken, renew } from './estivaId'
 import { heardFailure } from '../lib/heardFailures'
@@ -30,12 +31,16 @@ async function call(op: 'encrypt' | 'decrypt', body: object): Promise<unknown> {
 }
 
 async function asked(op: 'encrypt' | 'decrypt', body: object): Promise<unknown> {
-  const ask = (accessToken: string) =>
-    fetch(`${ID_CONFIG!.base.replace(/\/+$/, '')}/nip44/${op}`, {
+  // Each request is a wait on Estiva ID in the page-open timing, until its answer is in.
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
+  const ask = (accessToken: string) => {
+    const waited = waitingOn('id')
+    return fetch(`${ID_CONFIG!.base.replace(/\/+$/, '')}/nip44/${op}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(body),
-    })
+    }).finally(waited)
+  }
   const token = heldToken()
   if (!ID_CONFIG || !token) throw new Nip44Error(`/nip44/${op}: no Estiva ID session`, 401)
   let response = await ask(token.accessToken)

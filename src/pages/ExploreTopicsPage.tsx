@@ -9,6 +9,7 @@ import { joinTopic } from '../topics/joinTopic'
 import { topicTitleOf, yourTopics } from '../topics/sidebarTopics'
 import { useHeldTopics, useMuted, useTopicActivity, useTopicMembers } from '../topics/topicReads'
 import { useReportFailure } from '@/lib/failureReports'
+import { openedInPlace } from '@/route'
 
 /**
  * Peek's Explore initiatives, word for word (Katerina, 18 November: "everywhere a topic is mentioned, we should use
@@ -165,7 +166,10 @@ export function ExploreTopicsPage({ folders }: { folders: readonly FolderSummary
     <ExploreTopicsView
       lists={lists ?? (read === 'failed' ? 'failed' : 'loading')}
       tab={tab}
-      onTab={setTab}
+      onTab={(next) => {
+        if (next !== tab) openedInPlace()
+        setTab(next)
+      }}
       onRetry={() => void heldTopics.reload(loadTopics)}
       onJoin={(address) => void onJoin(address)}
       joining={joining}
