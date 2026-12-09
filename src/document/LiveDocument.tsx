@@ -1,6 +1,6 @@
 import { useCallback, useRef, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/react'
-import { IconLink, IconMessage } from '@tabler/icons-react'
+import { IconHighlight, IconLink, IconMessage } from '@tabler/icons-react'
 import {
   BLOCK_DOCUMENT_FORMAT,
   descriptionTextToBlockDocument,
@@ -16,7 +16,9 @@ import {
 import { uploadIntoText } from '../relay/blobs'
 import type { FileText } from '@estiva-app/conversation'
 import { MenuItem } from '@estiva-app/ui'
-import { DocumentEditor, type DocumentCommitAnswer, type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
+import { MarkAsSub, MarkWordRows } from './MarkAs'
+import type { HighlightWord } from './pageHighlights'
+import { DocumentEditor, anchorOfSelection, type DocumentCommitAnswer,type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
 import { CardActsProvider } from './linked'
 import { PageLink, PageNamesProvider } from './PageLink'
 import { ReferencesProvider, useEditorReferences } from './references'
@@ -80,6 +82,7 @@ export function LiveDocument({
   onEditor,
   onCommentOn,
   onCopyLink,
+  onMarkAs,
   upload = uploadIntoText,
   readOnly = false,
 }: {
@@ -107,6 +110,11 @@ export function LiveDocument({
   onCommentOn?: (anchor: SelectionAnchor) => void
   /** Copy link, from a block's handle: copy the link to that block, as Ship's block menu does. */
   onCopyLink?: (blockId: string) => void
+  /**
+   * Mark as…, from a block's handle or the selection's strip, after Comment: mark that block, or what is selected, as
+   * a word (`null`: a Highlight not sorted yet). Given exactly where Comment is: whoever cannot comment cannot mark.
+   */
+  onMarkAs?: (anchor: SelectionAnchor, word: HighlightWord | null) => void
 }) {
   // Your last save, so the text the next one is edited from is read in the format it was written in.
   const lastSave = useRef<FileText | null>(null)
@@ -135,10 +143,28 @@ export function LiveDocument({
             <>
               {onCopyLink && <MenuItem label="Copy link" leading={<IconLink size={16} stroke={1.5} className="text-text-secondary" />} onClick={() => onCopyLink(id)} />}
               {onCommentOn && <MenuItem label="Comment" leading={<IconMessage size={16} stroke={1.5} className="text-text-secondary" />} onClick={() => onCommentOn({ blocks: [id] })} />}
+              {onMarkAs && <MarkAsSub onPick={(word) => onMarkAs({ blocks: [id] }, word)} />}
             </>
           )
         }
       : undefined
+  // Mark as… on the selection: a menu of the words, each marking what is selected when picked.
+  const selectionActions = onMarkAs
+    ? [
+        {
+          label: 'Mark as',
+          icon: <IconHighlight size={16} stroke={1.5} />,
+          menu: (editor: Editor) => (
+            <MarkWordRows
+              onPick={(word) => {
+                const anchor = anchorOfSelection(editor)
+                if (anchor) onMarkAs(anchor, word)
+              }}
+            />
+          ),
+        },
+      ]
+    : undefined
   return (
     <DocumentEditor
       value={value}
@@ -159,6 +185,7 @@ export function LiveDocument({
       readMarkdown={readMarkdown}
       {...(onCommentOn ? { onCommentOnSelection: onCommentOn } : {})}
       {...(blockRows ? { blockRows } : {})}
+      {...(selectionActions ? { selectionActions } : {})}
       referenceView={PageLink}
       // Given while read only too: the editor is built once, and a page unarchived live must offer Upload. A locked page takes no
       // paste or "/", and the editor calls the latest one, so a read-only page refuses here as well (SPEC §6.5).

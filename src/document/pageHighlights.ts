@@ -16,6 +16,12 @@ export interface PageHighlight {
   title: string
   word: HighlightWord | null
   passages: Passage[]
+  /** Who marked it: its first record's signer, an agent's for a run's mark. */
+  author: string
+  /** When it was marked, in unix seconds: what a reader's marker for it is compared with (§11.1). */
+  createdAt: number
+  /** The change each field's next change follows: its current change, else the first record (SPEC §6.2). */
+  prevs: Record<'title' | 'word' | 'deleted', string>
 }
 
 /** A field's value now: its current change's, else what the first record set. */
@@ -45,6 +51,13 @@ export function highlightsOf(files: readonly FileFields[], pageId: string): Page
         title: valueOf(file, 'title') ?? '',
         word: (WORDS as readonly string[]).includes(word) ? (word as HighlightWord) : null,
         passages,
+        author: file.root.pubkey,
+        createdAt: file.root.created_at,
+        prevs: {
+          title: file.fields.title?.id ?? file.root.id,
+          word: file.fields.word?.id ?? file.root.id,
+          deleted: file.fields[DELETED_FIELD]?.id ?? file.root.id,
+        },
       },
     ]
   })
@@ -68,9 +81,14 @@ const TONE: Record<HighlightWord, PassageTone> = {
 
 export const toneOf = (word: HighlightWord | null): PassageTone => (word ? TONE[word] : 'neutral')
 
-/** The marks a page draws: one at each passage of the page's text, keyed `<highlight>#<n>`. A passage on a comment is not in the text. */
-export function passageMarksOf(highlights: readonly PageHighlight[]): PassageMark[] {
+/**
+ * The marks a page draws: one at each passage of the page's text, keyed `<highlight>#<n>`. A passage on a comment is
+ * not in the text. An agent's mark the reader has not opened (`unopened`) is drawn faint: a dotted underline, no wash.
+ */
+export function passageMarksOf(highlights: readonly PageHighlight[], unopened: ReadonlySet<string> = new Set()): PassageMark[] {
   return highlights.flatMap((h) =>
-    h.passages.flatMap((p, i) => ('comment' in p ? [] : [{ id: `${h.address}#${i}`, blocks: p.blocks, ...(p.quote ? { quote: p.quote } : {}), tone: toneOf(h.word) }])),
+    h.passages.flatMap((p, i) =>
+      'comment' in p ? [] : [{ id: `${h.address}#${i}`, blocks: p.blocks, ...(p.quote ? { quote: p.quote } : {}), tone: toneOf(h.word), ...(unopened.has(h.address) ? { faint: true } : {}) }],
+    ),
   )
 }
