@@ -48,7 +48,11 @@ export function PageHighlights({ editor, highlights }: { editor: Editor | null; 
   const [present, setPresent] = useState<Set<string>>(() => new Set())
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    const read = () => setPresent(blocksIn(editor))
+    // Kept as it was while typing leaves the same blocks, so the margin is not placed again for every key.
+    const read = () => {
+      const now = blocksIn(editor)
+      setPresent((was) => (was.size === now.size && [...now].every((id) => was.has(id)) ? was : now))
+    }
     read()
     editor.on('update', read)
     return () => {
