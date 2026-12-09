@@ -165,6 +165,7 @@ export function HighlightPanel({
         key={highlight.address}
         doc={{ address: highlight.address, ...(highlight.team ? { folder: highlight.team } : {}) }}
         addressable={false}
+        highlight
         editor={null}
         docBody={noBody}
         draft={null}

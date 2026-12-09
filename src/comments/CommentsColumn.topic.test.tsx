@@ -109,6 +109,17 @@ describe("a topic's conversation in Leaf", () => {
     expect(screen.queryByText(/Comment on this document/)).toBeNull()
   })
 
+  it("says a highlight's comments are on the highlight, with no word of selecting a document's words (HIGH-4)", async () => {
+    render(
+      <ToastProvider>
+        <CommentsColumn doc={{ address: TOPIC, folder: TEAM }} addressable={false} editor={null} docBody={{ current: null }} draft={null} onDraft={() => {}} highlight />
+      </ToastProvider>,
+    )
+    expect(await screen.findByText('No comments yet.')).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Comment on this highlight…' })).toBeTruthy()
+    expect(screen.queryByText(/Comment on this document|Select words/)).toBeNull()
+  })
+
   it('says nothing of where a comment is: it is on the topic, never "on the whole document"', async () => {
     const only = said('Kickoff notes', 1_790_000_000)
     relay.events = [only]
