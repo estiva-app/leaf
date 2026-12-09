@@ -84,7 +84,6 @@ describe('New document inside a page (LFB-8)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'More' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'New document inside' }))
     expect(await screen.findByText('New document under Launch plan')).toBeTruthy()
-    expect(screen.getByText('Everyone who can read Launch plan can read it.')).toBeTruthy()
     await userEvent.type(screen.getByLabelText('Document title'), 'Risks')
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
 

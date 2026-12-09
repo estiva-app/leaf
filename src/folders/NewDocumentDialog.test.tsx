@@ -14,22 +14,44 @@ const LAUNCH: NewDocumentUnder = { address: `30842:${'a'.repeat(64)}:launch`, re
 afterEach(cleanup)
 
 describe('New document under a page (LFB-8)', () => {
-  it('names the page, says its readers read it, asks no Folder, and makes it in the Folder listing the page', async () => {
+  it('names the page, asks no Folder and no explaining line, and makes it in the Folder listing the page', async () => {
     const onCreate = vi.fn(async () => true)
     render(<NewDocumentDialog folders={folders} defaultFolder={STEER} under={LAUNCH} onCreate={onCreate} onClose={vi.fn()} />)
     expect(screen.getByText('New document under Launch plan')).toBeTruthy()
-    expect(screen.getByText('Everyone who can read Launch plan can read it.')).toBeTruthy()
+    expect(screen.queryByText(/can read it/)).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Team' })).toBeNull()
     fireEvent.change(screen.getByLabelText('Document title'), { target: { value: 'Risks' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(onCreate).toHaveBeenCalledWith('Risks', STEER, ''))
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith('Risks', STEER, '', false))
   })
 
-  it('opened from the sidebar, it still asks the Folder and says that Folder reads it', () => {
+  it('opened from the sidebar, it still asks the Folder, with no line explaining who reads it (PRI-1)', () => {
     render(<NewDocumentDialog folders={folders} defaultFolder={QA} onCreate={vi.fn(async () => true)} onClose={vi.fn()} />)
     expect(screen.getByText('New document')).toBeTruthy()
     expect(screen.getByRole('combobox', { name: 'Team' })).toBeTruthy()
-    expect(screen.getByText('Everyone in QA can read it.')).toBeTruthy()
+    expect(screen.queryByText(/can read it/)).toBeNull()
+    expect(screen.queryByText(/One or two sentences/)).toBeNull()
+  })
+})
+
+describe('New document in a private team (PRI-8)', () => {
+  const LEAD = '1ead0000-0000-4000-8000-000000000001'
+  const FRONT = 'f0000000-0000-4000-8000-000000000002'
+  const withLeadership = [...folders, { id: LEAD, name: 'Leadership', hasState: true, private: true, front: FRONT }] as unknown as FolderSummary[]
+
+  it('an open team asks nothing about who can see it', () => {
+    render(<NewDocumentDialog folders={withLeadership} defaultFolder={QA} onCreate={vi.fn(async () => true)} onClose={vi.fn()} />)
+    expect(screen.queryByText('Who can see it')).toBeNull()
+  })
+
+  it('under a page of a private team, it asks nothing either: the new page is in its parent room', async () => {
+    const onCreate = vi.fn(async () => true)
+    const under = { ...LAUNCH, folder: FRONT, listedIn: LEAD }
+    render(<NewDocumentDialog folders={withLeadership} defaultFolder={LEAD} under={under} onCreate={onCreate} onClose={vi.fn()} />)
+    expect(screen.queryByText('Who can see it')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Document title'), { target: { value: 'Laptops' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith('Laptops', LEAD, '', false))
   })
 })
 

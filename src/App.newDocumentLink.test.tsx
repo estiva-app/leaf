@@ -67,7 +67,7 @@ describe('a link to New document in a Folder', () => {
     render(<App />)
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New document' })).not.toBeNull())
-    expect(screen.getByText('Everyone in QA can read it.')).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Team' }).textContent).toContain('QA')
     await userEvent.type(screen.getByLabelText('Document title'), 'Friday notes')
     const entries = window.history.length
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
