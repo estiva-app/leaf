@@ -1060,6 +1060,8 @@ export const heldComments = (address: string | undefined) => heldFields<HeldComm
 /** The column's props: the document, its editor, and the block a handle's Comment started a comment on. */
 export interface CommentsColumnProps {
   doc: Partial<Commented>
+  /** A highlight's comments, beside its page: nothing to select words in, and the box says what it comments on. */
+  highlight?: boolean
   /** Whether the document's text is a block document, which is what a block can be found in (§13.6). */
   addressable: boolean
   editor: Editor | null
@@ -1102,7 +1104,7 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 }
 
 /** The comments column of a Leaf document, or a topic's conversation. */
-export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, draftNonce = 0 }: CommentsColumnProps) {
+export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, highlight = false, draftNonce = 0 }: CommentsColumnProps) {
   const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
   // A page only a private team reads: its boxes warn of a mention of someone outside it (PRI-12).
   const readers = useBoxReaders(doc.folder)
@@ -1395,7 +1397,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
               ) : topic ? (
                 // A topic's, in Ship's words.
                 'No conversations yet.'
-              ) : closed === undefined ? (
+              ) : closed === undefined && !highlight ? (
                 'No comments yet. Select words and press Comment, or write below.'
               ) : (
                 'No comments yet.'
@@ -1407,7 +1409,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
               // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
               <Box
                 key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}`}
-                placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : 'Comment on this document…'}
+                placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : highlight ? 'Comment on this highlight…' : 'Comment on this document…'}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
                 people={people}
