@@ -191,6 +191,18 @@ function Frame() {
     replace(`${relink}${window.location.hash}`)
   }, [relink, shown])
   const onPage = open?.file ?? byAddress.file
+  // The page's own read gave up (busy past the wait, no network): the page says so with Try again, never that it
+  // cannot be opened, which is for a page that is gone or not this person's (SHIPP-7). The tree may still list it.
+  const pageFailed =
+    !open && !named.loading && !byAddress.loading && (byAddress.failed ?? named.failed)
+      ? {
+          reason: (byAddress.failed ?? named.failed)!.reason,
+          retry: () => {
+            named.retry()
+            byAddress.retry()
+          },
+        }
+      : null
   /*
     The sidebar shows where the open file lives (LFB-9): the package's tree opens its Folder and every row above it,
     once per file, and scrolls to it (ui 0.94). A file the tree does not draw yet opens onto the row it is under, which
@@ -222,7 +234,7 @@ function Frame() {
   */
   const settled = workspace.folders !== null && !workspace.failed
   // Drawn rather than toasted: the sidebar's "could not be read", and a document made but not listed (PROD-5).
-  useReportFailure(workspace.failed ? 'not-loaded' : unlisted ? 'not-added' : undefined)
+  useReportFailure(workspace.failed || pageFailed ? 'not-loaded' : unlisted ? 'not-added' : undefined)
   // A private team waits for the teams you are in too, so New document never opens there and then closes on a refusal.
   const handoffSettled = settled && (!summaries.find((f) => f.id === handoff)?.private || !!yours)
   const handoffFolder = handoff && handoffSettled ? takers.find((f) => f.id === handoff) : undefined
@@ -318,6 +330,7 @@ function Frame() {
       <FilePage
         file={open?.file ?? byAddress.file}
         loading={reading || named.loading || byAddress.loading}
+        {...(pageFailed ? { failed: pageFailed } : {})}
         folders={workspace.folders || workspace.failed ? summaries : undefined}
         {...(yours ? { yours } : {})}
         onChanged={workspace.reloadFolder}

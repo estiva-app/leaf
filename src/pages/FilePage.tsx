@@ -12,7 +12,7 @@ import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
 import { PageSummary } from '../document/PageSummary'
 import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../document/save'
-import { archivedLine, WAITING_LINE, type FileText } from '@estiva-app/conversation'
+import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
 import { useLiveDocument } from '../document/useLiveDocument'
 import { writableFields, sharesText } from '../document/writable'
@@ -47,6 +47,7 @@ import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
 export function FilePage({
   file: listed,
   loading,
+  failed,
   folders,
   yours,
   onChanged,
@@ -54,6 +55,8 @@ export function FilePage({
 }: {
   file: ForeignObject | null
   loading: boolean
+  /** Its own read gave up, with why and how to read it again; absent while it reads and once it answered. */
+  failed?: { reason: unknown; retry: () => void }
   /** The Folders the sidebar read: where Move may put a page. */
   folders?: readonly FolderSummary[]
   /** The teams the viewer is in, once read: someone outside a private team only comments on what it shares (PRI-8). */
@@ -83,6 +86,9 @@ export function FilePage({
     shape
   )
   if (!file || file.unreachable) {
+    // Its read gave up: why, in the words every app says, and Try again, which can help (SHIPP-7). Not the notice
+    // below, which told a busy server's page that it was not this person's to open.
+    if (failed) return <EmptyState scope="page" message={loadFailure(failed.reason)} action={{ label: 'Try again', onClick: failed.retry }} />
     // Gone, not yours to read, or never there: the link says nothing about which, and no title (the kit's notice).
     return loading ? skeleton : <NoAccessNotice what="page" />
   }

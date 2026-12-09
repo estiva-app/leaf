@@ -5,8 +5,8 @@
 import type { FolderContents, FolderSummary } from '@estiva-app/interop'
 import type { PublishResult } from '@estiva-app/protocol'
 import { ToastProvider } from '@estiva-app/ui'
-import { render, screen } from '@testing-library/react'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { drawOnce } from './test/drawOnce'
 import { shipIssue } from './pages/fixtures/shipFiles'
 
@@ -33,8 +33,20 @@ vi.mock('./folders/workspace', async () => {
 
 vi.mock('./document/save', async () => {
   const actual = await vi.importActual<typeof import('./document/save')>('./document/save')
-  return { ...actual, readDocument: async (naddr: string) => (naddr === ISSUE_NADDR ? issue : null) }
+  return {
+    ...actual,
+    readDocument: async (naddr: string) => {
+      // A read the bridge gave up on: the server was still busy after the minute's wait (SHIPP-7).
+      if (naddr === BUSY_NADDR && busyFor-- > 0) throw new Error('query failed: error: relay busy')
+      if (naddr === BUSY_NADDR) return issue
+      if (naddr === OFFLINE_NADDR) throw new TypeError('Failed to fetch')
+      return naddr === ISSUE_NADDR ? issue : null
+    },
+  }
 })
+const BUSY_NADDR = 'naddr1busy'
+const OFFLINE_NADDR = 'naddr1offline'
+let busyFor = 0
 
 const { App } = await import('./App')
 const { FilePage } = await import('./pages/FilePage')
@@ -53,6 +65,8 @@ beforeAll(() => {
 // Drawn once before any test's clock starts: `drawOnce` says why.
 window.history.replaceState(null, '', `/o/${ISSUE_NADDR}`)
 await drawOnce(async () => { const fresh = await import('./App'); return <fresh.App /> }, () => screen.getByRole('textbox', { name: 'Document' }))
+
+afterEach(cleanup)
 
 describe("a Ship issue's address in Leaf", () => {
   it('opens the issue as a page when no Folder lists it, as after a reload', async () => {
@@ -75,5 +89,22 @@ describe("a Ship issue's address in Leaf", () => {
     render(<App />)
     // Changed on purpose: the kit's NoAccessNotice words (ONE-5 step 1), where Leaf said "This could not be found, or you cannot read it.".
     expect(await screen.findByText("You can't open this page")).toBeTruthy()
+  })
+
+  it('says the server is busy, with Try again that opens the page, when its read gave up on a busy server', async () => {
+    busyFor = 1
+    window.history.replaceState(null, '', `/o/${BUSY_NADDR}`)
+    render(<App />)
+    expect(await screen.findByText('Server busy. Try again in a moment.')).toBeTruthy()
+    expect(screen.queryByText("You can't open this page")).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('textbox', { name: 'Document' })).toBeTruthy()
+  })
+
+  it('says it could not load, never that it cannot be opened, when its read failed with no network', async () => {
+    window.history.replaceState(null, '', `/o/${OFFLINE_NADDR}`)
+    render(<App />)
+    expect(await screen.findByText('Could not load. Try again in a moment.')).toBeTruthy()
+    expect(screen.queryByText("You can't open this page")).toBeNull()
   })
 })
