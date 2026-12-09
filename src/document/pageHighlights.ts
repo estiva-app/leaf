@@ -1,0 +1,71 @@
+import { ARCHIVED_FIELD, DELETED_FIELD, fieldsSetBy, listFiles, type FileFields } from '@estiva-app/interop'
+import { SOURCES_FIELD, highlightSourceOf, highlightsMarkedFromFilter, passagesOf, type Passage } from '@estiva-app/protocol'
+import type { PassageMark, PassageTone } from '@estiva-app/ui/editor'
+import { resolveQuery as query } from '../relay/manifests'
+
+/** A highlight's word (TYPES `osnova.highlight`); `null` for none, or one this reader does not know: a plain highlight. */
+export type HighlightWord = 'decision' | 'update' | 'insight' | 'concern' | 'question' | 'blocker' | 'todo'
+
+const WORDS: readonly HighlightWord[] = ['decision', 'update', 'insight', 'concern', 'question', 'blocker', 'todo']
+
+/** A highlight marked from a page: what it is called, its word, and its passages in the order they were added. */
+export interface PageHighlight {
+  address: string
+  title: string
+  word: HighlightWord | null
+  passages: Passage[]
+}
+
+/** A field's value now: its current change's, else what the first record set. */
+function valueOf(file: FileFields, field: string): string | undefined {
+  return file.fields[field]?.value ?? fieldsSetBy(file.root).find((set) => set.field === field)?.value
+}
+
+/**
+ * The highlights a list read holds that are marked from the page whose id is `pageId`, as a reader draws them: one
+ * deleted or archived is done with and not drawn (a highlight drawn on a page is signal; one put away is not).
+ */
+export function highlightsOf(files: readonly FileFields[], pageId: string): PageHighlight[] {
+  return files.flatMap((file) => {
+    const source = highlightSourceOf(file.root)
+    if (!source || source.file !== pageId) return []
+    if (valueOf(file, DELETED_FIELD) === 'true' || valueOf(file, ARCHIVED_FIELD) === 'true') return []
+    // Passages added since are the `sources` field's current value; a malformed one leaves the first record's.
+    const added = file.fields[SOURCES_FIELD]?.value
+    const passages = (added !== undefined ? passagesOf(added) : undefined) ?? source.passages
+    const word = valueOf(file, 'word') ?? ''
+    return [
+      {
+        address: file.address,
+        title: valueOf(file, 'title') ?? '',
+        word: (WORDS as readonly string[]).includes(word) ? (word as HighlightWord) : null,
+        passages,
+      },
+    ]
+  })
+}
+
+/** The highlights marked from a page, read once: its id in a list read (`#o`), wherever each highlight is filed. */
+export async function readPageHighlights(pageId: string): Promise<PageHighlight[]> {
+  return highlightsOf(await listFiles(query, highlightsMarkedFromFilter([pageId])), pageId)
+}
+
+/** Each word's tone: Katerina's colours (29 Nov), as the comment's wash and Ship's chips draw them. */
+const TONE: Record<HighlightWord, PassageTone> = {
+  insight: 'warning',
+  question: 'warning',
+  decision: 'info',
+  update: 'info',
+  concern: 'error',
+  blocker: 'error',
+  todo: 'success',
+}
+
+export const toneOf = (word: HighlightWord | null): PassageTone => (word ? TONE[word] : 'neutral')
+
+/** The marks a page draws: one at each passage of the page's text, keyed `<highlight>#<n>`. A passage on a comment is not in the text. */
+export function passageMarksOf(highlights: readonly PageHighlight[]): PassageMark[] {
+  return highlights.flatMap((h) =>
+    h.passages.flatMap((p, i) => ('comment' in p ? [] : [{ id: `${h.address}#${i}`, blocks: p.blocks, ...(p.quote ? { quote: p.quote } : {}), tone: toneOf(h.word) }])),
+  )
+}
