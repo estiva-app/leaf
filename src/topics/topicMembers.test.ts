@@ -81,3 +81,26 @@ describe('an initiative an agent made lists the agent’s owner (THEJ-2)', () =>
     expect(listed.map((one) => one.pubkey)).not.toContain(ownerKey)
   })
 })
+
+describe('a private team’s Everyone topic lists the team’s members among its people (PRI-13)', () => {
+  it('names a member of the team who never joined the topic', async () => {
+    const RELAY = 'e'.repeat(64)
+    const PRIVATE = '6f0b2c4d-8e1a-4b3c-9d5e-7f6a8b9c0d1e'
+    const FRONT = '7a1c3e5f-9b2d-4c4e-8f6a-1b3d5f7a9c2e'
+    const d = '2c4e6a8b-0d1f-4a3c-9e5b-7d9f1b3c5e7a'
+    const ask = `30840:${MIKY}:${d}`
+    const at = 1_700_000_100
+    relay.held.push(
+      profile(ANA),
+      sign({ kind: 39000, pubkey: RELAY, created_at: at, content: '', tags: [['d', PRIVATE], ['name', 'Leadership'], ['private'], ['front', FRONT]] }),
+      sign({ kind: 39000, pubkey: RELAY, created_at: at, content: '', tags: [['d', FRONT], ['name', 'Leadership'], ['front-of', PRIVATE], ['closed']] }),
+      sign({ kind: 30890, pubkey: RELAY, created_at: at, content: '', tags: [['d', PRIVATE]] }),
+      sign({ kind: 30890, pubkey: RELAY, created_at: at, content: '', tags: [['d', FRONT], ['a', ask, '', 'space']] }),
+      sign({ kind: 39002, pubkey: RELAY, created_at: at, content: '', tags: [['d', PRIVATE], ['p', MIKY], ['p', ANA]] }),
+      sign({ kind: 9021, pubkey: ANA, created_at: at, content: '', tags: [['h', PRIVATE]] }),
+      sign({ kind: 30840, pubkey: MIKY, created_at: at, content: '', tags: [['d', d], ['h', FRONT]] }),
+    )
+    const { listed } = await readTopicPlace({ address: ask, folder: FRONT })
+    expect(listed.map((one) => one.pubkey)).toContain(ANA)
+  })
+})
