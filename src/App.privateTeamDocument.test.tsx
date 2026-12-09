@@ -158,9 +158,10 @@ describe('Someone outside a private team, on what it shares (PRI-8)', () => {
     expect(await screen.findByText('Laptops on day one.')).toBeTruthy()
     expect(screen.getByText('Leadership · Everyone')).toBeTruthy()
     expect(screen.getByLabelText('Document').getAttribute('contenteditable')).toBe('false')
-    expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
     expect(screen.getByRole('textbox', { name: 'Title' }).getAttribute('contenteditable')).toBe('false')
     expect(await screen.findByLabelText('Comment on this document…')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Copy link'])
   })
 
   it('is not offered the team for a new page', async () => {

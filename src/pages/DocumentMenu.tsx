@@ -69,6 +69,7 @@ export function DocumentMenu({
   onChanged,
   onNewInside,
   heading,
+  outside = false,
 }: {
   file: ForeignObject
   folders?: readonly FolderSummary[]
@@ -77,6 +78,8 @@ export function DocumentMenu({
   onNewInside?: (listedIn: string) => void
   /** A line drawn first and not chosen: the last edit, in a narrow window. */
   heading?: string
+  /** Someone outside a private team, on a page it shares: Copy link only, the rest is a member's (PRI-8). */
+  outside?: boolean
 }) {
   const folders = sidebarFolders ?? []
   const { showToast } = useToast()
@@ -206,11 +209,11 @@ export function DocumentMenu({
         {/* As Peek's "New topic inside" (Miky, LFB-8 kickoff): not on an archived page, which takes nothing new, and only
             where the Folder listing it takes a document, so the new page draws beneath it there. A page with no address
             or Folder of its own has nothing to name it by. */}
-        {onNewInside && !file.archived && file.address && file.folder && listedIn && folders.some((f) => f.id === listedIn && takesNewDocuments(f)) && (
+        {!outside && onNewInside && !file.archived && file.address && file.folder && listedIn && folders.some((f) => f.id === listedIn && takesNewDocuments(f)) && (
           <MenuItem label="New document inside" onClick={() => onNewInside(listedIn)} />
         )}
         {/* Not on a page archived by itself; one archived with a page above it may move out of it (SPEC §6.5). */}
-        {!archivedSelf && <MenuItem label="Move…" onClick={openMove} />}
+        {!outside && !archivedSelf && <MenuItem label="Move…" onClick={openMove} />}
         <MenuItem
           label="Copy link"
           onClick={() => {
@@ -218,16 +221,19 @@ export function DocumentMenu({
             if (file.address) void copyLink(`${window.location.origin}${pagePath({ ...file, title: file.slots.title?.value })}`, (label) => showToast({ label }))
           }}
         />
-        {archivedSelf ? (
-          <MenuItem label="Unarchive" onClick={() => void setArchived(false)} />
-        ) : (
-          !file.archived && <MenuItem label="Archive…" onClick={() => void openArchive()} />
+        {!outside &&
+          (archivedSelf ? (
+            <MenuItem label="Unarchive" onClick={() => void setArchived(false)} />
+          ) : (
+            !file.archived && <MenuItem label="Archive…" onClick={() => void openArchive()} />
+          ))}
+        {!outside && (
+          <MenuItem
+            label="Delete"
+            destructive
+            onClick={() => read(readDeletePlan(file), (plan) => setDialog({ kind: 'delete', plan, words: deleteWords(plan) }), 'The team could not be read, so nothing was deleted. Try again.')}
+          />
         )}
-        <MenuItem
-          label="Delete"
-          destructive
-          onClick={() => read(readDeletePlan(file), (plan) => setDialog({ kind: 'delete', plan, words: deleteWords(plan) }), 'The team could not be read, so nothing was deleted. Try again.')}
-        />
       </Menu>
       {dialog?.kind === 'move' && (
         <MoveDialog

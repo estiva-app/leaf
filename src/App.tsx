@@ -223,8 +223,10 @@ function Frame() {
   const settled = workspace.folders !== null && !workspace.failed
   // Drawn rather than toasted: the sidebar's "could not be read", and a document made but not listed (PROD-5).
   useReportFailure(workspace.failed ? 'not-loaded' : unlisted ? 'not-added' : undefined)
-  const handoffFolder = handoff && settled ? takers.find((f) => f.id === handoff) : undefined
-  const refused = !!handoff && settled && !handoffFolder
+  // A private team waits for the teams you are in too, so New document never opens there and then closes on a refusal.
+  const handoffSettled = settled && (!summaries.find((f) => f.id === handoff)?.private || !!yours)
+  const handoffFolder = handoff && handoffSettled ? takers.find((f) => f.id === handoff) : undefined
+  const refused = !!handoff && handoffSettled && !handoffFolder
 
   const toldRefused = useRef(false)
   useEffect(() => {

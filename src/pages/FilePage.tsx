@@ -165,7 +165,8 @@ function DocumentView({
   const room = privateRoomOf(folders, file.folder)
   const chip = room ? readsLabel(room.team.name, room.front) : team
   const outside = !!outsideOf(folders, yours, file.folder)
-  const shut = outside && !(!!me && file.address?.split(':')[1] === me)
+  // Their own words: another app's file they wrote (a Ship issue they filed). A Leaf page is the team's, its author's or not.
+  const shut = outside && (own || !(!!me && file.address?.split(':')[1] === me))
   // Every archived file shows the kit's notice, Peek's and Ship's, in the line's place (a3257366), once the file above
   // it is read. Another app's file too, with no Unarchive and no Open (Katerina, 4 November): the same card in every
   // app, and Leaf cannot unarchive another app's file. A Leaf page's offers Unarchive, or opens the page above it is
@@ -394,8 +395,9 @@ function DocumentView({
           >
             <IconLayoutSidebarRight size={16} stroke={1.5} />
           </ToolbarButton>
-          {own && !shut && (
+          {own && (
             <DocumentMenu
+              outside={shut}
               file={file}
               folders={folders}
               onChanged={onChanged}

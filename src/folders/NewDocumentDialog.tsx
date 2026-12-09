@@ -57,7 +57,9 @@ export function NewDocumentDialog({
   onClose: () => void
 }) {
   // What was typed here when the sign-in last ended, back after the passkey tap (AUT-5).
-  const [held] = useState(() => heldFields<{ title: string; summary: string; folder: string }>(holdKey))
+  const [held] = useState(() => heldFields<{ title: string; summary: string; folder: string; readers?: string }>(holdKey))
+  // Who reads it in a private team (PRI-8), held with the rest so a passkey trip never turns Everyone back.
+  const [readers, setReaders] = useState<Readers>(held?.readers === 'everyone' ? 'everyone' : 'team')
   const [title, setTitle] = useState(held?.title ?? '')
   const [summary, setSummary] = useState(held?.summary ?? '')
   const long = summaryLength(summary) > SUMMARY_LIMIT
@@ -67,7 +69,7 @@ export function NewDocumentDialog({
     const first = held?.folder ?? defaultFolder
     return first && folders.some((f) => f.id === first) ? first : (folders[0]?.id ?? '')
   })
-  useHeldTyping(holdKey, () => (title.trim() || summary.trim() ? JSON.stringify({ title, summary, folder, under }) : undefined))
+  useHeldTyping(holdKey, () => (title.trim() || summary.trim() ? JSON.stringify({ title, summary, folder, under, readers }) : undefined))
   // Every way out lets go of what was held: Cancel, Escape, the ✕, and a create that went through.
   const close = () => {
     if (holdKey) releaseHeld(holdKey)
@@ -81,7 +83,6 @@ export function NewDocumentDialog({
     page it asks nothing: the new page is in its parent's room, and its chip says which.
     why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-private-team-has-a-front-room-and-an-inside-room.md
   */
-  const [readers, setReaders] = useState<Readers>('team')
   const asks = !under && !!where?.private && !!where.front
 
   return (
