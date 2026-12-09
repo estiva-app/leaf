@@ -143,11 +143,11 @@ describe('Leaf page-open timings', () => {
   })
 
   it('times another tab on the same page as a move, named by its screen', async () => {
-    const { navigate, openedInPlace } = await import('@/route')
-    navigate('/topics')
+    const route: { navigate: (href: string) => void; openedInPlace?: () => void } = await import('@/route')
+    route.navigate('/topics')
     await load(300)
     requests = []
-    openedInPlace() // as Topics calls it when a person picks another of its tabs
+    route.openedInPlace?.() // as Topics calls it when a person picks another of its tabs
     await load(250)
     expect(bodies().map((b) => [b.screen, b.how, b.waitMs, b.spentWorkMs])).toEqual([['topics', 'in-app', 250, 250]])
   })

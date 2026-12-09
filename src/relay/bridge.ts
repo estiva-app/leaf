@@ -65,7 +65,7 @@ const hearingBusy: FetchLike = async (url, init) => {
   // The answer as read, for the client to read again: a status that carries no body is handed back with none.
   return new Response(NO_BODY.has(response.status) ? null : text, { status: response.status, statusText: response.statusText, headers: response.headers })
 }
-const NO_BODY = new Set([101, 103, 204, 205, 304])
+const NO_BODY = new Set([204, 205, 304])
 let held: Held | null = null
 
 /** How long a read waits out the person's per-minute limit before it fails as any other read does: three of the relay's minutes. */
