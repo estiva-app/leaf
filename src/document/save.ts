@@ -514,9 +514,11 @@ export async function saveText(
   const named = peopleNamedInText(saved)
   // A person's agent named is its person (CLAU-7): the keys are read for whom they stand, only when somebody may be added.
   const asking = newlyNamedPeople(saved, editedFrom).length > 0 || unadded.length > 0
-  const personOf = asking ? await personOfKeys([...new Set([...named, ...peopleNamedInText(editedFrom)])]) : (key: string) => key
+  const personOf = asking ? await personOfKeys([...new Set([...named, ...peopleNamedInText(editedFrom), ...unadded])]) : (key: string) => key
   const persons = new Set([...named].map(personOf))
-  const people = [...new Set([...newlyNamedPeople(saved, editedFrom, personOf), ...unadded.filter((person) => persons.has(person))])]
+  // A refused Add is tried again by whom its key stands for now: an agent's key refused while its profile was unread retries as its person.
+  const retry = unadded.map(personOf).filter((person): person is string => !!person && persons.has(person))
+  const people = [...new Set([...newlyNamedPeople(saved, editedFrom, personOf), ...retry])]
     .filter((person) => person !== pubkey)
     .slice(0, MAX_MENTIONED_PEOPLE)
   const now = Date.now()

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type Sent = { tags: string[][] }
 const publish = vi.hoisted(() => vi.fn<(event: { tags: string[][] }) => Promise<{ ok: boolean }>>(async () => ({ ok: true })))
@@ -154,6 +154,24 @@ describe("naming a person's agent in a page adds its person, never the agent (CL
     await saveText(PAGE, blocks(textNaming('Ask ', LONE_BOT)), shown(blocks(textNaming('Ask'))))
     expect(adds()).toEqual([])
   })
+
+  it('adds nobody when a page that named the agent now names only its person', async () => {
+    withAgents()
+    await saveText(PAGE, blocks(textNaming('Ask ', OWNER)), shown(blocks(textNaming('Ask ', AGENT))))
+    expect(adds()).toEqual([])
+  })
+
+  it.each([
+    ['its person', () => OWNER],
+    ['the agent itself, refused while its profile was unread', () => AGENT],
+  ])("tries a refused Add again on the next save that still names the agent, as the agent's person, when what was refused was %s", async (_, refused) => {
+    withAgents()
+    await saveText(PAGE, blocks(textNaming('Ask ', AGENT)), shown(blocks(textNaming('Ask ', AGENT))), [refused()])
+    expect(adds().map((add) => add.tags.find((t) => t[0] === 'field')?.[1])).toEqual([`member:${OWNER}`])
+  })
+
+  // The profiles answer stays with this block: the bridge's other reads (manifests) answer nothing again.
+  afterEach(() => vi.mocked(relayQuery).mockImplementation((async () => []) as never))
 })
 
 describe('a change from a card', () => {
