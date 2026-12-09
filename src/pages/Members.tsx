@@ -66,11 +66,12 @@ export function Members({
       caption: `${rolesOf(pubkey).join(' · ')} · not following`,
     })),
   ]
-  const candidates: MembersDialogCandidate[] = Object.entries(directory).map(([pubkey, person]) => ({
+  // People only: a person's agent is never a member beside its person, and the relay refuses its Add (Miky, CLAU-7).
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/naming-a-persons-agent-places-its-person.md
+  const candidates: MembersDialogCandidate[] = Object.entries(directory).filter(([, person]) => !person.bot).map(([pubkey, person]) => ({
     id: pubkey,
     label: pubkey === me ? 'You' : person.displayName,
     picture: person.picture,
-    bot: person.bot,
   }))
   const isMember = !!me && members.has(me)
   const canChange = !readOnly && !!me
