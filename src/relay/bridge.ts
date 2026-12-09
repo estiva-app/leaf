@@ -1,5 +1,5 @@
 import { estivaIdSigner, SignRefused } from '@estiva-app/identity'
-import { DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS, isRateLimited, retryHintMs } from '@estiva-app/platform'
+import { DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS, isRateLimited, retryHintMs, waitingOn } from '@estiva-app/platform'
 import { MERGE_READS_MS, Relay, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
 import { refusalCause } from '@estiva-app/conversation'
 import { heldToken, renew, sessionEnded } from '../auth/estivaId'
@@ -48,11 +48,24 @@ type Held = { relay: Relay; signer: Signer; pubkey: string }
  * still loading says "Wait a moment…" meanwhile (37b768b1). The runtime's `fetch`, looked up on each ask.
  */
 const hearingBusy: FetchLike = async (url, init) => {
-  const response = await fetch(url, init)
+  // Each request sent is a wait on the relay in the page-open timing, until its whole answer is in, as Peek's: a big
+  // read's download is the relay's answer arriving, not Leaf's own work. A busy answer's retry is its own request.
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
+  const waited = waitingOn('relay')
+  let response: Response
+  let text: string
+  try {
+    response = await fetch(url, init)
+    text = await response.text()
+  } finally {
+    waited()
+  }
   if (response.status === 502 || response.status === 503) heardBusy()
   else if (response.ok) heardAnswer()
-  return response
+  // The answer as read, for the client to read again: a status that carries no body is handed back with none.
+  return new Response(NO_BODY.has(response.status) ? null : text, { status: response.status, statusText: response.statusText, headers: response.headers })
 }
+const NO_BODY = new Set([101, 103, 204, 205, 304])
 let held: Held | null = null
 
 /** How long a read waits out the person's per-minute limit before it fails as any other read does: three of the relay's minutes. */

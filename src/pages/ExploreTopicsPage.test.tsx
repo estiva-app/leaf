@@ -86,6 +86,20 @@ describe('Explore initiatives', () => {
     expect(rowOf('Old plans').textContent).toContain('Launch team')
   })
 
+  it('times picking another tab as an open, the page-open timer hears it; the tab already shown starts none', async () => {
+    const { onOpen } = await import('../route')
+    let opens = 0
+    const off = onOpen(() => (opens += 1))
+    open()
+    await waitFor(() => expect(rows()).toEqual(['Hiring', 'Q4-plan']))
+    fireEvent.click(tab(/Your initiatives/))
+    expect(opens).toBe(0)
+    fireEvent.click(tab(/Other initiatives/))
+    fireEvent.click(tab(/Archived/))
+    expect(opens).toBe(2)
+    off()
+  })
+
   it('finds a topic by the start of a word of its name, never mid-word', async () => {
     open()
     await waitFor(() => expect(rows()).toEqual(['Hiring', 'Q4-plan']))

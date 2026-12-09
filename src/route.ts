@@ -148,6 +148,15 @@ export function onOpen(listener: () => void): () => void {
   return () => openListeners.delete(listener)
 }
 
+/**
+ * A person moved to another view of the same page, with no change of address: another tab on Topics. Timed as an
+ * open, as a link is, so a slow one says where its wait went.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
+ */
+export function openedInPlace(): void {
+  for (const open of openListeners) open()
+}
+
 /** Go to `href` without a reload: AppProvider's `navigate`, for every link the package draws. */
 export function navigate(href: string): void {
   if (href === window.location.pathname) return
