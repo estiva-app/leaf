@@ -81,7 +81,9 @@ export async function readFileRows(addresses: readonly string[]): Promise<Record
  * was edited from, and a merge with a newer one starts from it (§13.3). A text edited from one nobody here holds would
  * merge against the wrong base, so it is not saved.
  */
-const held = new Map<string, { prevs: Record<string, string>; texts: Map<string, string> }>()
+const held = new Map<string, { prevs: Record<string, string>; texts: Map<string, string>; mine?: string }>()
+// A text save of each page still under way, from the moment the editor commits: a passage marked meanwhile waits for it.
+const textWrites = new Map<string, Promise<unknown>>()
 
 function heldOf(address: string) {
   let one = held.get(address)
@@ -100,10 +102,18 @@ export function noteRead(file: Pick<ForeignObject, 'address' | 'prevs' | 'eventI
 }
 
 /**
- * The save a passage marked now is pinned to (SPEC §6.1, `sources`): the change that saved `text`, as this tab last
+ * The save a passage marked now is pinned to (SPEC §6.1, `sources`): a save of this tab's still under way once it
+ * lands, else the change that saved `text`, as this tab last
  * read or wrote it, else the page's current text change read afresh, else its first record (a page never changed).
  */
 export async function savedTextId(address: string, text: string): Promise<string | undefined> {
+  // A save under way (typed, then marked before it landed) holds the marked words: the passage is pinned to it.
+  const writing = textWrites.get(address)
+  if (writing) {
+    await writing
+    const mine = held.get(address)?.mine
+    if (mine) return mine
+  }
   const mine = held.get(address)?.texts.get(text)
   if (mine) return mine
   const file = await openFile(query, pointerOf(address), { text: true }).catch(() => null)
@@ -412,6 +422,7 @@ async function saveTextInOrder(
     // What the relay now holds: mine, or mine merged onto theirs — the text the editor is handed back next.
     const kept = 'event' in result ? textOf(result.event)?.value : textOf(result.mergedOnto)?.value
     one.texts.set(kept ?? text.content, result.id)
+    one.mine = result.id
     if (result.mergedOnto) for (const listener of merged) listener(file.address)
   }
   if (result.ok || 'refused' in result) return answered(result)
@@ -520,7 +531,15 @@ export async function saveText(
 ): Promise<{ ok: true; refused: string[] } | { ok: false; reason: string; asks?: DocumentAsks }> {
   const pubkey = viewerPubkey()
   const { address, folder } = file
-  const result = pubkey && address && folder && isFileKind(address) ? await saveTextInOrder(pubkey, { ...file, address, folder }, saved, editedFrom) : await saveField(file, 'description', saved.content, saved.format, editedFrom)
+  const writing = pubkey && address && folder && isFileKind(address) ? saveTextInOrder(pubkey, { ...file, address, folder }, saved, editedFrom) : saveField(file, 'description', saved.content, saved.format, editedFrom)
+  if (address) {
+    const landed = writing.catch(() => null).then(() => {
+      if (textWrites.get(address) === landed) textWrites.delete(address)
+    })
+    textWrites.set(address, landed)
+    if (held.get(address)) held.get(address)!.mine = undefined
+  }
+  const result = await writing
   if (!result.ok || !pubkey || !address || !folder) return result.ok ? { ok: true, refused: [] } : result
   const named = peopleNamedInText(saved)
   // A person's agent named is its person (CLAU-7): the keys are read for whom they stand, only when somebody may be added.

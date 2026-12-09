@@ -1,11 +1,12 @@
 import { useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { IconTrash, IconX } from '@tabler/icons-react'
-import { Button, Chip, Divider, EditableText, IconButton, Menu, Panel, QuotedLine, SectionHeader, type ChipType, type EditableTextAnswer } from '@estiva-app/ui'
+import { Button, Chip, Divider, EditableText, IconButton, Menu, Panel, QuotedLine, type ChipType, type EditableTextAnswer } from '@estiva-app/ui'
 import { passagePlace, quoteText } from '@estiva-app/ui/editor'
 import type { Passage } from '@estiva-app/protocol'
 import { CommentsColumn } from '../comments/CommentsColumn'
 import { MarkWordRows, wordOf } from './MarkAs'
+import { whenOf } from '../home/recent'
 import { toneOf, type HighlightWord, type PageHighlight } from './pageHighlights'
 
 /** Each tone as the kit's Chip types it: the word's chip in the panel's title, as the comment wears it. */
@@ -64,6 +65,7 @@ export function HighlightPanel({
   editor,
   markedBy,
   readOnly,
+  commentsClosed = readOnly,
   onTitle,
   onSort,
   onDelete,
@@ -75,6 +77,8 @@ export function HighlightPanel({
   markedBy?: string
   /** The page is archived or not this person's to change: the highlight only shows. */
   readOnly: boolean
+  /** No comment can be written on it (an archived page). Someone outside a private team comments on what it shares. */
+  commentsClosed?: boolean
   onTitle: (title: string) => Promise<EditableTextAnswer>
   onSort: (word: HighlightWord) => void
   onDelete: () => void
@@ -84,6 +88,8 @@ export function HighlightPanel({
   const passages = highlight.passages.filter((p): p is TextPassage => !('comment' in p))
   const [at, setAt] = useState(0)
   const passage = passages[Math.min(at, passages.length - 1)]
+  // When it was marked is said against the moment the panel opened, as the comments column says its times.
+  const [openedAt] = useState(() => Date.now())
   const now = passage ? standing(editor, passage) : null
   // The comments column wants the page's body to scroll a chosen comment into; a highlight's comments are on no text.
   const [noBody] = useState<RefObject<HTMLDivElement | null>>(() => ({ current: null }))
@@ -95,7 +101,7 @@ export function HighlightPanel({
         actions={
           <span className="flex items-center gap-1">
             {!readOnly && (
-              <IconButton variant="muted" tooltip="Delete highlight" aria-label="Delete highlight" onClick={onDelete}>
+              <IconButton variant="muted" tooltip="Delete" aria-label="Delete" onClick={onDelete}>
                 <IconTrash size={16} stroke={1.5} />
               </IconButton>
             )}
@@ -111,7 +117,11 @@ export function HighlightPanel({
             <span className="text-h4 text-text-primary">
               {readOnly ? highlight.title : <EditableText key={highlight.address} label="Title" placeholder="Title" value={highlight.title} onCommit={(t) => onTitle(t.trim() || highlight.title)} />}
             </span>
-            {markedBy && <span className="truncate text-caption text-text-muted">Marked by {markedBy}</span>}
+            {markedBy && (
+              <span className="truncate text-caption text-text-muted">
+                Marked by {markedBy} · {whenOf(highlight.createdAt * 1000, openedAt)}
+              </span>
+            )}
           </div>
           {!highlight.word && !readOnly && (
             <span className="flex">
@@ -123,35 +133,29 @@ export function HighlightPanel({
         </div>
         {passage && now && (
           <section className="flex flex-col gap-2">
-            <div className="-mx-2">
-              <SectionHeader
-                title="Marked words"
-                hover="none"
-                trailing={
-                  passages.length > 1 ? (
-                    <span className="flex items-center gap-2">
-                      <span className="text-caption text-text-muted">
-                        {at + 1} of {passages.length}
-                      </span>
-                      <Button
-                        variant="muted"
-                        size="small"
-                        onClick={() => {
-                          const next = (at + 1) % passages.length
-                          setAt(next)
-                          scrollTo(editor, passages[next]!)
-                        }}
-                      >
-                        Next
-                      </Button>
-                    </span>
-                  ) : undefined
-                }
-              />
-            </div>
             {now.state === 'here' ? <QuotedLine words={now.words || highlight.title} /> : <QuotedLine label={now.words || highlight.title} />}
-            <span className="text-caption text-text-muted">
-              {now.state === 'gone' ? 'This passage is no longer on the page.' : now.state === 'reworded' ? 'Edited since marked' : 'As marked'}
+            <span className="flex items-center gap-2">
+              <span className="flex-1 text-caption text-text-muted">
+                {now.state === 'gone' ? 'This passage is no longer on the page.' : now.state === 'reworded' ? 'Edited since marked.' : 'As marked'}
+              </span>
+              {passages.length > 1 && (
+                <>
+                  <span className="text-caption text-text-muted">
+                    {at + 1} of {passages.length}
+                  </span>
+                  <Button
+                    variant="muted"
+                    size="small"
+                    onClick={() => {
+                      const next = (at + 1) % passages.length
+                      setAt(next)
+                      scrollTo(editor, passages[next]!)
+                    }}
+                  >
+                    Next
+                  </Button>
+                </>
+              )}
             </span>
           </section>
         )}
@@ -165,7 +169,7 @@ export function HighlightPanel({
         docBody={noBody}
         draft={null}
         onDraft={() => {}}
-        {...(readOnly ? { closed: '' } : {})}
+        {...(commentsClosed ? { closed: '' } : {})}
       />
     </div>
   )

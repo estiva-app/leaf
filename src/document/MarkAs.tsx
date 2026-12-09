@@ -104,7 +104,6 @@ export function MarkedNotice({ marked, onTitle, onOpen, onClose }: { marked: Jus
           <span className="text-body-2">
             <EditableText label="Title" value={marked.title} placeholder="Title" onCommit={(t) => onTitle(t.trim() || marked.title)} />
           </span>
-          <span className="text-caption text-text-muted">The title and the words you marked are kept in the highlight.</span>
         </div>
       </Card>
     </div>

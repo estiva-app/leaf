@@ -69,7 +69,7 @@ describe('HighlightPanel', () => {
   it('says a passage reworded since it was marked was edited since', () => {
     const e = page(['b1', 'We keep shared notes in the shared view.'])
     render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={highlight([{ blocks: ['b1'], pin: PIN, quote: { start: 'private notes' } }])} />)
-    expect(screen.getByText('Edited since marked')).toBeTruthy()
+    expect(screen.getByText('Edited since marked.')).toBeTruthy()
   })
 
   it('counts two passages and moves to the other with Next', () => {
@@ -103,10 +103,10 @@ describe('HighlightPanel', () => {
     const e = page(['b1', 'We keep private notes out.'])
     const onDelete = vi.fn()
     const { rerender } = render(<HighlightPanel {...props} onDelete={onDelete} readOnly={false} editor={e} highlight={highlight([{ blocks: ['b1'], pin: PIN }], null)} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete highlight' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(onDelete).toHaveBeenCalledOnce()
     rerender(<HighlightPanel {...props} readOnly editor={e} highlight={highlight([{ blocks: ['b1'], pin: PIN }], null)} />)
-    expect(screen.queryByRole('button', { name: 'Delete highlight' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Sort as…' })).toBeNull()
   })
 })

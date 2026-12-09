@@ -1,5 +1,6 @@
 import { openFile, writeChange, type WriteChangeResult } from '@estiva-app/interop'
 import { highlightChangeEvent, markHighlightEvent, type Passage } from '@estiva-app/protocol'
+import { agentOwners } from '../comments/people'
 import { changeWriter, publish, viewerPubkey } from '../relay/bridge'
 import { resolveQuery as query } from '../relay/manifests'
 import type { HighlightWord, PageHighlight } from './pageHighlights'
@@ -41,6 +42,20 @@ export async function markPassage(mark: { pageId: string; team: string; title: s
   const result = await publish({ ...event, pubkey })
   if (!result.ok) return { ok: false, reason: result.reason ?? 'It was not marked. Try again.' }
   return { ok: true, address: `30852:${pubkey}:${d}`, team: mark.team, id: result.eventId ?? '' }
+}
+
+/**
+ * Delete a highlight, naming whoever marked it so they can be told: for an agent's mark, the owner its profile names;
+ * never the one deleting. Who an author works for is read from the profiles first, so a cold tab never names an
+ * agent's own key in its owner's place; with no profiles to read, it refuses rather than guess.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-delete-names-the-people-it-tells-and-places-them-on-nothing.md
+ */
+export async function deleteHighlight(highlight: Pick<PageHighlight, 'address' | 'team' | 'prevs' | 'author'>): Promise<WriteChangeResult> {
+  const ownerOf = await agentOwners().catch(() => null)
+  if (!ownerOf) return { ok: false, refused: 'Could not delete it. Try again.' }
+  const me = viewerPubkey()
+  const tell = [ownerOf(highlight.author) ?? highlight.author].filter((p) => p !== me)
+  return changeHighlight(highlight, 'deleted', 'true', tell)
 }
 
 /** A highlight's file, as `openFile` is asked for it. */

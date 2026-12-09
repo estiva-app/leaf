@@ -29,7 +29,7 @@ vi.mock('../relay/bridge', () => ({
     },
   },
 }))
-import { saveCardChoice, saveField, saveText, setDeleted, noteRead, onMerged } from './save'
+import { saveCardChoice, saveField, saveText, savedTextId, setDeleted, noteRead, onMerged } from './save'
 
 const OWNER = 'b'.repeat(64)
 const THEM = 'c'.repeat(64)
@@ -67,6 +67,21 @@ beforeEach(() => {
   relay.events = [ROOT]
   relay.sent = []
   relay.refuseWith = ''
+})
+
+describe('a passage marked while its words are still being saved (HIGH-4)', () => {
+  it('is pinned to the save that holds the words just typed, not the one before', async () => {
+    const before = doc(['b1', 'Old words'])
+    opened(before)
+    const typed = doc(['b1', 'Words typed just now'])
+    // The editor commits on blur, a moment before Mark as pins the passage: the save is under way when the pin is asked for.
+    const saving = saveText({ address: ADDRESS, folder: FOLDER } as never, { content: typed, format: FORMAT }, { content: before, format: FORMAT })
+    const pin = await savedTextId(ADDRESS, before)
+    await saving
+    const [sent] = relay.sent
+    expect(tag(sent!, 'value')).toBe(typed)
+    expect(pin).toBe(sent!.id)
+  })
 })
 
 describe('a save the server keeps refusing (37b768b1)', () => {

@@ -295,6 +295,7 @@ function DocumentView({
       ...(folders?.find((folder) => folder.id === file.folder)?.name ? { teamName: folders.find((folder) => folder.id === file.folder)!.name } : {}),
       savedText: body?.value ?? '',
       readOnly: locked || shut,
+      commentsClosed: locked,
     },
     editor,
   )
@@ -501,7 +502,7 @@ function DocumentView({
               onEditor={setEditor}
               onCommentOn={addressable && !locked ? commentOn : undefined}
               onCopyLink={addressable && linksBlocks ? copyBlockLink : undefined}
-              onMarkAs={addressable && !locked && !shut && file.address ? marks.markAs : undefined}
+              onMarkAs={addressable && !locked && file.address && file.folder ? marks.markAs : undefined}
             />
             {marks.drawn}
             {marks.notice}

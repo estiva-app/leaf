@@ -23,7 +23,14 @@ vi.mock('../relay/bridge', () => ({
   },
 }))
 vi.mock('../relay/manifests', () => ({ resolveQuery: vi.fn(async () => []) }))
-import { changeHighlight, markPassage, titleFrom } from './highlightWrites'
+const people = vi.hoisted(() => ({ owners: {} as Record<string, string>, unread: false }))
+vi.mock('../comments/people', () => ({
+  agentOwners: vi.fn(async () => {
+    if (people.unread) throw new Error('profiles not read')
+    return (author: string) => people.owners[author]
+  }),
+}))
+import { changeHighlight, deleteHighlight, markPassage, titleFrom } from './highlightWrites'
 
 const ME = 'a'.repeat(64)
 const MARKER = 'b'.repeat(64)
@@ -37,6 +44,8 @@ const sets = (event: { tags: string[][] }) => Object.fromEntries(event.tags.filt
 
 beforeEach(() => {
   relay.sent = []
+  people.owners = {}
+  people.unread = false
 })
 
 describe('markPassage', () => {
@@ -99,5 +108,34 @@ describe('titleFrom', () => {
     const long = 'word '.repeat(40)
     expect(titleFrom(long).endsWith('…')).toBe(true)
     expect(titleFrom(long).length).toBeLessThanOrEqual(81)
+  })
+})
+
+describe('deleteHighlight', () => {
+  const AGENT = 'f'.repeat(64)
+  const OWNER = '9'.repeat(64)
+  const tells = () => relay.sent.flatMap((e) => e.tags.filter((t) => t[0] === 'p').map((t) => t[1]))
+
+  it('tells whoever marked it', async () => {
+    expect((await deleteHighlight({ ...HIGHLIGHT, author: MARKER })).ok).toBe(true)
+    expect(tells()).toEqual([MARKER])
+  })
+
+  it('tells the person an agent works for, not the agent, when the agent marked it', async () => {
+    people.owners = { [AGENT]: OWNER }
+    await deleteHighlight({ ...HIGHLIGHT, author: AGENT })
+    expect(tells()).toEqual([OWNER])
+  })
+
+  it('tells nobody when the one deleting marked it', async () => {
+    await deleteHighlight({ ...HIGHLIGHT, author: ME })
+    expect(relay.sent).toHaveLength(1)
+    expect(tells()).toEqual([])
+  })
+
+  it('deletes nothing while it cannot read whom an agent works for, rather than tell the agent', async () => {
+    people.unread = true
+    expect((await deleteHighlight({ ...HIGHLIGHT, author: AGENT })).ok).toBe(false)
+    expect(relay.sent).toEqual([])
   })
 })

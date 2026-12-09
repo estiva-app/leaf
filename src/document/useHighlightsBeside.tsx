@@ -4,9 +4,8 @@ import { useToast, type EditableTextAnswer } from '@estiva-app/ui'
 import { quoteText, type SelectionAnchor } from '@estiva-app/ui/editor'
 import { knownName, useAgentOwners, useDirectory } from '../comments/people'
 import { dOf } from '../route'
-import { viewerPubkey } from '../relay/bridge'
 import { HighlightPanel } from './HighlightPanel'
-import { changeHighlight, markPassage, titleFrom } from './highlightWrites'
+import { changeHighlight, deleteHighlight, markPassage, titleFrom } from './highlightWrites'
 import { MarkedNotice, wordOf, type JustMarked } from './MarkAs'
 import type { HighlightWord, PageHighlight } from './pageHighlights'
 import { PageHighlights } from './PageHighlights'
@@ -43,6 +42,8 @@ export interface PageForHighlights {
   savedText: string
   /** Archived, or not this person's to change: marks only show. */
   readOnly: boolean
+  /** Archived: no comment can be written. Someone outside a private team still comments on what it shares. */
+  commentsClosed: boolean
 }
 
 /**
@@ -94,10 +95,12 @@ export function useHighlightsBeside(
 
   const markAs = useCallback(
     (anchor: SelectionAnchor, word: HighlightWord | null) => {
-      if (!page.address || !page.team || page.readOnly) return
+      if (!page.address || !page.team || page.commentsClosed) return
       const pageAddress = page.address
       const words = anchor.quote ? quoteText(anchor.quote) : editor ? blockWords(editor, anchor.blocks) : ''
       const title = titleFrom(words) || wordOf(word).label
+      // The editor saves on blur: words typed just now are saved first, and the passage is pinned to that save.
+      if (editor?.isFocused) editor.commands.blur()
       void (async () => {
         const pin = await savedTextId(pageAddress, page.savedText)
         if (!pin) {
@@ -112,7 +115,7 @@ export function useHighlightsBeside(
         setJustMarked({ address: result.address, id: result.id, team: result.team, word, title, ...(page.teamName ? { teamName: page.teamName } : {}) })
       })()
     },
-    [editor, page.address, page.readOnly, page.savedText, page.team, page.teamName, showToast],
+    [editor, page.address, page.commentsClosed, page.savedText, page.team, page.teamName, showToast],
   )
 
   // Its title, from the notice or the panel: set again after a newer change, the later stands.
@@ -126,9 +129,7 @@ export function useHighlightsBeside(
   }
   async function remove(h: PageHighlight) {
     // Whoever marked it is told, an agent's mark its owner, never the one deleting it.
-    const me = viewerPubkey()
-    const tell = [owners(h.author) ?? h.author].filter((p) => p !== me)
-    const result = await changeHighlight(h, 'deleted', 'true', tell)
+    const result = await deleteHighlight(h)
     if (!result.ok) {
       showToast({ label: 'Could not delete it. Try again.', type: 'error', failure: 'not-deleted' })
       return
@@ -136,7 +137,7 @@ export function useHighlightsBeside(
     setOpenAddress(null)
     const deletedAt = result.id
     showToast({
-      label: 'Highlight deleted.',
+      label: `Deleted “${h.title}”`,
       actionLabel: 'Undo',
       onAction: () => {
         void changeHighlight({ ...h, prevs: { ...h.prevs, deleted: deletedAt } }, 'deleted', '').then((back) => {
@@ -153,6 +154,7 @@ export function useHighlightsBeside(
       editor={editor}
       {...(markedBy ? { markedBy } : {})}
       readOnly={page.readOnly}
+      commentsClosed={page.commentsClosed}
       onTitle={(t) => retitle(open, t)}
       onSort={(w) => void sort(open, w)}
       onDelete={() => void remove(open)}
