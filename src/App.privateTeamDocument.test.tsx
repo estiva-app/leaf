@@ -3,7 +3,7 @@
  * listed on the team's front; someone outside is offered no new page there, and on an Everyone page comments while the
  * page itself stays the members'. Asserted at the wire, on what Leaf publishes, and on what each person sees.
  */
-import { BODY_SLOT, type FolderContents, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
+import { BLOCK_DOCUMENT_FORMAT, BODY_SLOT, type FolderContents, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { descriptionTextToBlockDocument, serializeBlockDocument, type PublishResult, type UnsignedEvent } from '@estiva-app/protocol'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -48,8 +48,28 @@ const guidelines = {
   scopedTo: FRONT,
   slots: { title: { value: 'Company guidelines' }, [BODY_SLOT]: { value: serializeBlockDocument(descriptionTextToBlockDocument('Laptops on day one.')), format: 'blocks' } },
 } as unknown as ForeignObject
+// An issue the viewer filed on Leadership's front in Ship: its title and text are theirs (the front record).
+const ISSUE_D = 'b2c3d4e5-0000-4000-8000-00000000000c'
+const ISSUE = `30851:${'a'.repeat(64)}:${ISSUE_D}`
+const laptops = {
+  ref: 'naddr1laptops',
+  kind: 30851,
+  eventId: 'i',
+  widget: 'card',
+  meta: [],
+  actions: [
+    { field: 'title', control: 'text' },
+    { field: 'description', control: 'text', format: BLOCK_DOCUMENT_FORMAT },
+  ],
+  viaRecommendation: false,
+  address: ISSUE,
+  naddr: 'naddr1laptops',
+  folder: FRONT,
+  scopedTo: FRONT,
+  slots: { title: { value: 'Laptops on day one' }, [BODY_SLOT]: { value: serializeBlockDocument(descriptionTextToBlockDocument('Ana asks.')), format: 'blocks', field: 'description' } },
+} as unknown as ForeignObject
 const folders: FolderSummary[] = [
-  { id: LEAD, name: 'Leadership', hasState: true, private: true, front: FRONT, addresses: [GUIDELINES] },
+  { id: LEAD, name: 'Leadership', hasState: true, private: true, front: FRONT, addresses: [GUIDELINES, ISSUE] },
   { id: QA, name: 'QA', hasState: true, addresses: [] },
 ] as FolderSummary[]
 
@@ -58,7 +78,7 @@ vi.mock('./folders/workspace', async () => {
   return {
     ...actual,
     readFolders: async () => folders,
-    readFolder: async (id: string): Promise<FolderContents> => ({ ...folders.find((f) => f.id === id)!, files: id === LEAD ? [guidelines] : [], source: 'state' }),
+    readFolder: async (id: string): Promise<FolderContents> => ({ ...folders.find((f) => f.id === id)!, files: id === LEAD ? [guidelines, laptops] : [], source: 'state' }),
   }
 })
 
@@ -162,6 +182,14 @@ describe('Someone outside a private team, on what it shares (PRI-8)', () => {
     expect(await screen.findByLabelText('Comment on this document…')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'More' }))
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Copy link'])
+  })
+
+  it('keeps the title and text of an issue they filed on the front: their own words stay theirs', async () => {
+    window.history.replaceState(null, '', '/o/naddr1laptops')
+    render(<App />)
+    expect(await screen.findByText('Ana asks.')).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Title' }).getAttribute('contenteditable')).toBe('true')
+    expect(screen.getByLabelText('Document').getAttribute('contenteditable')).toBe('true')
   })
 
   it('is not offered the team for a new page', async () => {
