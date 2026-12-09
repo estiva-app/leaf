@@ -125,7 +125,8 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
 }
 /** A read with nobody signed in, said for the report as any failed read is (34396209). */
 function notSignedIn(): Error {
-  const error = new Error('Not signed in to a relay.')
+  // Its cause, as `refusalCause` reads it: the words name no sign-in it recognises, and a page says it as one (SHIPP-7).
+  const error = new Error('Not signed in to a relay.', { cause: 'signed-out' })
   heardFailure(error)
   return error
 }

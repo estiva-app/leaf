@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ForeignObject } from '@estiva-app/interop'
 import { addressOfPath, documentAddressOf, ownerBlockLinker } from '../fileAddress'
 import { declaredManifests } from '../relay/manifests'
@@ -22,30 +22,43 @@ export function rememberPath(path: string, address: string): void {
  * any other route. A path that names nothing, or a read that failed, is `address: null` once it is done. Leaf's own
  * `/document/<d>` is read by its `d`: a page no listing holds, such as an archived one (LED-4).
  */
-export function usePathAddress(path: { word: string; ref: string } | null): { address: string | null; loading: boolean } {
+export function usePathAddress(path: { word: string; ref: string } | null): {
+  address: string | null
+  loading: boolean
+  /** Why the read gave up (busy past the wait, no network), apart from a path that names nothing (SHIPP-7). */
+  failed?: { reason: unknown }
+  /** Read it again, the failed page's Try again. */
+  retry: () => void
+} {
   const word = path?.word
   const ref = path?.ref
   const key = word && ref ? `/${word}/${ref}` : null
-  const [read, setRead] = useState<{ key: string; address: string | null } | null>(null)
+  const [read, setRead] = useState<{ key: string; tries: number; address: string | null; failed?: { reason: unknown } } | null>(null)
+  const [tries, setTries] = useState(0)
+  const retry = useCallback(() => setTries((n) => n + 1), [])
   useEffect(() => {
     if (!word || !ref) return
     const at = `/${word}/${ref}`
     if (known.has(at)) return
     let live = true
-    void (word === 'document' ? documentAddressOf(ref) : addressOfPath(word, ref))
-      .catch(() => null)
-      .then((address) => {
+    void (word === 'document' ? documentAddressOf(ref) : addressOfPath(word, ref)).then(
+      (address) => {
         if (address) known.set(at, address)
-        if (live) setRead({ key: at, address })
-      })
+        if (live) setRead({ key: at, tries, address })
+      },
+      (reason: unknown) => {
+        if (live) setRead({ key: at, tries, address: null, failed: { reason } })
+      },
+    )
     return () => {
       live = false
     }
-  }, [word, ref])
-  if (!key) return { address: null, loading: false }
+  }, [word, ref, tries])
+  if (!key) return { address: null, loading: false, retry }
   const remembered = known.get(key)
-  if (remembered) return { address: remembered, loading: false }
-  return read?.key === key ? { address: read.address, loading: false } : { address: null, loading: true }
+  if (remembered) return { address: remembered, loading: false, retry }
+  if (read?.key !== key || read.tries !== tries) return { address: null, loading: true, retry }
+  return read.failed ? { address: null, loading: false, failed: read.failed, retry } : { address: read.address, loading: false, retry }
 }
 
 /**
