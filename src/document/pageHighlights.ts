@@ -1,4 +1,4 @@
-import { ARCHIVED_FIELD, DELETED_FIELD, fieldsSetBy, listFiles, type FileFields } from '@estiva-app/interop'
+import { DELETED_FIELD, fieldsSetBy, listFiles, type FileFields } from '@estiva-app/interop'
 import { SOURCES_FIELD, highlightSourceOf, highlightsMarkedFromFilter, passagesOf, type Passage } from '@estiva-app/protocol'
 import type { PassageMark, PassageTone } from '@estiva-app/ui/editor'
 import { resolveQuery as query } from '../relay/manifests'
@@ -22,14 +22,15 @@ function valueOf(file: FileFields, field: string): string | undefined {
 }
 
 /**
- * The highlights a list read holds that are marked from the page whose id is `pageId`, as a reader draws them: one
- * deleted or archived is done with and not drawn (a highlight drawn on a page is signal; one put away is not).
+ * The highlights a list read holds that are marked from the page whose id is `pageId`, as a reader draws them: only a
+ * delete takes one off its page; an archived one is still drawn, as it was marked.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-highlight-is-made-on-one-side-and-used-on-the-other-and-only-the-using-app-answers-for-itself.md
  */
 export function highlightsOf(files: readonly FileFields[], pageId: string): PageHighlight[] {
   return files.flatMap((file) => {
     const source = highlightSourceOf(file.root)
     if (!source || source.file !== pageId) return []
-    if (valueOf(file, DELETED_FIELD) === 'true' || valueOf(file, ARCHIVED_FIELD) === 'true') return []
+    if (valueOf(file, DELETED_FIELD) === 'true') return []
     // Passages added since are the `sources` field's current value; a malformed one leaves the first record's.
     const added = file.fields[SOURCES_FIELD]?.value
     const passages = (added !== undefined ? passagesOf(added) : undefined) ?? source.passages

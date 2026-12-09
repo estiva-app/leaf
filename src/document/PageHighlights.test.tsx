@@ -91,10 +91,10 @@ describe('highlightsOf', () => {
     expect(h.passages.map((p) => ('blocks' in p ? p.blocks : []))).toEqual([['b1'], ['b3']])
   })
 
-  it('draws no highlight that was deleted or archived, nor one marked from another page', () => {
+  it('draws no highlight that was deleted, nor one marked from another page, and still draws an archived one', () => {
     const other = file('44444444-4444-4444-8444-444444444444', [['o', '9e8d7c6b-5a49-4382-a716-0f1e2d3c4b5a'], ['set', 'sources', SOURCES]])
     const files = [marked('22222222-2222-4222-8222-222222222222', { deleted: 'true' }), marked('33333333-3333-4333-8333-333333333333', { archived: 'true' }), other]
-    expect(highlightsOf(files, PAGE)).toEqual([])
+    expect(highlightsOf(files, PAGE).map((h) => h.address.split(':')[2])).toEqual(['33333333-3333-4333-8333-333333333333'])
   })
 
   it('reads a word it does not know as a plain highlight', () => {
