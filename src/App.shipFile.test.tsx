@@ -40,12 +40,14 @@ vi.mock('./document/save', async () => {
       if (naddr === BUSY_NADDR && busyFor-- > 0) throw new Error('query failed: error: relay busy')
       if (naddr === BUSY_NADDR) return issue
       if (naddr === OFFLINE_NADDR) throw new TypeError('Failed to fetch')
+      if (naddr === REFUSED_NADDR) throw new Error('query failed: restricted: not a member of this team')
       return naddr === ISSUE_NADDR ? issue : null
     },
   }
 })
 const BUSY_NADDR = 'naddr1busy'
 const OFFLINE_NADDR = 'naddr1offline'
+const REFUSED_NADDR = 'naddr1refused'
 let busyFor = 0
 
 const { App } = await import('./App')
@@ -106,5 +108,12 @@ describe("a Ship issue's address in Leaf", () => {
     render(<App />)
     expect(await screen.findByText('Could not load. Try again in a moment.')).toBeTruthy()
     expect(screen.queryByText("You can't open this page")).toBeNull()
+  })
+
+  it('still says it cannot be opened, with no Try again, when the server refused the read for access', async () => {
+    window.history.replaceState(null, '', `/o/${REFUSED_NADDR}`)
+    render(<App />)
+    expect(await screen.findByText("You can't open this page")).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 })

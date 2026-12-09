@@ -52,6 +52,7 @@ import { TopicsSection } from './topics/TopicsSection'
 import { useInitiativeLitUnder } from './topics/openedFrom'
 import { useSidebarTopics } from './topics/useSidebarTopics'
 import { useReportFailure } from '@/lib/failureReports'
+import { refusalCause, type RefusalCause } from '@estiva-app/conversation'
 
 /** A document that was made but its Folder does not list yet: shown in its place until the listing is retried. */
 type Unlisted = { address: string; folder: string; folderName: string }
@@ -81,6 +82,9 @@ function pageKey(route: Route): string {
 }
 
 /** The frame: the package's AppShell in its inset manner, the Folders tree in the sidebar, and the page open. */
+/** What a page's read that threw came to when the server answered for good: no access, gone, or nobody signed in. */
+const ANSWERED: ReadonlySet<RefusalCause> = new Set(['no-access', 'gone', 'signed-out'])
+
 function Frame() {
   const signedIn = heldToken() !== null
   const [me, setMe] = useState<Identity>({})
@@ -193,10 +197,12 @@ function Frame() {
   const onPage = open?.file ?? byAddress.file
   // The page's own read gave up (busy past the wait, no network): the page says so with Try again, never that it
   // cannot be opened, which is for a page that is gone or not this person's (SHIPP-7). The tree may still list it.
+  // A refusal for access, a page gone, or nobody signed in keep the notice as before: trying again cannot help them.
+  const gaveUp = !open && !named.loading && !byAddress.loading ? (byAddress.failed ?? named.failed) : undefined
   const pageFailed =
-    !open && !named.loading && !byAddress.loading && (byAddress.failed ?? named.failed)
+    gaveUp && !ANSWERED.has(refusalCause(gaveUp.reason))
       ? {
-          reason: (byAddress.failed ?? named.failed)!.reason,
+          reason: gaveUp.reason,
           retry: () => {
             named.retry()
             byAddress.retry()
