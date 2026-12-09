@@ -17,6 +17,10 @@ vi.mock('../relay/bridge', () => ({
 
 import { encodeNpub } from '@estiva-app/protocol'
 import { BODY_SLOT, type ForeignObject } from '@estiva-app/interop'
+import { schnorr } from '@noble/curves/secp256k1'
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils'
+import { query as relayQuery } from '../relay/bridge'
 import { buildChange, noteRead, saveCardChoice, saveField, saveText } from './save'
 
 const FOLDER = '05ed05b2-0687-4be9-a096-7ab21d79fad4'
@@ -116,6 +120,39 @@ describe('a mention in a page (SPEC §11.8)', () => {
     publish.mockClear()
     await saveText(PAGE, blocks(textNaming('Ask')), shown(blocks(textNaming('Ask ', QA2))), [QA2])
     expect(publish).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("naming a person's agent in a page adds its person, never the agent (CLAU-7)", () => {
+  // A real owner key, so the NIP-OA tag on the agent's profile verifies as Estiva ID's does.
+  const ownerSecret = new Uint8Array(32).fill(5)
+  const OWNER = bytesToHex(schnorr.getPublicKey(ownerSecret))
+  const AGENT = 'd'.repeat(64)
+  const LONE_BOT = 'e'.repeat(64)
+  const auth = bytesToHex(schnorr.sign(sha256(utf8ToBytes(`nostr:agent-auth:${AGENT}:`)), ownerSecret))
+  const profile = (pubkey: string, tags: string[][]) => ({ id: pubkey, kind: 0, pubkey, created_at: 1_700_000_000, tags, content: JSON.stringify({ name: 'Claude', bot: true }), sig: '' })
+  const adds = () => publish.mock.calls.map((call) => call[0] as Sent).filter((event) => event.tags.some((t) => t[0] === 'field' && t[1].startsWith('member:')))
+  const withAgents = () => {
+    publish.mockClear()
+    vi.mocked(relayQuery).mockImplementation((async () => [profile(AGENT, [['auth', OWNER, '', auth]]), profile(LONE_BOT, [])]) as never)
+  }
+
+  it("adds the agent's person when a page names the agent anew, and no Add names the agent", async () => {
+    withAgents()
+    await saveText(PAGE, blocks(textNaming('Ask ', AGENT)), shown(blocks(textNaming('Ask'))))
+    expect(adds().map((add) => add.tags.find((t) => t[0] === 'field')?.[1])).toEqual([`member:${OWNER}`])
+  })
+
+  it('adds nobody when a page that named the agent now names its person too, so someone who left stays out', async () => {
+    withAgents()
+    await saveText(PAGE, blocks(textNaming('Ask ', AGENT, OWNER)), shown(blocks(textNaming('Ask ', AGENT))))
+    expect(adds()).toEqual([])
+  })
+
+  it('adds nobody for an agent nobody owns', async () => {
+    withAgents()
+    await saveText(PAGE, blocks(textNaming('Ask ', LONE_BOT)), shown(blocks(textNaming('Ask'))))
+    expect(adds()).toEqual([])
   })
 })
 
