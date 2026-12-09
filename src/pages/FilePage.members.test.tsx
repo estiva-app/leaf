@@ -199,8 +199,10 @@ describe("a page's Members dialog", () => {
     const dialog = await openMembers(user)
     await user.click(within(dialog).getByRole('button', { name: 'Add members' }))
     await user.type(await screen.findByRole('combobox'), 'Jana')
-    expect(await screen.findByRole('option', { name: /^J?Jana$|Jana$/ })).toBeTruthy()
-    expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull()
+    // One read of the options offered (an option's text is its avatar's initials, then the name).
+    const offered = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')
+    expect(offered.some((text) => text.endsWith('Jana'))).toBe(true)
+    expect(offered.some((text) => text.includes('Claude'))).toBe(false)
   })
 
   it('leaves with a change the viewer signs, and the count goes down', async () => {
