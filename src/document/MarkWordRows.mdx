@@ -1,0 +1,39 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import * as Stories from './MarkWordRows.stories'
+
+<Meta of={Stories} />
+
+# MarkWordRows
+
+The rows of the menu a passage is marked from: Highlight, a mark not sorted
+yet, then the seven words, each in its own colour. Sort as… offers the seven
+only.
+
+**Seen in**: *Document/MarkWordRows*: **Mark As**, **Sort As**; in a block's
+menu and the selection strip (Mark as…), and on a Highlight's panel (Sort as…).
+
+## When
+
+- Inside a `Menu`, wherever a passage of a page is marked or a Highlight is
+  sorted.
+
+## When not
+
+- No typed symbol beside a word: marking by typing is not built.
+
+## How
+
+```tsx
+import { MarkWordRows } from './MarkAs'
+
+<Menu trigger={<Button>Mark as…</Button>}>
+  <MarkWordRows onPick={(word) => markAs(anchor, word)} />
+</Menu>
+```
+
+`onPick` gets `null` for Highlight, else the word.
+
+## What it owns
+
+- **The order and the colours** of the words, from `pageHighlights`.
+- Nothing else: the menu, and what a pick does, are the caller's.
