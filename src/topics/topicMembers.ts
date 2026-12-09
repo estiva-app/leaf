@@ -1,6 +1,6 @@
 import { ownersOf, placeFilters, placeListing, type Listed, type OwnerOf, type Place } from '@estiva-app/conversation'
 import type { FolderSummary, ReadTopic } from '@estiva-app/interop'
-import { readFolders } from '../folders/workspace'
+import { heldFolders, readFolders } from '../folders/workspace'
 import { parseProfile, type SignedEvent } from '@estiva-app/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { queryAll, viewerPubkey } from '../relay/bridge'
@@ -94,7 +94,7 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read who is in an initiative.')
   const { keys: people, ownerOf } = await readDirectory()
-  const fronts = await frontsOf()
+  const fronts = await frontsOf(topics.map((topic) => topic.folder))
   const asked = topics.map((topic) => {
     const place = topicPlaceOf(topic, fronts)
     try {
@@ -120,11 +120,14 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
 
 /**
  * Each private team's front, mapped to its team: the pairing the relay signs on the team's `kind:39000` (SPEC §3), from
- * the team list Leaf already reads. A failed read maps nothing, and an Everyone topic then reads as before.
+ * the team list Leaf already holds; read again only when it names none of these topics' teams (not read yet, or a team
+ * made since). A failed read maps nothing, and an Everyone topic then reads as before.
  */
-async function frontsOf(): Promise<ReadonlyMap<string, string>> {
-  const folders = await readFolders().catch(() => [] as FolderSummary[])
-  return new Map(folders.flatMap((folder) => (folder.private && folder.front ? [[folder.front, folder.id] as const] : [])))
+async function frontsOf(folders: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  const knows = (list: readonly FolderSummary[]) => folders.every((id) => list.some((folder) => folder.id === id || folder.front === id))
+  const held = heldFolders()
+  const listed = held && knows(held) ? held : await readFolders().then(() => heldFolders() ?? [], () => [] as FolderSummary[])
+  return new Map(listed.flatMap((folder) => (folder.private && folder.front ? [[folder.front, folder.id] as const] : [])))
 }
 
 /**
@@ -144,7 +147,7 @@ function topicPlaceOf(topic: { address: string; folder: string }, fronts: Readon
 export async function readTopicPlace(topic: { address: string; folder: string }): Promise<{ listed: Listed[]; events: SignedEvent[] }> {
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read who is in an initiative.')
-  const place = topicPlaceOf(topic, await frontsOf())
+  const place = topicPlaceOf(topic, await frontsOf([topic.folder]))
   const { keys: people, ownerOf } = await readDirectory()
   const filters = (placeFilters(place, me, people) as Filter[]).filter((filter) => !(filter.kinds as number[]).includes(KIND_APP_DATA))
   const events = await queryAll(filters)
