@@ -107,6 +107,7 @@ import { knownName, useMentionPeople } from './people'
 import { useThreads } from './useThreads'
 import { useMarkRead } from './useMarkRead'
 import { useReportFailure } from '@/lib/failureReports'
+import { twinOf } from '@/concept/agentTwins'
 
 /** The newest of these comments, in ms; undefined when there are none. */
 function newestAt(items: readonly { at: number }[]): number | undefined {
@@ -617,7 +618,7 @@ function useEntry({ comment, names, now, nameOf, pictures, bots, page, viewer, o
   const named = (pubkey: string) => nameOf(pubkey) ?? names[pubkey]
   return {
     ...LEAF_WORDS,
-    author: { name: names[comment.by] ?? 'Someone', picture: pictures[comment.by], bot: bots[comment.by] },
+    author: twinOf(comment.by) ?? { name: names[comment.by] ?? 'Someone', picture: pictures[comment.by], bot: bots[comment.by] },
     time: whenOf(comment.at, now),
     at: comment.at,
     edited: comment.edited ? `Edited${comment.editedAt === undefined ? '' : ` ${inSentence(whenOf(comment.editedAt, now))}`}` : undefined,
@@ -947,7 +948,7 @@ function ThreadComment(props: ThreadProps) {
   const named = (pubkey: string) => people.nameOf(pubkey) ?? names[pubkey] ?? 'Someone'
   const last = thread.replies.at(-1)
   // Who replied, once each, for the replies row's faces.
-  const faces = [...new Set(thread.replies.map((r) => r.by))].map((by) => ({ name: names[by] ?? 'Someone', picture: pictures[by], bot: bots[by] }))
+  const faces = [...new Set(thread.replies.map((r) => r.by))].map((by) => twinOf(by) ?? { name: names[by] ?? 'Someone', picture: pictures[by], bot: bots[by] })
   const resolution = thread.resolution
   const card: CommentCardProps = {
     about: props.onTopic ? undefined : aboutOf(thread, where, editor),

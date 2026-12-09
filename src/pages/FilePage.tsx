@@ -37,6 +37,7 @@ import { useDirectory } from '../comments/people'
 import { exactly } from '../home/recent'
 import { viewerPubkey } from '../relay/bridge'
 import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
+import { twinOf } from '@/concept/agentTwins'
 
 /**
  * One file, opened from the tree or by its address. A document is written in place, and so is any file whose own
@@ -350,7 +351,7 @@ function DocumentView({
   )
   // Who is in it and its last edit (LED-6), in Leaf's words, the exact time in its tooltip. In a narrow window the last
   // edit heads the ⋯ menu; a file with no menu keeps it in the bar.
-  const edited = facts.lastEdit === undefined ? undefined : lastEditLine(facts.lastEdit, me, (pubkey) => directory[pubkey]?.displayName, now)
+  const edited = facts.lastEdit === undefined ? undefined : lastEditLine(facts.lastEdit, me, (pubkey) => (twinOf(pubkey) ? `${twinOf(pubkey)!.name} ✦` : directory[pubkey]?.displayName), now)
   const editedInMenu = narrow && own
   const time = edited && !editedInMenu ? { label: edited, exact: facts.lastEdit ? exactly(facts.lastEdit.at) : edited } : undefined
   async function addMembers(people: string[]): Promise<boolean> {

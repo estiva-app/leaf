@@ -43,6 +43,7 @@ import { useHeldTopics } from '../topics/topicReads'
 import { useReportFailure } from '@/lib/failureReports'
 import { listedInOf } from './DocumentMenu'
 import { archivedNoticeOf } from './archive'
+import { twinOf } from '@/concept/agentTwins'
 
 /**
  * A topic's page in Leaf (LTN-3), as the approved story draws it (estiva-ui `concept/cross-app-navigation`,
@@ -377,7 +378,11 @@ function FileRows({ files, label, directory }: { files: readonly ForeignObject[]
     const editor = file.changedBy ? directory[file.changedBy] : undefined
     const editorName = editor?.displayName
     // A page's person is who changed it last; a project's or an issue's, its owner.
-    const person = owner ? { name: owner.label, picture: owner.picture, bot: owner.bot } : kind === 'page' && editorName ? { name: editorName, picture: editor?.picture, bot: editor?.bot } : undefined
+    // Prototype (agent-as-its-person): a change made by someone's Claude is drawn as that person with the mark.
+    const changer = twinOf(file.changedBy)
+    const twin = kind === 'page' && !owner ? changer : undefined
+    const whoName = changer ? `${firstName(changer.name)} ✦` : editorName ? firstName(editorName) : undefined
+    const person = twin ? twin : owner ? { name: owner.label, picture: owner.picture, bot: owner.bot } : kind === 'page' && editorName ? { name: editorName, picture: editor?.picture, bot: editor?.bot } : undefined
     const line = kind === 'file' ? typeOf(file) : kind === 'issue' ? linked.subtitle : undefined
     return {
       id: row.id,
@@ -389,7 +394,7 @@ function FileRows({ files, label, directory }: { files: readonly ForeignObject[]
       status: status ? { label: status.label, colour: status.colour ?? 'muted' } : null,
       people: person ? { person } : null,
       progress: linked.done ?? null,
-      when: linked.updated ? (editorName ? `${firstName(editorName)}, ${linked.updated}` : linked.updated) : null,
+      when: linked.updated ? (whoName ? `${whoName}, ${linked.updated}` : linked.updated) : null,
     }
   })
   return <ItemList aria-label={label} rows={rows} />
