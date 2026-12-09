@@ -19,7 +19,7 @@ const relay = vi.hoisted(() => ({ events: [] as SignedEvent[] }))
 const matches = (e: SignedEvent, f: Record<string, unknown>) =>
   (!f.kinds || (f.kinds as number[]).includes(e.kind)) &&
   Object.entries(f).every(([k, v]) => !k.startsWith('#') || e.tags.some((t) => t[0] === k.slice(1) && (v as string[]).includes(t[1])))
-vi.mock('../relay/client', () => ({ relayClient: () => ({ watchFolders: () => ({ stop: () => {} }) }) }))
+vi.mock('../relay/client', () => ({ relayClient: () => ({ watchFolders: () => ({ stop: () => {} }), watch: () => ({ stop: () => {} }) }) }))
 vi.mock('../relay/bridge', () => ({
   query: vi.fn(async (filters: Record<string, unknown>[]) => relayAnswer(relay.events, filters, matches)),
   queryWithMatches: vi.fn(async () => ({ events: [], matches: {} })),

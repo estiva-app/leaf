@@ -15,6 +15,8 @@ import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../
 import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
 import { useLiveDocument } from '../document/useLiveDocument'
+import { PageHighlights } from '../document/PageHighlights'
+import { usePageHighlights } from '../document/usePageHighlights'
 import { writableFields, sharesText } from '../document/writable'
 import { outsideOf, privateRoomOf, readsLabel } from '../folders/privateRooms'
 import { isDocument, titleOf, typeOf } from '../folders/tree'
@@ -283,6 +285,7 @@ function DocumentView({
   }
   // The comments column (LEAF-5): it draws in the editor, and a block's handle starts a comment in it.
   const [editor, setEditor] = useState<Editor | null>(null)
+  const highlights = usePageHighlights(file.address)
   // Enter in the summary goes on into the text, on its first line: 'start' can be a selection, which opens the
   // format toolbar over the whole page when it is empty (Ship's HeaderEditing, ship#307).
   function toText() {
@@ -470,6 +473,7 @@ function DocumentView({
               onCommentOn={addressable && !locked ? commentOn : undefined}
               onCopyLink={addressable && linksBlocks ? copyBlockLink : undefined}
             />
+            <PageHighlights editor={editor} highlights={highlights} />
           </div>
         </Panel>
       </div>

@@ -20,6 +20,8 @@ vi.mock('../relay/client', () => ({
       live.listeners.push(listener)
       return { stop: () => void live.listeners.splice(live.listeners.indexOf(listener), 1) }
     },
+    // A read by filter (the page's highlights): none arrive here.
+    watch: () => ({ stop: () => {} }),
   }),
 }))
 /* Who is signed in: ME, unless a test signs out. */
