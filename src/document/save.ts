@@ -15,10 +15,10 @@ import {
   type ForeignObject,
   type WriteChangeResult,
 } from '@estiva-app/interop'
-import { KIND, addrToNaddr, addressToPointer, attachmentsInDocument, changeTypeTags, imetaTag, textAsksOf, toNostrSeconds, type PublishResult, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
-import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, type FileText } from '@estiva-app/conversation'
+import { KIND, addrToNaddr, addressToPointer, attachmentsInDocument, changeTypeTags, imetaTag, parseProfile, textAsksOf, toNostrSeconds, type PublishResult, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
+import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, personOfFrom, type FileText, type PersonOf } from '@estiva-app/conversation'
 import type { DocumentAsks } from '@estiva-app/ui/editor'
-import { changeWriter, publish, viewerPubkey } from '../relay/bridge'
+import { changeWriter, publish, query as relayQuery, viewerPubkey } from '../relay/bridge'
 import { holdWhileChanging } from '../relay/writeWait'
 import { isFileKind } from '../relay/fileReads'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
@@ -471,6 +471,28 @@ export async function saveCardChoice(
 }
 
 /**
+ * Whom each of these keys stands for, from their newest profiles: a person's
+ * agent its person (the NIP-OA tag protocol's `parseProfile` verifies), an
+ * agent nobody owns nobody, any other key itself. A read that fails reads every
+ * key as a person: the relay then refuses an agent's Add, and the next save
+ * that names it tries again.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/naming-a-persons-agent-places-its-person.md
+ */
+async function personOfKeys(keys: readonly string[]): Promise<PersonOf> {
+  if (keys.length === 0) return (key) => key
+  try {
+    const newest = new Map<string, SignedEvent>()
+    for (const event of await relayQuery([{ kinds: [0], authors: [...keys] }])) {
+      const held = newest.get(event.pubkey)
+      if (keys.includes(event.pubkey) && (!held || held.created_at < event.created_at)) newest.set(event.pubkey, event)
+    }
+    return personOfFrom([...newest.values()].map((event) => ({ ...parseProfile(event), pubkey: event.pubkey })))
+  } catch {
+    return (key) => key
+  }
+}
+
+/**
  * Save a file's text, and add each person it names whom the text it was
  * edited from did not, as the Add button does (SPEC §11.8). The save carries
  * no `p`: a typo fix names nobody new, so it adds nobody, and someone who left
@@ -490,7 +512,13 @@ export async function saveText(
   const result = pubkey && address && folder && isFileKind(address) ? await saveTextInOrder(pubkey, { ...file, address, folder }, saved, editedFrom) : await saveField(file, 'description', saved.content, saved.format, editedFrom)
   if (!result.ok || !pubkey || !address || !folder) return result.ok ? { ok: true, refused: [] } : result
   const named = peopleNamedInText(saved)
-  const people = [...new Set([...newlyNamedPeople(saved, editedFrom), ...unadded.filter((person) => named.has(person))])]
+  // A person's agent named is its person (CLAU-7): the keys are read for whom they stand, only when somebody may be added.
+  const asking = newlyNamedPeople(saved, editedFrom).length > 0 || unadded.length > 0
+  const personOf = asking ? await personOfKeys([...new Set([...named, ...peopleNamedInText(editedFrom), ...unadded])]) : (key: string) => key
+  const persons = new Set([...named].map(personOf))
+  // A refused Add is tried again by whom its key stands for now: an agent's key refused while its profile was unread retries as its person.
+  const retry = unadded.map(personOf).filter((person): person is string => !!person && persons.has(person))
+  const people = [...new Set([...newlyNamedPeople(saved, editedFrom, personOf), ...retry])]
     .filter((person) => person !== pubkey)
     .slice(0, MAX_MENTIONED_PEOPLE)
   const now = Date.now()

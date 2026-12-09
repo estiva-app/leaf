@@ -34,7 +34,8 @@ const profile = (pubkey: string, name: string) => event(0, pubkey, NOW - 100 * H
 vi.mock('../relay/bridge', () => ({
   viewerPubkey: () => ME,
   query: async (filters: { ids?: string[]; kinds?: number[]; authors?: string[]; '#a'?: string[]; '#A'?: string[]; '#d'?: string[] }[]) => {
-    if (filters[0]?.kinds?.[0] === 0) return [profile(ME, 'Jan M'), profile(MIKY, 'Miky'), profile(KAT, 'Katerina'), profile(JAN, 'Jana')]
+    if (filters[0]?.kinds?.[0] === 0)
+      return [profile(ME, 'Jan M'), profile(MIKY, 'Miky'), profile(KAT, 'Katerina'), profile(JAN, 'Jana'), event(0, 'f'.repeat(64), NOW - 100 * HOUR, [], JSON.stringify({ name: 'Claude (Jana)', bot: true }))]
     // The relay's answer to each filter, as it matches: the page's root by `d`, its changes by `a`, its comments by `A`.
     return held.filter((e) =>
       filters.some(
@@ -188,6 +189,20 @@ describe("a page's Members dialog", () => {
     expect(published[0].tags).toEqual(expect.arrayContaining([['a', ADDRESS], ['field', `member:${JAN}`], ['value', 'true'], ['h', FOLDER]]))
     // The pill behind the open dialog, read again.
     expect(await screen.findByRole('button', { name: '4 members', hidden: true })).toBeTruthy()
+  })
+
+  it("never offers a person's agent under Add members, since the relay never takes it as a member (CLAU-7)", async () => {
+    held = held.filter((e) => e.kind !== 1111)
+    held.push(event(1851, MIKY, NOW - 10 * 60_000, [['a', ADDRESS], ['field', `member:${ME}`], ['value', 'true'], ['h', FOLDER], ['p', ME]]))
+    const user = userEvent.setup()
+    show()
+    const dialog = await openMembers(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Add members' }))
+    await user.type(await screen.findByRole('combobox'), 'Jana')
+    // One read of the options offered (an option's text is its avatar's initials, then the name).
+    const offered = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')
+    expect(offered.some((text) => text.endsWith('Jana'))).toBe(true)
+    expect(offered.some((text) => text.includes('Claude'))).toBe(false)
   })
 
   it('leaves with a change the viewer signs, and the count goes down', async () => {
