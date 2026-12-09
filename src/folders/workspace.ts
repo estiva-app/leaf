@@ -44,7 +44,14 @@ export async function readFolders(read: QueryFn = query): Promise<FolderSummary[
   const every = await listFolders(read)
   // Which teams are private, before anything draws a link into one (PRI-5): every one, a team another lists included.
   rememberPrivateTeams(every)
+  held = every
   return topLevelFolders(every)
+}
+
+/** Every Folder as last read, nested ones too, for a read that only needs to know them (an Everyone topic's front, PRI-13); none until one lands. */
+let held: FolderSummary[] | undefined
+export function heldFolders(): FolderSummary[] | undefined {
+  return held
 }
 
 /** Each file's team (its `h`, `scopedTo`) remembered before it is drawn, so a link into a private team has no title (PRI-5). */

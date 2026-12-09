@@ -1,5 +1,6 @@
-import { ownersOf, placeFilters, placeListing, type Listed, type OwnerOf } from '@estiva-app/conversation'
-import type { ReadTopic } from '@estiva-app/interop'
+import { ownersOf, placeFilters, placeListing, type Listed, type OwnerOf, type Place } from '@estiva-app/conversation'
+import type { FolderSummary, ReadTopic } from '@estiva-app/interop'
+import { heldFolders, readFolders } from '../folders/workspace'
 import { parseProfile, type SignedEvent } from '@estiva-app/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { queryAll, viewerPubkey } from '../relay/bridge'
@@ -93,8 +94,9 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read who is in an initiative.')
   const { keys: people, ownerOf } = await readDirectory()
+  const fronts = await frontsOf(topics.map((topic) => topic.folder))
   const asked = topics.map((topic) => {
-    const place = { address: topic.address, team: topic.folder }
+    const place = topicPlaceOf(topic, fronts)
     try {
       const filters = (placeFilters(place, me, people) as Filter[]).filter((filter) => !(filter.kinds as number[]).includes(KIND_APP_DATA))
       return { topic, place, filters }
@@ -117,6 +119,27 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
 }
 
 /**
+ * Each private team's front, mapped to its team: the pairing the relay signs on the team's `kind:39000` (SPEC §3), from
+ * the team list Leaf already holds; read again only when it names none of these topics' teams (not read yet, or a team
+ * made since). A failed read maps nothing, and an Everyone topic then reads as before.
+ */
+async function frontsOf(folders: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  const knows = (list: readonly FolderSummary[]) => folders.every((id) => list.some((folder) => folder.id === id || folder.front === id))
+  const held = heldFolders()
+  const listed = held && knows(held) ? held : await readFolders().then(() => heldFolders() ?? [], () => [] as FolderSummary[])
+  return new Map(listed.flatMap((folder) => (folder.private && folder.front ? [[folder.front, folder.id] as const] : [])))
+}
+
+/**
+ * A topic as a place: its team, and for an Everyone topic stored on a private team's front, the front too, so the
+ * team's members and followers are listed among its people, as Peek and Ship list them (PRI-13; Miky, 9 Dec 2026).
+ */
+function topicPlaceOf(topic: { address: string; folder: string }, fronts: ReadonlyMap<string, string>): Place {
+  const team = fronts.get(topic.folder)
+  return team ? { address: topic.address, team, front: topic.folder } : { address: topic.address, team: topic.folder }
+}
+
+/**
  * Who one initiative lists, for its page's members pill, and its own events (as Ship's `readTopicPlace`, TOPI-8): the
  * same `placeListing` Explore counts with, and the events an Add needs to follow a leave. A failed read rejects.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-place-lists-who-chose-a-level-and-its-teams-members.md
@@ -124,7 +147,7 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
 export async function readTopicPlace(topic: { address: string; folder: string }): Promise<{ listed: Listed[]; events: SignedEvent[] }> {
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read who is in an initiative.')
-  const place = { address: topic.address, team: topic.folder }
+  const place = topicPlaceOf(topic, await frontsOf([topic.folder]))
   const { keys: people, ownerOf } = await readDirectory()
   const filters = (placeFilters(place, me, people) as Filter[]).filter((filter) => !(filter.kinds as number[]).includes(KIND_APP_DATA))
   const events = await queryAll(filters)
