@@ -21,6 +21,7 @@ import { APP_TITLE, ID_CONFIG, RELAY_URL } from './config'
 import { heldUnder, NewDocumentDialog, type NewDocumentUnder } from './folders/NewDocumentDialog'
 import { naddrOf } from './fileAddress'
 import { fileKey, findArchivedAt, findDocument, findFile, findFileAt, groupsOf, isDocument, titleOf } from './folders/tree'
+import { mayStartIn, privateRoomOf } from './folders/privateRooms'
 import { useTeamsRosters } from './folders/teamsYouAreIn'
 import { TeamMembers } from './folders/TeamMembers'
 import { rememberFileTeams } from './insideLinks'
@@ -205,7 +206,8 @@ function Frame() {
   const litUnder = useInitiativeLitUnder(topics, current, fileNow)
   useTabTitle(route.page === 'home' ? 'Home' : route.page === 'topics' ? 'Explore initiatives' : route.page === 'topic' ? null : onPage && !onPage.unreachable ? titleOf(onPage) : undefined)
   const summaries = (workspace.folders ?? []).map((f) => f.folder)
-  const takers = summaries.filter(takesNewDocuments)
+  // A private team you are outside of takes no new page from you, on its front or inside (PRI-8): it is not offered.
+  const takers = summaries.filter((f) => takesNewDocuments(f) && mayStartIn(f, yours))
   // ⌘K (KIN-5): one box for the whole app, about the page open when it was opened, hidden rather than thrown away while
   // it holds a sentence or an answer; the top bar's search opens it and carries its dot. New document, where a team takes one.
   // The story's "In Launch team": said when there is one team it can go in; with more, the dialog asks which.
@@ -221,8 +223,10 @@ function Frame() {
   const settled = workspace.folders !== null && !workspace.failed
   // Drawn rather than toasted: the sidebar's "could not be read", and a document made but not listed (PROD-5).
   useReportFailure(workspace.failed ? 'not-loaded' : unlisted ? 'not-added' : undefined)
-  const handoffFolder = handoff && settled ? takers.find((f) => f.id === handoff) : undefined
-  const refused = !!handoff && settled && !handoffFolder
+  // A private team waits for the teams you are in too, so New document never opens there and then closes on a refusal.
+  const handoffSettled = settled && (!summaries.find((f) => f.id === handoff)?.private || !!yours)
+  const handoffFolder = handoff && handoffSettled ? takers.find((f) => f.id === handoff) : undefined
+  const refused = !!handoff && handoffSettled && !handoffFolder
 
   const toldRefused = useRef(false)
   useEffect(() => {
@@ -241,19 +245,26 @@ function Frame() {
     if (newDocumentFolderOf(window.location.pathname, window.location.search)) replace('/')
   }
 
-  async function make(title: string, folder: string, summary: string): Promise<boolean> {
+  async function make(title: string, folder: string, summary: string, everyone: boolean): Promise<boolean> {
     // Made from a link: the document's page takes the link's place, so Back does not offer New document again.
     const go = handoff ? replace : navigate
-    const result = await createDocument({ folder, title, summary, parent: inside && { address: inside.address, folder: inside.folder } })
+    /*
+      The room it is made in and listed in (PRI-8): a private team's page for Everyone on the team's front, else the team.
+      Under a page on a front, the front's list too, so everyone who reads the page above finds it beneath it.
+    */
+    const team = summaries.find((f) => f.id === folder)
+    const room = inside ? (privateRoomOf(summaries, inside.folder)?.front ? inside.folder : folder) : everyone && team?.front ? team.front : folder
+    const result = await createDocument({ folder: room, title, summary, parent: inside && { address: inside.address, folder: inside.folder } })
     if (!result.ok && !result.made) {
-      showToast({ label: result.reason, type: 'error', failure: 'not-created' })
+      // A private team's refusal in the story's few words (PRI-1); elsewhere what Leaf has always said.
+      showToast({ label: team?.private ? `Couldn't create ${title}. Try again.` : result.reason, type: 'error', failure: 'not-created' })
       return false
     }
     // Its team known before its page opens, so a document made inside a private team opens at a link with no title (PRI-5).
-    rememberFileTeams([{ address: result.address, team: folder }])
+    rememberFileTeams([{ address: result.address, team: inside ? inside.folder : room }])
     if (!result.ok) {
-      const folderName = takers.find((f) => f.id === folder)?.name ?? 'its team'
-      setUnlisted({ address: result.address, folder, folderName })
+      const folderName = team?.name ?? 'its team'
+      setUnlisted({ address: result.address, folder: room, folderName })
       go(documentPath(dOf(result.address), title))
       return true
     }
@@ -273,7 +284,8 @@ function Frame() {
       showToast({ label: result.reason, type: 'error', failure: 'not-added' })
       return
     }
-    await workspace.reloadFolder(made.folder)
+    // Listed on a private team's front: the tree reads it with the team (PRI-8).
+    await workspace.reloadFolder(summaries.find((f) => f.front === made.folder)?.id ?? made.folder)
     setUnlisted(null)
   }
 
@@ -307,6 +319,7 @@ function Frame() {
         file={open?.file ?? byAddress.file}
         loading={reading || named.loading || byAddress.loading}
         folders={workspace.folders || workspace.failed ? summaries : undefined}
+        {...(yours ? { yours } : {})}
         onChanged={workspace.reloadFolder}
         onNewInside={(page, listedIn) =>
           page.address && page.folder && setMaking({ address: page.address, ref: page.ref, folder: page.folder, title: titleOf(page), listedIn })

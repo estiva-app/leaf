@@ -1,5 +1,5 @@
 import type { FolderSummary } from '@estiva-app/interop'
-import { EmptyState, Field, FormDialog, Select, Textarea, TextInput } from '@estiva-app/ui'
+import { EmptyState, Field, FormDialog, RadioGroup, Select, Textarea, TextInput } from '@estiva-app/ui'
 import { useState } from 'react'
 import { heldFields, releaseHeld, useHeldTyping } from '../auth/heldTyping'
 import { SummaryCount } from '../document/SummaryCount'
@@ -13,6 +13,9 @@ export interface NewDocumentUnder {
   title: string
   listedIn: string
 }
+
+/** Who reads a new page in a private team: its members, or everyone. */
+type Readers = 'team' | 'everyone'
 
 /** The page a held New document was open under, if its fields are all there: held text is read back from storage. */
 export function heldUnder(key: string): NewDocumentUnder | undefined {
@@ -46,12 +49,17 @@ export function NewDocumentDialog({
   defaultFolder?: string
   /** The page it is made under, held with the fields so the app reopens it there after a passkey trip. */
   under?: NewDocumentUnder
-  /** Resolves `true` when the dialog should close. `summary` is on one line, '' for none. */
-  onCreate: (title: string, folder: string, summary: string) => Promise<boolean>
+  /**
+   * Resolves `true` when the dialog should close. `summary` is on one line, '' for none. `everyone`: a private team's
+   * page the whole company reads, made on the team's front.
+   */
+  onCreate: (title: string, folder: string, summary: string, everyone: boolean) => Promise<boolean>
   onClose: () => void
 }) {
   // What was typed here when the sign-in last ended, back after the passkey tap (AUT-5).
-  const [held] = useState(() => heldFields<{ title: string; summary: string; folder: string }>(holdKey))
+  const [held] = useState(() => heldFields<{ title: string; summary: string; folder: string; readers?: string }>(holdKey))
+  // Who reads it in a private team (PRI-8), held with the rest so a passkey trip never turns Everyone back.
+  const [readers, setReaders] = useState<Readers>(held?.readers === 'everyone' ? 'everyone' : 'team')
   const [title, setTitle] = useState(held?.title ?? '')
   const [summary, setSummary] = useState(held?.summary ?? '')
   const long = summaryLength(summary) > SUMMARY_LIMIT
@@ -61,7 +69,7 @@ export function NewDocumentDialog({
     const first = held?.folder ?? defaultFolder
     return first && folders.some((f) => f.id === first) ? first : (folders[0]?.id ?? '')
   })
-  useHeldTyping(holdKey, () => (title.trim() || summary.trim() ? JSON.stringify({ title, summary, folder, under }) : undefined))
+  useHeldTyping(holdKey, () => (title.trim() || summary.trim() ? JSON.stringify({ title, summary, folder, under, readers }) : undefined))
   // Every way out lets go of what was held: Cancel, Escape, the ✕, and a create that went through.
   const close = () => {
     if (holdKey) releaseHeld(holdKey)
@@ -70,6 +78,12 @@ export function NewDocumentDialog({
   const trimmed = title.trim()
   const ready = !!trimmed && !!folder
   const where = folders.find((f) => f.id === folder)
+  /*
+    In a private team, who reads it: its members only, already chosen, or Everyone, on the team's front (PRI-8). Under a
+    page it asks nothing: the new page is in its parent's room, and its chip says which.
+    why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-private-team-has-a-front-room-and-an-inside-room.md
+  */
+  const asks = !under && !!where?.private && !!where.front
 
   return (
     <FormDialog
@@ -77,21 +91,18 @@ export function NewDocumentDialog({
       submitLabel="Create"
       busyLabel="Creating…"
       ready={ready}
-      onSubmit={() => onCreate(trimmed, folder, summaryText(summary))}
+      onSubmit={() => onCreate(trimmed, folder, summaryText(summary), asks && readers === 'everyone')}
       onClose={close}
     >
       {folders.length === 0 ? (
         <EmptyState scope="section" message="There is no team to put a document in yet." />
       ) : (
         <>
-          <p className="text-body-2 text-text-secondary">
-            {under ? `Everyone who can read ${under.title} can read it.` : `Everyone in ${where?.name ?? 'the team'} can read it.`}
-          </p>
           <Field label="Title">
             <TextInput value={title} onChange={(event) => setTitle(event.target.value)} placeholder="What is it about?" aria-label="Document title" autoFocus />
           </Field>
-          {/* Optional, as the short-summary story's SummaryField draws it: the helper until the text runs past 240, then the count and a taller box. */}
-          <Field label="Summary" helper={long ? undefined : 'One or two sentences. It shows under the title, in lists and on cards.'}>
+          {/* Optional: the count and a taller box once the text runs past 240. No helper line: create dialogs explain nothing (PRI-1). */}
+          <Field label="Summary">
             <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} placeholder="What is it for, in a sentence?" aria-label="Summary" className={long ? 'h-20' : 'h-16'} />
             <SummaryCount text={summary} />
           </Field>
@@ -105,8 +116,19 @@ export function NewDocumentDialog({
               />
             </Field>
           )}
+          {asks && where && (
+            <Field label="Who can see it">
+              <RadioGroup value={readers} onChange={setReaders} options={readersChoices(where.name ?? 'Team')} />
+            </Field>
+          )}
         </>
       )}
     </FormDialog>
   )
 }
+
+/** PRI-1's words, as Ship's New project and Peek's Start a topic say them: the team's members only, already chosen, or Everyone. */
+const readersChoices = (team: string): { value: Readers; label: string; description: string }[] => [
+  { value: 'team', label: `${team} only`, description: 'Only members see it.' },
+  { value: 'everyone', label: 'Everyone', description: 'Anyone can see it and comment.' },
+]

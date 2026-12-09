@@ -16,6 +16,7 @@ import { archivedLine, WAITING_LINE, type FileText } from '@estiva-app/conversat
 import { knownName } from '../comments/people'
 import { useLiveDocument } from '../document/useLiveDocument'
 import { writableFields, sharesText } from '../document/writable'
+import { outsideOf, privateRoomOf, readsLabel } from '../folders/privateRooms'
 import { isDocument, titleOf, typeOf } from '../folders/tree'
 import { FileKey, OpenIn, OwnerRow, openerOf } from './OwnerRow'
 import { useFileByAddress } from './useFileByAddress'
@@ -47,6 +48,7 @@ export function FilePage({
   file: listed,
   loading,
   folders,
+  yours,
   onChanged,
   onNewInside,
 }: {
@@ -54,6 +56,8 @@ export function FilePage({
   loading: boolean
   /** The Folders the sidebar read: where Move may put a page. */
   folders?: readonly FolderSummary[]
+  /** The teams the viewer is in, once read: someone outside a private team only comments on what it shares (PRI-8). */
+  yours?: ReadonlySet<string>
   /** A page was archived, unarchived or deleted from its menu: read its Folder again. */
   onChanged?: (folder: string) => void | Promise<void>
   /** Its menu's "New document inside": a new page under this one, listed in `listedIn` (LFB-8). */
@@ -94,7 +98,7 @@ export function FilePage({
       />
     )
   }
-  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} onChanged={onChanged} onNewInside={onNewInside} />
+  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} />
 }
 
 /** Now, in ms, moved on each minute: what "Edited 2 minutes ago" counts from. */
@@ -118,6 +122,7 @@ function DocumentView({
   comments,
   overview,
   folders,
+  yours,
   onChanged,
   onNewInside,
 }: {
@@ -127,6 +132,7 @@ function DocumentView({
   /** Whether the Overview is shown in the comments' place, and its button. */
   overview: Shown
   folders?: readonly FolderSummary[]
+  yours?: ReadonlySet<string>
   onChanged?: (folder: string) => void | Promise<void>
   onNewInside?: (page: ForeignObject, listedIn: string) => void
 }) {
@@ -149,6 +155,18 @@ function DocumentView({
   const setArchived = useSetArchived(file, listedIn, onChanged)
   // The team whose list holds it: the one chip after its name, as Peek draws a Ship or Leaf file (Katerina, 18 November, D7).
   const team = listedIn ? folders?.find((folder) => folder.id === listedIn)?.name : undefined
+  /*
+    In a private team the chip says who reads it, "Leadership · Everyone" or "Leadership only", by the room it is stored
+    in (PRI-1's stories). Someone outside the team, on what it shares, comments and resolves, and changes nothing of
+    the page itself: its title, summary, text, members and menu are a member's. Their own words stay theirs: a Ship
+    issue they filed keeps its title and text (the front record).
+    why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/on-a-private-teams-front-anyone-adds-and-only-its-members-change.md
+  */
+  const room = privateRoomOf(folders, file.folder)
+  const chip = room ? readsLabel(room.team.name, room.front) : team
+  const outside = !!outsideOf(folders, yours, file.folder)
+  // Their own words: another app's file they wrote (a Ship issue they filed). A Leaf page is the team's, its author's or not.
+  const shut = outside && (own || !(!!me && file.address?.split(':')[1] === me))
   // Every archived file shows the kit's notice, Peek's and Ship's, in the line's place (a3257366), once the file above
   // it is read. Another app's file too, with no Unarchive and no Open (Katerina, 4 November): the same card in every
   // app, and Leaf cannot unarchive another app's file. A Leaf page's offers Unarchive, or opens the page above it is
@@ -303,7 +321,7 @@ function DocumentView({
           title,
           editor,
           canComment: commentable,
-          canEdit: !locked && !!editor?.isEditable,
+          canEdit: !locked && !shut && !!editor?.isEditable,
           showComments: () => {
             if (!comments.open) comments.onOpenChange(true)
           },
@@ -317,7 +335,7 @@ function DocumentView({
             if (!comments.open) comments.onOpenChange(true)
             return true
           },
-          insert: (text: string, after: string | null) => insertBlock(editor, locked, text, after),
+          insert: (text: string, after: string | null) => insertBlock(editor, locked || shut, text, after),
         }
       : null,
   )
@@ -347,17 +365,17 @@ function DocumentView({
     <PageHeader
       title={title}
       after={
-        team || (opener && file.appName) ? (
+        chip || (opener && file.appName) ? (
           <>
             {/* Its team, the one chip, then Open, in Peek's order (Katerina, 17 November). The kit's TeamChip with no
                 link: Leaf has no team page (18 November). */}
-            {team && <TeamChip name={team} />}
+            {chip && <TeamChip name={chip} />}
             {opener && file.appName && <OpenIn opener={opener} appName={file.appName} />}
           </>
         ) : undefined
       }
       time={time}
-      members={<Members members={facts.members} me={me} directory={directory} readOnly={locked} onSetMine={setMine} onAdd={addMembers} />}
+      members={<Members members={facts.members} me={me} directory={directory} readOnly={locked || outside} onSetMine={setMine} onAdd={addMembers} />}
       actions={
         <Toolbar aria-label="Page actions" surface={false}>
           <ToolbarButton
@@ -379,6 +397,7 @@ function DocumentView({
           </ToolbarButton>
           {own && (
             <DocumentMenu
+              outside={shut}
               file={file}
               folders={folders}
               onChanged={onChanged}
@@ -412,7 +431,7 @@ function DocumentView({
                   value={title}
                   placeholder="Untitled"
                   label="Title"
-                  readOnly={locked || !writes.has('title')}
+                  readOnly={locked || shut || !writes.has('title')}
                   onCommit={rename}
                   onEnter={() => summaryEditor.current?.focus('start')}
                 />
@@ -424,7 +443,7 @@ function DocumentView({
                 value={summary}
                 onCommit={summarize}
                 onEnter={toText}
-                readOnly={locked || !writes.has('summary') || (cut && wholeNow === null)}
+                readOnly={locked || shut || !writes.has('summary') || (cut && wholeNow === null)}
               />
               </div>
             </div>
@@ -433,7 +452,7 @@ function DocumentView({
             {/* A page whose file above has no address to open keeps its line, so the way back is still named. */}
             {own && archive?.with && !aboveHref && fieldLine && <FieldLine tone="helper">{fieldLine}</FieldLine>}
             <LiveDocument
-              readOnly={locked}
+              readOnly={locked || shut}
               value={body?.value ?? ''}
               holdKey={opened.address ? `document:${opened.address}` : undefined}
               format={body?.format ?? 'marker'}

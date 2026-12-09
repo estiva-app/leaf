@@ -20,8 +20,12 @@ const openTeams = new Set<string>()
 const privateTeams = new Set<string>()
 
 /** The teams as read: which are open and which private. Added to what was read before, as a team never changes between the two (SPEC §3.3). */
-export function rememberPrivateTeams(teams: readonly { id: string; private?: boolean }[]): void {
-  for (const team of teams) (team.private ? privateTeams : openTeams).add(team.id)
+export function rememberPrivateTeams(teams: readonly { id: string; private?: boolean; front?: string }[]): void {
+  for (const team of teams) {
+    ;(team.private ? privateTeams : openTeams).add(team.id)
+    // A private team's front is read by everyone (PRI-8): a page on it keeps its title.
+    if (team.front) openTeams.add(team.front)
+  }
 }
 
 /** Files as read, each with its team: by address (`kind:pubkey:d`) or `d`. A file with no team is skipped. */
