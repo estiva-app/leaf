@@ -11,6 +11,8 @@ const WORDS: readonly HighlightWord[] = ['decision', 'update', 'insight', 'conce
 /** A highlight marked from a page: what it is called, its word, and its passages in the order they were added. */
 export interface PageHighlight {
   address: string
+  /** The team it is filed in, which may be another than its page's. */
+  team?: string
   title: string
   word: HighlightWord | null
   passages: Passage[]
@@ -35,9 +37,11 @@ export function highlightsOf(files: readonly FileFields[], pageId: string): Page
     const added = file.fields[SOURCES_FIELD]?.value
     const passages = (added !== undefined ? passagesOf(added) : undefined) ?? source.passages
     const word = valueOf(file, 'word') ?? ''
+    const team = file.root.tags.find((t) => t[0] === 'h')?.[1]
     return [
       {
         address: file.address,
+        ...(team ? { team } : {}),
         title: valueOf(file, 'title') ?? '',
         word: (WORDS as readonly string[]).includes(word) ? (word as HighlightWord) : null,
         passages,

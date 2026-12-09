@@ -9,7 +9,7 @@ import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import type { FileFields } from '@estiva-app/interop'
 import type { SignedEvent } from '@estiva-app/protocol'
-import { BlockId, CommentHighlights } from '@estiva-app/ui/editor'
+import { BlockId, PassageMarks } from '@estiva-app/ui/editor'
 import { PageHighlights } from './PageHighlights'
 import { highlightsOf, type PageHighlight } from './pageHighlights'
 
@@ -37,7 +37,7 @@ const TEXT = [paragraph('b1', 'We keep private notes out of the shared view.'), 
 function open(content = TEXT) {
   const holder = document.createElement('div')
   document.body.append(holder)
-  editor = new Editor({ element: holder, extensions: [StarterKit, BlockId, CommentHighlights], content: { type: 'doc', content } })
+  editor = new Editor({ element: holder, extensions: [StarterKit, BlockId, PassageMarks], content: { type: 'doc', content } })
   return editor
 }
 
@@ -60,16 +60,16 @@ describe('PageHighlights', () => {
   it('takes a button away when its passage is cut from the page, and brings it back on an undo', () => {
     const e = open()
     render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1']])]} />)
-    act(() => void e.commands.setContent({ type: 'doc', content: TEXT.slice(1) }, { emitUpdate: true }))
+    act(() => void e.commands.setContent({ type: 'doc', content: TEXT.slice(1) }, { emitUpdate: false }))
     expect(screen.queryByRole('button', { name: 'Open Notes stay private' })).toBeNull()
-    act(() => void e.commands.setContent({ type: 'doc', content: TEXT }, { emitUpdate: true }))
+    act(() => void e.commands.setContent({ type: 'doc', content: TEXT }, { emitUpdate: false }))
     expect(screen.getByRole('button', { name: 'Open Notes stay private' })).toBeTruthy()
   })
 
   it('keeps a highlight of two passages while one of them is left, drawn where that one starts', () => {
     const e = open()
     render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1'], ['b3']])]} />)
-    act(() => void e.commands.setContent({ type: 'doc', content: TEXT.slice(1) }, { emitUpdate: true }))
+    act(() => void e.commands.setContent({ type: 'doc', content: TEXT.slice(1) }, { emitUpdate: false }))
     expect(screen.getAllByRole('button', { name: 'Open Notes stay private' })).toHaveLength(1)
   })
 })

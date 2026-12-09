@@ -31,7 +31,8 @@ function blocksIn(editor: Editor): Set<string> {
   return ids
 }
 
-const open = (h: PageHighlight) => navigate(pagePath({ kind: 30852, address: h.address, title: h.title }))
+// Its team, so a highlight filed in a private team opens with no title in its link (PRI-5).
+const open = (h: PageHighlight) => navigate(pagePath({ kind: 30852, address: h.address, title: h.title, ...(h.team ? { scopedTo: h.team } : {}) }))
 
 /**
  * The highlights marked from a page, drawn on its text: each passage takes the comment's wash and an edge in its
@@ -54,9 +55,13 @@ export function PageHighlights({ editor, highlights }: { editor: Editor | null; 
       setPresent((was) => (was.size === now.size && [...now].every((id) => was.has(id)) ? was : now))
     }
     read()
-    editor.on('update', read)
+    // Every change of the text, someone else's save read in too, which the editor sets without an update.
+    const changed = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) read()
+    }
+    editor.on('transaction', changed)
     return () => {
-      editor.off('update', read)
+      editor.off('transaction', changed)
     }
   }, [editor])
   const items = useMemo<BlockMarginItem[]>(() => {

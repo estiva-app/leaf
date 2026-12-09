@@ -24,8 +24,8 @@ export function usePageHighlights(address: string | undefined): PageHighlight[] 
       .then((found) => {
         if (live) setRead({ pageId, highlights: found })
       })
-      // Nothing drawn is the page as it was before highlights: the text is all there.
-      .catch(() => {})
+      // Nothing drawn is the page as it was before highlights: the text is all there. The next change heard reads again.
+      .catch((error: unknown) => console.debug('[highlights] read failed', error))
     return () => {
       live = false
     }
@@ -35,10 +35,13 @@ export function usePageHighlights(address: string | undefined): PageHighlight[] 
   useEffect(() => {
     const client = relayClient()
     if (!pageId || !client) return
-    // Only what arrives from now: what came before is in the read above.
-    const since = Math.floor(Date.now() / 1000)
+    // From a minute back, not from now: a change made while the read above was on its way, or while this watch was
+    // being opened again for a new highlight, is heard rather than lost. What it hears twice only reads again.
+    const since = Math.floor(Date.now() / 1000) - 60
     const filters: Record<string, unknown>[] = [{ ...highlightsMarkedFromFilter([pageId]), since }]
-    if (ids) filters.push({ kinds: [CHANGE], '#O': ids.split(' '), since })
+    const all = ids ? ids.split(' ') : []
+    // At most 100 values to a filter, as the relay takes them.
+    for (let i = 0; i < all.length; i += 100) filters.push({ kinds: [CHANGE], '#O': all.slice(i, i + 100), since })
     let timer: ReturnType<typeof setTimeout> | undefined
     const seen = new Set<string>()
     const watch = client.watch(filters, (event) => {
