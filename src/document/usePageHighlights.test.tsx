@@ -11,7 +11,7 @@ import { usePageHighlights } from './usePageHighlights'
 const OWNER = 'a'.repeat(64)
 const PAGE = '11111111-1111-4111-8111-111111111111'
 const ADDRESS = `30842:${OWNER}:${PAGE}`
-const highlight = (d: string): PageHighlight => ({ address: `30852:${OWNER}:${d}`, title: d, word: 'decision', passages: [] })
+const highlight = (d: string): PageHighlight => ({ address: `30852:${OWNER}:${d}`, title: d, word: 'decision', passages: [], author: OWNER, createdAt: 1, prevs: { title: 'e'.repeat(64), word: 'e'.repeat(64), deleted: 'e'.repeat(64) } })
 
 /* The tab's one connection: each watch's filters and listener, in the order they were opened. */
 const live = vi.hoisted(() => ({ watches: [] as { filters: Record<string, unknown>[]; listener: (event: { id: string }) => void; stopped: boolean }[] }))

@@ -15,8 +15,8 @@ import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../
 import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
 import { useLiveDocument } from '../document/useLiveDocument'
-import { PageHighlights } from '../document/PageHighlights'
-import { usePageHighlights } from '../document/usePageHighlights'
+import { useHighlightsBeside } from '../document/useHighlightsBeside'
+import { HighlightOnItsPage } from './HighlightOnItsPage'
 import { writableFields, sharesText } from '../document/writable'
 import { outsideOf, privateRoomOf, readsLabel } from '../folders/privateRooms'
 import { isDocument, titleOf, typeOf } from '../folders/tree'
@@ -97,7 +97,7 @@ export function FilePage({
   if (!sharesText(file)) {
     if (reread.loading) return skeleton
     const opener = openerOf(file)
-    return (
+    const shown = (
       <EmptyState
         scope="page"
         icon={<KindIcon kind={thingKindOf(file.kind)} />}
@@ -105,6 +105,8 @@ export function FilePage({
         action={opener && file.appName ? { label: `Open in ${file.appName}`, onClick: () => window.open(opener, '_blank', 'noopener') } : undefined}
       />
     )
+    // A highlight marked from a Leaf page opens on it, beside its words (HIGH-4).
+    return file.kind === 30852 && file.address ? <HighlightOnItsPage key={file.address} address={file.address} fallback={shown} /> : shown
   }
   return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} />
 }
@@ -127,8 +129,8 @@ function useMinute(): number {
  */
 function DocumentView({
   opened,
-  comments,
-  overview,
+  comments: commentsColumn,
+  overview: overviewColumn,
   folders,
   yours,
   onChanged,
@@ -285,7 +287,34 @@ function DocumentView({
   }
   // The comments column (LEAF-5): it draws in the editor, and a block's handle starts a comment in it.
   const [editor, setEditor] = useState<Editor | null>(null)
-  const highlights = usePageHighlights(file.address)
+  // Its highlights (HIGH-4): drawn on the text, marked from it, and one opened beside it in the comments' place.
+  const marks = useHighlightsBeside(
+    {
+      address: file.address,
+      team: file.folder ?? '',
+      ...(folders?.find((folder) => folder.id === file.folder)?.name ? { teamName: folders.find((folder) => folder.id === file.folder)!.name } : {}),
+      savedText: body?.value ?? '',
+      readOnly: locked || shut,
+    },
+    editor,
+  )
+  // A highlight open beside the page holds the column: the comments and the Overview give way to it, and showing either
+  // puts it away (the approved "Open beside the page" story). Their own state stays as it was behind it.
+  const beside = !!marks.open
+  const comments: Shown = {
+    open: commentsColumn.open && !beside,
+    onOpenChange: (open) => {
+      if (open) marks.close()
+      commentsColumn.onOpenChange(open)
+    },
+  }
+  const overview: Shown = {
+    open: overviewColumn.open && !beside,
+    onOpenChange: (open) => {
+      if (open) marks.close()
+      overviewColumn.onOpenChange(open)
+    },
+  }
   // Enter in the summary goes on into the text, on its first line: 'start' can be a selection, which opens the
   // format toolbar over the whole page when it is empty (Ship's HeaderEditing, ship#307).
   function toText() {
@@ -472,8 +501,10 @@ function DocumentView({
               onEditor={setEditor}
               onCommentOn={addressable && !locked ? commentOn : undefined}
               onCopyLink={addressable && linksBlocks ? copyBlockLink : undefined}
+              onMarkAs={addressable && !locked && !shut && file.address ? marks.markAs : undefined}
             />
-            <PageHighlights editor={editor} highlights={highlights} />
+            {marks.drawn}
+            {marks.notice}
           </div>
         </Panel>
       </div>
@@ -498,6 +529,12 @@ function DocumentView({
       </div>
       {/* Its Overview, in the comments' place (ONE-5, step 5), as Ship's: drawn only while it is shown; the comments
           stay as they were behind it. */}
+      {marks.panel && (
+        <>
+          <Divider orientation="vertical" />
+          <div className="flex flex-none flex-col">{marks.panel}</div>
+        </>
+      )}
       {overview.open && (
         <>
           <Divider orientation="vertical" />

@@ -5,11 +5,11 @@
  * The queue is `@estiva-app/conversation`'s `createReadStateQueue` (TOPIC-3), the one Ship uses: one per tab, since a
  * slot is one replaceable blob per installation; the whole blob on every publish, read back from our own slot before
  * each one; debounced on marks. What stays here is Leaf's own: where its slot is kept, what it is called, and how it
- * reaches the relay. Leaf draws no unread yet, so there is no read half.
+ * reaches the relay. The read half is one thing: whether a highlight an agent marked on a page has been opened.
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-reply-is-read-only-when-its-thread-is-opened.md
  */
-import { READ_DWELL_MS, READ_STATE_PUBLISH_DEBOUNCE_MS, createReadStateQueue } from '@estiva-app/conversation'
+import { READ_DWELL_MS, READ_STATE_PUBLISH_DEBOUNCE_MS, createReadStateQueue, createSlotCache, fetchReadState } from '@estiva-app/conversation'
 import { nip44 } from '../auth/nip44'
 import { changeWriter, query, viewerPubkey } from './bridge'
 import { quietly } from './writeWait'
@@ -40,6 +40,24 @@ const queue = createReadStateQueue({
   sign: async (event) => quietly(await changeWriter.sign(event)),
   publish: (event) => changeWriter.publish(event),
 })
+
+// Each slot decrypted once per tab: a page read again asks Estiva ID only for a slot that changed.
+const slots = createSlotCache()
+
+/**
+ * What the person has read, every installation's slots merged with this tab's own marks (§11.1), for judging what is
+ * new to them: a highlight drawn fainter until opened (HIGH-4). Null when it cannot be judged — signed out, the relay
+ * not answering, or a slot that would not decrypt — so nothing is drawn as new on a guess (PEE-68).
+ */
+export async function readMarkers(): Promise<Record<string, number> | null> {
+  const pubkey = viewerPubkey()
+  if (!pubkey) return null
+  const fetched = await fetchReadState(query, pubkey, nip44, queue.identity(), Date.now(), undefined, slots).catch(() => null)
+  if (!fetched?.reachable || !fetched.complete) return null
+  const merged = { ...fetched.merged }
+  for (const [context, at] of Object.entries(queue.state().known)) merged[context] = Math.max(merged[context] ?? 0, at)
+  return merged
+}
 
 /** Publish what is pending now. */
 export function flushReadState(): Promise<void> {

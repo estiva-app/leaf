@@ -1,24 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Editor } from '@tiptap/core'
-import { IconAlertTriangle, IconBarrierBlock, IconBulb, IconHelpCircle, IconHighlight, IconNotebook, IconSquareCheck } from '@tabler/icons-react'
+import { IconHighlight } from '@tabler/icons-react'
 import { Button, IconButton, Menu, MenuItem } from '@estiva-app/ui'
 import { BlockMargin, setPassageMarks, type BlockMarginItem } from '@estiva-app/ui/editor'
-import { navigate, pagePath } from '../route'
-import { passageMarksOf, type HighlightWord, type PageHighlight } from './pageHighlights'
-
-/** Each word as a person reads it, its icon and its colour (Katerina's colours, 29 Nov; Miky, 16 Nov: Question and Blocker their own icons). */
-const WORD: Record<HighlightWord | 'highlight', { label: string; icon: (size: number) => ReactNode; text: string }> = {
-  insight: { label: 'Insight', icon: (s) => <IconBulb size={s} stroke={1.5} />, text: 'text-warning-default' },
-  question: { label: 'Question', icon: (s) => <IconHelpCircle size={s} stroke={1.5} />, text: 'text-warning-default' },
-  decision: { label: 'Decision', icon: (s) => <IconNotebook size={s} stroke={1.5} />, text: 'text-info-default' },
-  update: { label: 'Update', icon: (s) => <IconNotebook size={s} stroke={1.5} />, text: 'text-info-default' },
-  concern: { label: 'Concern', icon: (s) => <IconAlertTriangle size={s} stroke={1.5} />, text: 'text-error-default' },
-  blocker: { label: 'Blocker', icon: (s) => <IconBarrierBlock size={s} stroke={1.5} />, text: 'text-error-default' },
-  todo: { label: 'To-do', icon: (s) => <IconSquareCheck size={s} stroke={1.5} />, text: 'text-success-default' },
-  highlight: { label: 'Highlight', icon: (s) => <IconHighlight size={s} stroke={1.5} />, text: 'text-text-secondary' },
-}
-
-const wordOf = (h: PageHighlight) => WORD[h.word ?? 'highlight']
+import { passageMarksOf, type PageHighlight } from './pageHighlights'
+import { wordOf } from './MarkAs'
 
 /** The block ids the editor's text holds now. */
 function blocksIn(editor: Editor): Set<string> {
@@ -31,17 +17,25 @@ function blocksIn(editor: Editor): Set<string> {
   return ids
 }
 
-// Its team, so a highlight filed in a private team opens with no title in its link (PRI-5).
-const open = (h: PageHighlight) => navigate(pagePath({ kind: 30852, address: h.address, title: h.title, ...(h.team ? { scopedTo: h.team } : {}) }))
-
 /**
  * The highlights marked from a page, drawn on its text: each passage takes the comment's wash and an edge in its
- * word's colour, and the block where it starts a button in the margin that opens it. A block where several start has
- * one button, the highlight icon and how many, whose menu names each. A passage cut from the page is not drawn, and is
- * again when an undo brings it back.
+ * word's colour, and the block where it starts a button in the margin that opens it beside the page. A block where
+ * several start has one button, the highlight icon and how many, whose menu names each. A passage cut from the page is
+ * not drawn, and is again when an undo brings it back. An agent's mark the reader has not opened (`unopened`) is drawn
+ * faint, its button at half strength, until it is opened.
  */
-export function PageHighlights({ editor, highlights }: { editor: Editor | null; highlights: readonly PageHighlight[] }) {
-  const marks = useMemo(() => passageMarksOf(highlights), [highlights])
+export function PageHighlights({
+  editor,
+  highlights,
+  unopened,
+  onOpen,
+}: {
+  editor: Editor | null
+  highlights: readonly PageHighlight[]
+  unopened: ReadonlySet<string>
+  onOpen: (highlight: PageHighlight) => void
+}) {
+  const marks = useMemo(() => passageMarksOf(highlights, unopened), [highlights, unopened])
   useEffect(() => {
     if (editor && !editor.isDestroyed) setPassageMarks(editor, marks)
   }, [editor, marks])
@@ -71,23 +65,27 @@ export function PageHighlights({ editor, highlights }: { editor: Editor | null; 
       const starts = new Set(h.passages.flatMap((p) => ('comment' in p ? [] : p.blocks.filter((b) => present.has(b)).slice(0, 1))))
       for (const block of starts) at.set(block, [...(at.get(block) ?? []), h])
     }
-    return [...at].map(([blockId, here]) => ({ key: blockId, blockId, node: here.length === 1 ? <One highlight={here[0]} /> : <Several highlights={here} /> }))
-  }, [highlights, present])
+    return [...at].map(([blockId, here]) => ({
+      key: blockId,
+      blockId,
+      node: here.length === 1 ? <One highlight={here[0]!} faint={unopened.has(here[0]!.address)} onOpen={onOpen} /> : <Several highlights={here} onOpen={onOpen} />,
+    }))
+  }, [highlights, present, unopened, onOpen])
   return <BlockMargin editor={editor} items={items} />
 }
 
-/** One highlight's button: its word's icon, in its colour; hover says the word. */
-function One({ highlight }: { highlight: PageHighlight }) {
-  const word = wordOf(highlight)
+/** One highlight's button: its word's icon, in its colour, at half strength while unopened; hover says the word. */
+function One({ highlight, faint, onOpen }: { highlight: PageHighlight; faint: boolean; onOpen: (highlight: PageHighlight) => void }) {
+  const word = wordOf(highlight.word)
   return (
-    <IconButton variant="muted" tooltip={word.label} aria-label={`Open ${highlight.title || word.label}`} onClick={() => open(highlight)}>
-      <span className={`flex ${word.text}`}>{word.icon(16)}</span>
+    <IconButton variant="muted" tooltip={word.label} aria-label={`Open ${highlight.title || word.label}`} onClick={() => onOpen(highlight)}>
+      <span className={`flex ${word.text} ${faint ? 'opacity-50' : ''}`}>{word.icon(16)}</span>
     </IconButton>
   )
 }
 
 /** Several highlights starting in one block: the highlight icon and how many; its menu names each, with its word's icon. */
-function Several({ highlights }: { highlights: readonly PageHighlight[] }) {
+function Several({ highlights, onOpen }: { highlights: readonly PageHighlight[]; onOpen: (highlight: PageHighlight) => void }) {
   return (
     <Menu
       className="w-72"
@@ -101,7 +99,7 @@ function Several({ highlights }: { highlights: readonly PageHighlight[] }) {
       }
     >
       {highlights.map((h) => (
-        <MenuItem key={h.address} label={h.title || wordOf(h).label} leading={<span className={`flex ${wordOf(h).text}`}>{wordOf(h).icon(16)}</span>} onClick={() => open(h)} />
+        <MenuItem key={h.address} label={h.title || wordOf(h.word).label} leading={<span className={`flex ${wordOf(h.word).text}`}>{wordOf(h.word).icon(16)}</span>} onClick={() => onOpen(h)} />
       ))}
     </Menu>
   )

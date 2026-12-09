@@ -1,0 +1,89 @@
+import { openFile, writeChange, type WriteChangeResult } from '@estiva-app/interop'
+import { highlightChangeEvent, markHighlightEvent, type Passage } from '@estiva-app/protocol'
+import { changeWriter, publish, viewerPubkey } from '../relay/bridge'
+import { resolveQuery as query } from '../relay/manifests'
+import type { HighlightWord, PageHighlight } from './pageHighlights'
+
+/** The longest title a mark starts with: the passage's first words, which the notice lets you change. */
+const TITLE_MAX = 80
+
+/** A title from a passage's words: its first line, cut at a word under {@link TITLE_MAX}, with an ellipsis when cut. */
+export function titleFrom(words: string): string {
+  const line = words.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim()
+  if (line.length <= TITLE_MAX) return line
+  const cut = line.slice(0, TITLE_MAX)
+  const at = cut.lastIndexOf(' ')
+  return `${(at > TITLE_MAX / 2 ? cut.slice(0, at) : cut).trimEnd()}…`
+}
+
+/** A mark made: its address, its team, and its first record's id, which its first change follows. */
+export type MarkResult = { ok: true; address: string; team: string; id: string } | { ok: false; reason: string }
+
+/**
+ * Mark a passage of a page: a highlight's first record (`osnova.highlight`, SPEC §6.1), signed by whoever marks it,
+ * filed in the page's own team, with its word (none for a Highlight not sorted yet), a title from its words, and the
+ * passage pinned to the page's save it was marked on. It counts at once: no status, nothing to accept.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-highlight-is-made-on-one-side-and-used-on-the-other-and-only-the-using-app-answers-for-itself.md
+ */
+export async function markPassage(mark: { pageId: string; team: string; title: string; word: HighlightWord | null; passage: Passage }): Promise<MarkResult> {
+  const pubkey = viewerPubkey()
+  if (!pubkey) return { ok: false, reason: 'Sign in to mark it.' }
+  const d = crypto.randomUUID()
+  let event
+  try {
+    event = markHighlightEvent(
+      { d, team: mark.team, title: mark.title || 'Highlight', ...(mark.word ? { word: mark.word } : {}), sources: { file: mark.pageId, passages: [mark.passage] } },
+      Date.now(),
+    )
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) }
+  }
+  const result = await publish({ ...event, pubkey })
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'It was not marked. Try again.' }
+  return { ok: true, address: `30852:${pubkey}:${d}`, team: mark.team, id: result.eventId ?? '' }
+}
+
+/** A highlight's file, as `openFile` is asked for it. */
+function pointerOf(address: string): { kind: number; pubkey: string; d: string } {
+  const [kind, pubkey, ...d] = address.split(':')
+  return { kind: Number(kind), pubkey: pubkey!, d: d.join(':') }
+}
+
+/**
+ * One field of a highlight marked from a page, after the change it follows (SPEC §6.2): its title, its word (Sort
+ * as…), or `deleted`. Set again after a newer change, the later stands. A delete names `tell`, the people it is a line
+ * for, and places them on nothing.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-delete-names-the-people-it-tells-and-places-them-on-nothing.md
+ */
+export async function changeHighlight(
+  highlight: Pick<PageHighlight, 'address' | 'team' | 'prevs'>,
+  field: 'title' | 'word' | 'deleted',
+  value: string,
+  tell: readonly string[] = [],
+): Promise<WriteChangeResult> {
+  const pubkey = viewerPubkey()
+  if (!pubkey) return { ok: false, refused: 'Sign in to change it.' }
+  if (!highlight.team) return { ok: false, refused: 'This highlight can’t be changed from here.' }
+  const team = highlight.team
+  const pointer = pointerOf(highlight.address)
+  try {
+    return await writeChange({
+      field,
+      value,
+      prev: highlight.prevs[field],
+      build: (input) => ({
+        pubkey,
+        ...highlightChangeEvent(
+          { address: highlight.address, d: pointer.d, team, field, value: input.value, prev: input.prev, ...(field === 'deleted' && tell.length ? { tell } : {}) },
+          input.createdAtMs,
+        ),
+      }),
+      sign: changeWriter.sign,
+      publish: changeWriter.publish,
+      query,
+      current: async (asked) => (await openFile(query, pointer, { text: false }))?.fields[asked]?.event,
+    })
+  } catch (error) {
+    return { ok: false, refused: error instanceof Error ? error.message : String(error) }
+  }
+}

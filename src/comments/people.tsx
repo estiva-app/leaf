@@ -92,6 +92,12 @@ export function useMentionPeople(): { people: MentionPerson[]; nameOf: (pubkey: 
   )
 }
 
+/** Who each agent works for, from the page's read of every profile: `undefined` for a person, the owner for an agent. */
+export function useAgentOwners(): OwnerOf {
+  const found = usePeople()
+  return useMemo(() => ownersOf(found.profiles.values()), [found])
+}
+
 /** The workspace's people for a card's owner picker, read as `@` reads them. */
 export function useDirectory(): Record<string, DirectoryPerson> {
   const found = usePeople()

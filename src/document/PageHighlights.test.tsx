@@ -46,12 +46,15 @@ const highlight = (n: number, title: string, word: PageHighlight['word'], blocks
   title,
   word,
   passages: blocks.map((b) => ({ blocks: b, pin: PIN })),
+  author: 'c'.repeat(64),
+  createdAt: 1,
+  prevs: { title: PIN, word: PIN, deleted: PIN },
 })
 
 describe('PageHighlights', () => {
   it('puts a button where each highlight starts, and one with how many where two start in one block', () => {
     const e = open()
-    render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1']]), highlight(2, 'Desk first', 'insight', [['b2']]), highlight(3, 'Order', 'question', [['b2', 'b3']])]} />)
+    render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1']]), highlight(2, 'Desk first', 'insight', [['b2']]), highlight(3, 'Order', 'question', [['b2', 'b3']])]} unopened={new Set()} onOpen={() => {}} />)
     expect(screen.getByRole('button', { name: 'Open Notes stay private' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '2 highlights' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Open Desk first' })).toBeNull()
@@ -59,7 +62,7 @@ describe('PageHighlights', () => {
 
   it('takes a button away when its passage is cut from the page, and brings it back on an undo', () => {
     const e = open()
-    render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1']])]} />)
+    render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1']])]} unopened={new Set()} onOpen={() => {}} />)
     act(() => void e.commands.setContent({ type: 'doc', content: TEXT.slice(1) }, { emitUpdate: false }))
     expect(screen.queryByRole('button', { name: 'Open Notes stay private' })).toBeNull()
     act(() => void e.commands.setContent({ type: 'doc', content: TEXT }, { emitUpdate: false }))
@@ -68,7 +71,7 @@ describe('PageHighlights', () => {
 
   it('keeps a highlight of two passages while one of them is left, drawn where that one starts', () => {
     const e = open()
-    render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1'], ['b3']])]} />)
+    render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1'], ['b3']])]} unopened={new Set()} onOpen={() => {}} />)
     act(() => void e.commands.setContent({ type: 'doc', content: TEXT.slice(1) }, { emitUpdate: false }))
     expect(screen.getAllByRole('button', { name: 'Open Notes stay private' })).toHaveLength(1)
   })

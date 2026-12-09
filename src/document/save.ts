@@ -100,6 +100,17 @@ export function noteRead(file: Pick<ForeignObject, 'address' | 'prevs' | 'eventI
 }
 
 /**
+ * The save a passage marked now is pinned to (SPEC §6.1, `sources`): the change that saved `text`, as this tab last
+ * read or wrote it, else the page's current text change read afresh, else its first record (a page never changed).
+ */
+export async function savedTextId(address: string, text: string): Promise<string | undefined> {
+  const mine = held.get(address)?.texts.get(text)
+  if (mine) return mine
+  const file = await openFile(query, pointerOf(address), { text: true }).catch(() => null)
+  return file ? (file.fields[TEXT_FIELD]?.id ?? file.root.id) : undefined
+}
+
+/**
  * The closest archived file above an archived file, for the lines that name it (PEEKM-8): what its app calls it —
  * "project", "document", from its manifest's projection — and where it is unarchived: a Folder in Peek, Leaf's own
  * pages here (no app named, LED-4), anything else in its own app. Read through the tab's manifest cache,
