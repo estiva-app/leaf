@@ -65,9 +65,20 @@ describe('markPassage', () => {
     expect(result.ok && result.address).toBe(`30852:${ME}:${tag(event!, 'd')![1]}`)
   })
 
-  it('writes a Highlight not sorted yet with no word', async () => {
+  it('writes a Signal not sorted yet with no word', async () => {
     await markPassage({ pageId: PAGE, team: TEAM, title: 'Desk first', word: null, passage: { blocks: ['b2'], pin: PIN } })
     expect(sets(relay.sent[0]!).word).toBeUndefined()
+  })
+
+  it('titles a passage with no words of its own "Signal", never "Highlight", on the wire', async () => {
+    await markPassage({ pageId: PAGE, team: TEAM, title: '', word: null, passage: { blocks: ['b3'], pin: PIN } })
+    expect(sets(relay.sent[0]!).title).toBe('Signal')
+  })
+
+  it('tells the person in plain words when the mark cannot be made, not the shared package’s own wording', async () => {
+    const result = await markPassage({ pageId: PAGE, team: 'not-a-team-id', title: 'Desk first', word: null, passage: { blocks: ['b4'], pin: PIN } })
+    expect(result).toEqual({ ok: false, reason: 'It was not marked. Try again.' })
+    expect(relay.sent).toHaveLength(0)
   })
 })
 
