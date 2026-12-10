@@ -16,8 +16,8 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Mark as…: Highlight, a mark not sorted yet, then the seven words. */
+/** Mark as…: Signal, a mark not sorted yet, then the seven words. */
 export const MarkAs: Story = {}
 
-/** Sort as… on a Highlight not sorted yet: the seven words only. */
+/** Sort as… on a Signal not sorted yet: the seven words only. */
 export const SortAs: Story = { args: { sorting: true } }

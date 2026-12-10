@@ -33,11 +33,13 @@ export async function markPassage(mark: { pageId: string; team: string; title: s
   let event
   try {
     event = markHighlightEvent(
-      { d, team: mark.team, title: mark.title || 'Highlight', ...(mark.word ? { word: mark.word } : {}), sources: { file: mark.pageId, passages: [mark.passage] } },
+      { d, team: mark.team, title: mark.title || 'Signal', ...(mark.word ? { word: mark.word } : {}), sources: { file: mark.pageId, passages: [mark.passage] } },
       Date.now(),
     )
   } catch (error) {
-    return { ok: false, reason: error instanceof Error ? error.message : String(error) }
+    // The shared package's own words are for developers (and still say highlight); a person reads Leaf's.
+    console.debug('[signals] mark refused before sending', error)
+    return { ok: false, reason: 'It was not marked. Try again.' }
   }
   const result = await publish({ ...event, pubkey })
   if (!result.ok) return { ok: false, reason: result.reason ?? 'It was not marked. Try again.' }
@@ -78,7 +80,7 @@ export async function changeHighlight(
 ): Promise<WriteChangeResult> {
   const pubkey = viewerPubkey()
   if (!pubkey) return { ok: false, refused: 'Sign in to change it.' }
-  if (!highlight.team) return { ok: false, refused: 'This highlight can’t be changed from here.' }
+  if (!highlight.team) return { ok: false, refused: 'This signal can’t be changed from here.' }
   const team = highlight.team
   const pointer = pointerOf(highlight.address)
   try {

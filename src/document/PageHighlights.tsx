@@ -90,7 +90,7 @@ function Several({ highlights, onOpen }: { highlights: readonly PageHighlight[];
     <Menu
       className="w-72"
       trigger={
-        <Button variant="muted" size="small" aria-label={`${highlights.length} highlights`}>
+        <Button variant="muted" size="small" aria-label={`${highlights.length} signals`}>
           <span className="flex items-center gap-1 text-text-secondary">
             <IconHighlight size={16} stroke={1.5} />
             <span className="text-caption">{highlights.length}</span>

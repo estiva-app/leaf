@@ -116,7 +116,7 @@ describe("a topic's conversation in Leaf", () => {
       </ToastProvider>,
     )
     expect(await screen.findByText('No comments yet.')).toBeTruthy()
-    expect(screen.getByRole('textbox', { name: 'Comment on this highlight…' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Comment on this signal…' })).toBeTruthy()
     expect(screen.queryByText(/Comment on this document|Select words/)).toBeNull()
   })
 
