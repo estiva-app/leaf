@@ -81,6 +81,8 @@ const SHIP_KINDS = new Set([30850, 30851])
 export function openFile(address: string, title: string): void {
   const kind = kindOf(address)
   if (kind === KIND.DOCUMENT) return navigate(documentPath(dOf(address), title))
+  // A highlight opens here: beside its passage when it marks one, else as Leaf shows another app's file.
+  if (kind === 30852) return navigate(pagePath({ kind, address }))
   // A topic on Leaf's topic page, as a link to it opens; a space is Peek's, and opens there below.
   const here = thingKindOf(kind) === 'topic' ? topicOpener({ address, slots: { title: { value: title } } as ForeignObject['slots'] }) : undefined
   if (here) return navigate(here)

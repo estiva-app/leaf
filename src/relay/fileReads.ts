@@ -93,6 +93,8 @@ const SEARCHED: readonly (readonly [string, number])[] = [
   [PROJECT_TYPE, PROJECT_KIND],
   [ISSUE_TYPE, ISSUE_KIND],
   [DOCUMENT_TYPE, PAGE_KIND],
+  // Every highlight, found by its title: a Decision, a To-do, a passage marked in a page (HIGH-4, Miky 2026-12-10).
+  ['osnova.highlight', 30852],
 ]
 
 /**
