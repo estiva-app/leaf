@@ -38,3 +38,13 @@ describe('a Ship file chosen in Leaf’s ⌘K', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 })
+
+describe('a highlight chosen in Leaf’s ⌘K (HIGH-4)', () => {
+  it('opens in Leaf at its own address, which draws it beside its passage, even when its manifest names Ship', async () => {
+    read.openUrl = 'https://ship.estiva.app/o/naddr1highlight'
+    openFile(`30852:${'b'.repeat(64)}:6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f`, 'The Desk comes first')
+    await vi.waitFor(() => expect(pushState).toHaveBeenCalled())
+    expect(String(pushState.mock.calls[0]?.[2])).toMatch(/^\/o\/naddr1/)
+    expect(assign).not.toHaveBeenCalled()
+  })
+})
