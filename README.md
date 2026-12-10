@@ -82,3 +82,7 @@ Require the check `gate` before anything merges into `main`: a ruleset on `main`
 (Settings → Rules → Rulesets) with "Require status checks to pass", the check
 `gate`, and no one allowed to bypass it. Until then `npm run gates:status` shows
 UIG-6 as not done.
+
+## License
+
+[Apache-2.0](LICENSE). Copyright 2026 Estiva.
