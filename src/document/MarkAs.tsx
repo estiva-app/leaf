@@ -12,15 +12,17 @@ export const WORD: Record<HighlightWord | 'highlight', { label: string; icon: (s
   concern: { label: 'Concern', icon: (s) => <IconAlertTriangle size={s} stroke={1.5} />, text: 'text-error-default' },
   blocker: { label: 'Blocker', icon: (s) => <IconBarrierBlock size={s} stroke={1.5} />, text: 'text-error-default' },
   todo: { label: 'To-do', icon: (s) => <IconSquareCheck size={s} stroke={1.5} />, text: 'text-success-default' },
-  highlight: { label: 'Highlight', icon: (s) => <IconHighlight size={s} stroke={1.5} />, text: 'text-text-secondary' },
+  // What every app called a highlight is called a signal; the key and code names keep `highlight` until the name underneath moves.
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/what-every-app-called-a-highlight-is-called-a-signal.md
+  highlight: { label: 'Signal', icon: (s) => <IconHighlight size={s} stroke={1.5} />, text: 'text-text-secondary' },
 }
 
-/** A word's label, icon and colour; `null` is a Highlight not sorted yet. */
+/** A word's label, icon and colour; `null` is a Signal not sorted yet. */
 export const wordOf = (word: HighlightWord | null) => WORD[word ?? 'highlight']
 
 /**
  * The seven words in Mark as…'s order, in their colours' groups (Miky, 18 Nov): what sparks thinking, what to do, what
- * happened, what to handle. Highlight heads the menu, apart from them (Miky, 19 Nov; 9 Dec).
+ * happened, what to handle. Signal heads the menu, apart from them (Miky, 19 Nov; 9 Dec).
  */
 export const MARK_ORDER: readonly HighlightWord[] = ['insight', 'question', 'todo', 'decision', 'update', 'concern', 'blocker']
 
@@ -31,8 +33,8 @@ function WordRow({ word, onPick }: { word: HighlightWord | null; onPick: (word: 
 }
 
 /**
- * What Mark as… offers, as a menu's rows: Highlight (a mark not sorted yet), then the seven words. Sort as… on a
- * Highlight offers the seven only. No typed symbol beside a word: marking by typing is not built (Miky, 9 Dec).
+ * What Mark as… offers, as a menu's rows: Signal (a mark not sorted yet), then the seven words. Sort as… on a
+ * Signal offers the seven only. No typed symbol beside a word: marking by typing is not built (Miky, 9 Dec).
  */
 export function MarkWordRows({ onPick, sorting = false }: { onPick: (word: HighlightWord | null) => void; sorting?: boolean }) {
   return (
@@ -76,7 +78,8 @@ export interface JustMarked {
  */
 export function MarkedNotice({ marked, onTitle, onOpen, onClose }: { marked: JustMarked; onTitle: (title: string) => Promise<EditableTextAnswer>; onOpen: () => void; onClose: () => void }) {
   const w = wordOf(marked.word)
-  const what = marked.word ? `Marked as ${w.label}` : 'Highlighted'
+  // An unsorted signal reads "Marked in Design" (Miky, 10 Dec: the lean is built, Katerina reviews it after the release).
+  const what = marked.word ? `Marked as ${w.label}` : 'Marked'
   const line = marked.teamName ? `${what} in ${marked.teamName}` : what
   return (
     <div className="fixed bottom-4 left-4 z-50 w-96">

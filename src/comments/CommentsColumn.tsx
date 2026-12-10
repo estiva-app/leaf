@@ -1422,7 +1422,7 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
               // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
               <Box
                 key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}`}
-                placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : highlight ? 'Comment on this highlight…' : 'Comment on this document…'}
+                placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : highlight ? 'Comment on this signal…' : 'Comment on this document…'}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
                 people={people}

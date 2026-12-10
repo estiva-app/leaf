@@ -56,7 +56,7 @@ describe('PageHighlights', () => {
     const e = open()
     render(<PageHighlights editor={e} highlights={[highlight(1, 'Notes stay private', 'decision', [['b1']]), highlight(2, 'Desk first', 'insight', [['b2']]), highlight(3, 'Order', 'question', [['b2', 'b3']])]} unopened={new Set()} onOpen={() => {}} />)
     expect(screen.getByRole('button', { name: 'Open Notes stay private' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '2 highlights' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '2 signals' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Open Desk first' })).toBeNull()
   })
 
