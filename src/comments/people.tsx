@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { KIND_MEMBERSHIP_LIST, mentionablePeople, namedProfilesOf, ownersOf, rosterOf, type NamedProfile, type OwnerOf } from '@estiva-app/conversation'
-import { Avatar } from '@estiva-app/ui'
+import { Avatar, type AgentOf } from '@estiva-app/ui'
 import type { MentionPerson } from '@estiva-app/ui/editor'
 import { query, viewerPubkey } from '../relay/bridge'
 
@@ -96,6 +96,39 @@ export function useMentionPeople(): { people: MentionPerson[]; nameOf: (pubkey: 
 export function useAgentOwners(): OwnerOf {
   const found = usePeople()
   return useMemo(() => ownersOf(found.profiles.values()), [found])
+}
+
+/** Who a key's work is drawn as, when it is a person's agent: the person, with the agent on the mark. */
+export interface ShownAs {
+  name: string
+  picture?: string
+  agent: AgentOf
+  /** The person's key, as the agent's profile names its owner: "you" when it is the viewer's. */
+  person: string
+}
+
+/**
+ * A person's agent drawn as its person, from the profiles one read gave: the owner its profile names by a verified
+ * NIP-OA tag (SPEC §6.5), so no agent wears someone else's face. `undefined` for anyone who is not a person's agent,
+ * who keeps today's look. Until the person's profile is read, the agent's own name with the mark, never a blank face.
+ * As Peek's `authorShown` and Ship's `authorOf` draw it.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-persons-agent-is-with-them-wherever-they-are-and-is-never-a-member-beside-them.md
+ */
+export function shownAsOf(profiles: ReadonlyMap<string, NamedProfile>): (pubkey: string | undefined) => ShownAs | undefined {
+  return (pubkey) => {
+    const profile = pubkey ? profiles.get(pubkey) : undefined
+    if (!profile?.owner) return undefined
+    const agent: AgentOf = { name: profile.name }
+    const person = profiles.get(profile.owner)
+    if (!person) return { name: agent.name, agent, person: profile.owner }
+    return { name: person.name, ...(person.picture ? { picture: person.picture } : {}), agent, person: profile.owner }
+  }
+}
+
+/** {@link shownAsOf} from this page's read of every profile. */
+export function useShownAs(): (pubkey: string | undefined) => ShownAs | undefined {
+  const found = usePeople()
+  return useMemo(() => shownAsOf(found.profiles), [found])
 }
 
 /** The workspace's people for a card's owner picker, read as `@` reads them. */

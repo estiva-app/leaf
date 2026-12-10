@@ -31,11 +31,21 @@ function event(kind: number, pubkey: string, at: number, tags: string[][], conte
 const change = (by: string, at: number, field: string, value: string) => event(1851, by, at, [['a', ADDRESS], ['field', field], ['value', value], ['h', FOLDER]])
 const profile = (pubkey: string, name: string) => event(0, pubkey, NOW - 100 * HOUR, [], JSON.stringify({ name }))
 
+/* WHA-8: Ola's Claude, its profile naming Ola as owner in a NIP-OA tag Ola signed, as Estiva ID publishes it. */
+const { schnorr } = await import('@noble/curves/secp256k1')
+const { sha256 } = await import('@noble/hashes/sha256')
+const { bytesToHex, hexToBytes, utf8ToBytes } = await import('@noble/hashes/utils')
+const OLA_SECRET = hexToBytes('0f'.repeat(32))
+const OLA = bytesToHex(schnorr.getPublicKey(OLA_SECRET))
+const OLAS_CLAUDE = 'e'.repeat(64)
+const olasClaude = () =>
+  event(0, OLAS_CLAUDE, NOW - 100 * HOUR, [['auth', OLA, '', bytesToHex(schnorr.sign(sha256(utf8ToBytes(`nostr:agent-auth:${OLAS_CLAUDE}:`)), OLA_SECRET))]], JSON.stringify({ name: 'Claude (steered by Ola)', bot: true }))
+
 vi.mock('../relay/bridge', () => ({
   viewerPubkey: () => ME,
   query: async (filters: { ids?: string[]; kinds?: number[]; authors?: string[]; '#a'?: string[]; '#A'?: string[]; '#d'?: string[] }[]) => {
     if (filters[0]?.kinds?.[0] === 0)
-      return [profile(ME, 'Jan M'), profile(MIKY, 'Miky'), profile(KAT, 'Katerina'), profile(JAN, 'Jana'), event(0, 'f'.repeat(64), NOW - 100 * HOUR, [], JSON.stringify({ name: 'Claude (Jana)', bot: true }))]
+      return [profile(ME, 'Jan M'), profile(MIKY, 'Miky'), profile(KAT, 'Katerina'), profile(JAN, 'Jana'), event(0, 'f'.repeat(64), NOW - 100 * HOUR, [], JSON.stringify({ name: 'Claude (Jana)', bot: true })), profile(OLA, 'Ola'), olasClaude()]
     // The relay's answer to each filter, as it matches: the page's root by `d`, its changes by `a`, its comments by `A`.
     return held.filter((e) =>
       filters.some(
@@ -120,6 +130,28 @@ describe("a page's header", () => {
     held.push(change(ME, NOW - 5 * 60_000, 'summary', 'What we heard'))
     show()
     expect(await screen.findByText('Edited 5 minutes ago by you')).toBeTruthy()
+  })
+
+  it("names the person when their Claude edited it last, the sparkles naming the Claude (WHA-8)", async () => {
+    held.push(change(OLAS_CLAUDE, NOW - HOUR, 'description', 'Tidied'))
+    show()
+    const when = await screen.findByText(/Edited 1 hour ago by/)
+    await waitFor(() => expect(when.textContent).toBe('Edited 1 hour ago by Ola, by Claude (steered by Ola)'))
+  })
+
+  it("names the person with the sparkles in the ⋯ menu too, in a narrow window (WHA-8)", async () => {
+    const was = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      held.push(change(OLAS_CLAUDE, NOW - HOUR, 'description', 'Tidied'))
+      const user = userEvent.setup()
+      show()
+      await screen.findByRole('button', { name: /members$/ })
+      await user.click(screen.getByRole('button', { name: 'More' }))
+      expect(await screen.findByRole('menuitem', { name: 'Edited 1 hour ago by Ola, by Claude (steered by Ola)' })).toBeTruthy()
+    } finally {
+      window.matchMedia = was
+    }
   })
 
   it('says it was not edited when nothing but its making, a comment and an add are on the relay', async () => {

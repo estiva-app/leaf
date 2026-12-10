@@ -103,7 +103,7 @@ import { uploadFile } from '../relay/blobs'
 import { FileCard } from './CommentFiles'
 import { heldFields, releaseHeld, useHeldTyping } from '../auth/heldTyping'
 import { useOpenThreads } from '../launcher/openPage'
-import { knownName, useMentionPeople } from './people'
+import { knownName, useMentionPeople, useShownAs, type ShownAs } from './people'
 import { useThreads } from './useThreads'
 import { useMarkRead } from './useMarkRead'
 import { BoxReadersContext, useBoxReaders } from './readers'
@@ -284,6 +284,8 @@ function boxUnder(here: string | undefined, previous?: readonly string[], folded
 interface BoxPeople {
   people: readonly MentionPerson[]
   nameOf: (pubkey: string) => string | undefined
+  /** A person's agent drawn as its person (WHA-8); absent, everyone keeps their own face. */
+  shownAs?: (pubkey: string | undefined) => ShownAs | undefined
 }
 
 /**
@@ -497,6 +499,8 @@ interface EntryProps {
   names: Record<string, string>
   now: number
   nameOf: (pubkey: string) => string | undefined
+  /** A person's agent drawn as its person, with the mark (WHA-8). */
+  shownAs?: (pubkey: string | undefined) => ShownAs | undefined
   /** The author's face, from their profile; initials without one. */
   pictures: Record<string, string>
   /** The authors who are agents: their face is the robot. */
@@ -543,7 +547,7 @@ type Answer = { accepted: true } | { accepted: false; reason: unknown }
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/every-app-writes-and-reacts-with-one-shared-box.md
  */
-function useEntry({ comment, names, now, nameOf, pictures, bots, page, viewer, onReact, own, closed }: EntryProps): ConversationEntryProps {
+function useEntry({ comment, names, now, nameOf, shownAs, pictures, bots, page, viewer, onReact, own, closed }: EntryProps): ConversationEntryProps {
   const reactions = comment.reactions
   // A refused delete keeps the question open and says why, under it (the kit's `deleteRefused`).
   const [deleteRefused, setDeleteRefused] = useState<string>()
@@ -618,14 +622,15 @@ function useEntry({ comment, names, now, nameOf, pictures, bots, page, viewer, o
     }
     return Promise.all(runs.current.values()).then((answers) => answers.find((a) => !a.accepted) ?? { accepted: true })
   }
-  const named = (pubkey: string) => nameOf(pubkey) ?? names[pubkey]
+  // A reactor who is a person's agent is named as the person, the sparkles naming the agent (as Peek's tooltip).
+  const named = (pubkey: string) => shownAs?.(pubkey)?.name ?? nameOf(pubkey) ?? names[pubkey]
   return {
     ...LEAF_WORDS,
-    author: { name: names[comment.by] ?? 'Someone', picture: pictures[comment.by], bot: bots[comment.by] },
+    author: shownAs?.(comment.by) ?? { name: names[comment.by] ?? 'Someone', picture: pictures[comment.by], bot: bots[comment.by] },
     time: whenOf(comment.at, now),
     at: comment.at,
     edited: comment.edited ? `Edited${comment.editedAt === undefined ? '' : ` ${inSentence(whenOf(comment.editedAt, now))}`}` : undefined,
-    reactions: { reactions: shown, options: REACTION_OPTIONS, nameOf: (pubkey) => named(pubkey) ?? 'Someone', viewer, onToggle: onReact ? toggle : undefined },
+    reactions: { reactions: shown, options: REACTION_OPTIONS, nameOf: (pubkey) => named(pubkey) ?? 'Someone', agentOf: (pubkey) => shownAs?.(pubkey)?.agent, viewer, onToggle: onReact ? toggle : undefined },
     readOnly: closed,
     own: !!own,
     // The column holds it, so a sign-in ending can put it back (AUT-5).
@@ -931,7 +936,7 @@ function useThreadEntries({ thread, names, pictures, bots, now, people, page, vi
           onTyped: edits.onTyped,
         }
       : undefined
-  const entry = (c: CommentItem): EntryProps => ({ comment: c, names, now, nameOf: people.nameOf, pictures, bots, page, viewer, onReact: closed ? undefined : onReact, own: actionsOn(c), closed: !!closed })
+  const entry = (c: CommentItem): EntryProps => ({ comment: c, names, now, nameOf: people.nameOf, shownAs: people.shownAs, pictures, bots, page, viewer, onReact: closed ? undefined : onReact, own: actionsOn(c), closed: !!closed })
   return { scope, entry }
 }
 
@@ -951,7 +956,8 @@ function ThreadComment(props: ThreadProps) {
   const named = (pubkey: string) => people.nameOf(pubkey) ?? names[pubkey] ?? 'Someone'
   const last = thread.replies.at(-1)
   // Who replied, once each, for the replies row's faces.
-  const faces = [...new Set(thread.replies.map((r) => r.by))].map((by) => ({ name: names[by] ?? 'Someone', picture: pictures[by], bot: bots[by] }))
+  // A person and their Claude are two faces, plain and marked (Miky, WHA-4 kickoff).
+  const faces = [...new Set(thread.replies.map((r) => r.by))].map((by) => people.shownAs?.(by) ?? { name: names[by] ?? 'Someone', picture: pictures[by], bot: bots[by] })
   const resolution = thread.resolution
   const card: CommentCardProps = {
     about: props.onTopic ? undefined : aboutOf(thread, where, editor),
@@ -1197,7 +1203,9 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
   const all = useMemo(() => (kept ? [...(threads ?? []), { ...kept, root: null, replies: [], gone: 'deleted' as const }] : (threads ?? [])), [threads, kept])
   // Authors and reactors: "who reacted" names them too.
   const { names, pictures, bots } = useNames(all.flatMap((t) => commentsOf(t).flatMap((c) => [c.by, ...c.reactions.flatMap((r) => r.by)])))
-  const people = useMentionPeople()
+  const mentionPeople = useMentionPeople()
+  const shownAs = useShownAs()
+  const people = useMemo(() => ({ ...mentionPeople, shownAs }), [mentionPeople, shownAs])
   const page = useMemo(() => all.flatMap(commentsOf), [all])
   const pageScope = useMemo(() => ({ here: page, rest: [] }), [page])
   // The files the comments name, read once per tab as the page's own chips are.

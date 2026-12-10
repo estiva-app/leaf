@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import type { Failure } from '@estiva-app/platform'
 import type { FolderSummary, ForeignObject } from '@estiva-app/interop'
 import { IconDotsVertical } from '@tabler/icons-react'
@@ -77,7 +77,7 @@ export function DocumentMenu({
   /** "New document inside": open New document under this page, in the Folder listing it (LFB-8). */
   onNewInside?: (listedIn: string) => void
   /** A line drawn first and not chosen: the last edit, in a narrow window. */
-  heading?: string
+  heading?: string | ReactElement
   /** Someone outside a private team, on a page it shares: Copy link only, the rest is a member's (PRI-8). */
   outside?: boolean
 }) {
@@ -204,7 +204,8 @@ export function DocumentMenu({
         align="right"
       >
         {/* A narrow window: the last edit leaves the bar and heads the menu, as the LED-1 prototype draws it. */}
-        {heading && <MenuItem label={heading} disabled />}
+        {/* By someone's Claude, the name carries the sparkles (WHA-8): words, not a plain label. */}
+        {heading && (typeof heading === 'string' ? <MenuItem label={heading} disabled /> : <MenuItem disabled>{heading}</MenuItem>)}
         {heading && <MenuSeparator />}
         {/* As Peek's "New topic inside" (Miky, LFB-8 kickoff): not on an archived page, which takes nothing new, and only
             where the Folder listing it takes a document, so the new page draws beneath it there. A page with no address

@@ -399,6 +399,38 @@ describe("an initiative's rows, in Ship's four columns (Katerina, 23 November: \
     expect(projectCells[2]?.querySelector('[aria-label="Ana Duarte"]')).not.toBeNull()
   })
 
+  it("draws a page someone's Claude changed last as that person: their face with the mark, and their name with the sparkles (WHA-8)", async () => {
+    const { TopicPageView } = await import('./TopicPage')
+    const { schnorr } = await import('@noble/curves/secp256k1')
+    const { sha256 } = await import('@noble/hashes/sha256')
+    const { bytesToHex, hexToBytes, utf8ToBytes } = await import('@noble/hashes/utils')
+    // Ola's Claude, its profile naming Ola as owner in a NIP-OA tag Ola signed, as Estiva ID publishes it.
+    const olaSecret = hexToBytes('0e'.repeat(32))
+    const ola = bytesToHex(schnorr.getPublicKey(olaSecret))
+    const claude = '9'.repeat(64)
+    const auth = ['auth', ola, '', bytesToHex(schnorr.sign(sha256(utf8ToBytes(`nostr:agent-auth:${claude}:`)), olaSecret))]
+    held.push(
+      sign({ kind: 0, pubkey: ola, created_at: 1_700_000_000, tags: [], content: JSON.stringify({ name: 'Ola Nordmann' }) }),
+      sign({ kind: 0, pubkey: claude, created_at: 1_700_000_000, tags: [auth], content: JSON.stringify({ name: 'Claude (steered by Ola)', bot: true }) }),
+    )
+    const notes = { ...file(30842, 'Launch notes'), changedBy: claude, changedAt: Math.floor(Date.now() / 1000) - 7200 } as ForeignObject
+    render(
+      <TooltipProvider>
+        <ToastProvider>
+          <TopicPageView
+            state={{ address: `30840:${MIKY}:launch`, title: 'Launch', folder: HQ, archived: false, space: false, files: { live: [notes], archived: [], looks: new Map() } }}
+            directory={{}}
+            comments={{ open: false, onOpenChange: () => {} }}
+            onRetry={() => {}}
+          />
+        </ToastProvider>
+      </TooltipProvider>,
+    )
+    const cells = () => [...screen.getByRole('link', { name: /^Launch notes/ }).closest('[role="row"]')!.querySelectorAll('[role="cell"]')]
+    await waitFor(() => expect(cells()[4]?.textContent).toMatch(/^Ola, by Claude \(steered by Ola\), /))
+    expect(cells()[2]?.querySelector('[aria-label^="Ola Nordmann"]')).not.toBeNull()
+  })
+
   describe('who is in it: the members pill in the bar, as on Ship’s initiative page (Katerina, 23 November)', () => {
     /** You in it already: your own member change on the initiative, held before the page opens. */
     const joined = (d: string) =>
