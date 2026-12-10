@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { IconLayoutSidebarRight, IconMessage, IconMessageOff } from '@tabler/icons-react'
-import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
+import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
 import { InlineText, type InlineTextHandle } from '@estiva-app/ui/editor'
 import { CommentsColumn, heldComments, holdCommentDraft } from '../comments/CommentsColumn'
@@ -32,8 +32,8 @@ import { FileTopicsOf, takesInitiatives } from './FileTopics'
 import { archivedNoticeOf, deletedNoticeOf } from './archive'
 import { navigate } from '../route'
 import { Members } from './Members'
-import { lastEditLine, setMember, useFileFacts } from '../document/fileFacts'
-import { useDirectory } from '../comments/people'
+import { editedWhen, lastEditLine, setMember, useFileFacts, whoEdited } from '../document/fileFacts'
+import { useDirectory, useShownAs } from '../comments/people'
 import { exactly } from '../home/recent'
 import { viewerPubkey } from '../relay/bridge'
 import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
@@ -153,6 +153,7 @@ function DocumentView({
   const narrow = useNarrow()
   const now = useMinute()
   const me = viewerPubkey()
+  const shownAs = useShownAs()
   const own = isDocument(file)
   const writes = writableFields(file)
   // Any file archived, itself or with the closest archived file above it at any depth (interop's walk, PEEKM-2), Leaf's
@@ -380,9 +381,19 @@ function DocumentView({
   )
   // Who is in it and its last edit (LED-6), in Leaf's words, the exact time in its tooltip. In a narrow window the last
   // edit heads the ⋯ menu; a file with no menu keeps it in the bar.
-  const edited = facts.lastEdit === undefined ? undefined : lastEditLine(facts.lastEdit, me, (pubkey) => directory[pubkey]?.displayName, now)
+  const nameOf = (pubkey: string) => directory[pubkey]?.displayName
+  // A last edit by someone's Claude names its person, with the sparkles naming the agent (WHA-8).
+  const editedBy = facts.lastEdit ? shownAs(facts.lastEdit.by) : undefined
+  const edited =
+    facts.lastEdit === undefined ? undefined : facts.lastEdit && editedBy ? (
+      <>
+        {editedWhen(facts.lastEdit.at, now)} by <NameWithAgent name={whoEdited(editedBy.person, me, (pubkey) => nameOf(pubkey) ?? editedBy.name)} agent={editedBy.agent} />
+      </>
+    ) : (
+      lastEditLine(facts.lastEdit, me, nameOf, now)
+    )
   const editedInMenu = narrow && own
-  const time = edited && !editedInMenu ? { label: edited, exact: facts.lastEdit ? exactly(facts.lastEdit.at) : edited } : undefined
+  const time = edited && !editedInMenu ? { label: edited, exact: facts.lastEdit ? exactly(facts.lastEdit.at) : lastEditLine(null, me, nameOf, now) } : undefined
   async function addMembers(people: string[]): Promise<boolean> {
     const answers = await Promise.all(people.map((person) => setMember(file, person, true)))
     facts.reread()

@@ -62,9 +62,18 @@ export function lastEditOf(
  */
 export function lastEditLine(edit: LastEdit | null, me: string | null, nameOf: (pubkey: string) => string | undefined, now: number): string {
   if (!edit) return 'Not edited since it was made'
-  const when = whenOf(edit.at, now)
-  const who = edit.by === me ? 'you' : (nameOf(edit.by) ?? 'someone')
-  return `Edited ${when.charAt(0).toLowerCase()}${when.slice(1)} by ${who}`
+  return `${editedWhen(edit.at, now)} by ${whoEdited(edit.by, me, nameOf)}`
+}
+
+/** "Edited 2 hours ago": the last edit's words before "by". */
+export function editedWhen(at: number, now: number): string {
+  const when = whenOf(at, now)
+  return `Edited ${when.charAt(0).toLowerCase()}${when.slice(1)}`
+}
+
+/** Who the last edit names: "you", their name, or "someone" with no profile. */
+export function whoEdited(by: string, me: string | null, nameOf: (pubkey: string) => string | undefined): string {
+  return by === me ? 'you' : (nameOf(by) ?? 'someone')
 }
 
 /**

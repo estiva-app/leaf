@@ -222,6 +222,24 @@ describe('the comments column', () => {
     expect(robot(/Written by a person/)).toBe(false)
   })
 
+  it("draws a comment by someone's Claude as that person, with the mark on their face and the sparkles naming the Claude (WHA-8)", async () => {
+    const { schnorr } = await import('@noble/curves/secp256k1')
+    const { sha256 } = await import('@noble/hashes/sha256')
+    const { bytesToHex, hexToBytes, utf8ToBytes } = await import('@noble/hashes/utils')
+    // Ola's Claude, its profile naming Ola as owner in a NIP-OA tag Ola signed, as Estiva ID publishes it. Keys no other test reads.
+    const olaSecret = hexToBytes('0d'.repeat(32))
+    const OLA = bytesToHex(schnorr.getPublicKey(olaSecret))
+    const CLAUDE = '4'.repeat(64)
+    const auth = ['auth', OLA, '', bytesToHex(schnorr.sign(sha256(utf8ToBytes(`nostr:agent-auth:${CLAUDE}:`)), olaSecret))]
+    const claude: SignedEvent = { ...profile(CLAUDE, 'Claude (steered by Ola)'), tags: [auth], content: JSON.stringify({ name: 'Claude (steered by Ola)', bot: true }) }
+    const byClaude: SignedEvent = { ...comment([], 'Tidied the plan'), id: '4'.repeat(64), pubkey: CLAUDE }
+    await open([roster, claude, profile(OLA, 'Ola'), byClaude])
+    const card = () => entries().find((c) => /Tidied the plan/.test(c.textContent ?? ''))
+    await waitFor(() => expect(card()?.textContent).toContain('Ola, by Claude (steered by Ola)'))
+    // Two sparkles: the mark on Ola's face and the one after her name.
+    expect(card()?.querySelectorAll('svg.tabler-icon-sparkles').length).toBe(2)
+  })
+
   it('draws a second-level item in a comment nested under the item above it, as the box wrote it', async () => {
     await open([comment([], '- Agenda\n  - budget\n- Next')])
     await waitFor(() => expect(document.querySelector('[data-conversation-item] li')).not.toBeNull())

@@ -9,6 +9,7 @@ import {
   ItemList,
   ListSection,
   KindIcon,
+  NameWithAgent,
   NoAccessNotice,
   PageHeader,
   Panel,
@@ -33,7 +34,7 @@ import { useLinkWords } from '../linkWords'
 import { useTabTitle } from '../tabTitle'
 import { isSiblingHost, topicPath } from '../topics/topicLinks'
 import { useTopicPage, type TopicPageState } from '../topics/useTopicPage'
-import { useDirectory } from '../comments/people'
+import { useDirectory, useShownAs } from '../comments/people'
 import { Members } from './Members'
 import { heldTopics, loadTopics } from '../document/fileTopics'
 import { viewerPubkey } from '../relay/bridge'
@@ -367,6 +368,7 @@ const firstName = (name: string) => name.split(' ')[0] ?? name
 function FileRows({ files, label, directory }: { files: readonly ForeignObject[]; label: string; directory: Record<string, LinkedProfile> }) {
   // A row's link takes its word from the manifests, drawn again once they are read (LIN-5).
   const { words } = useLinkWords()
+  const shownAs = useShownAs()
   const rows = files.map((file): ItemListRow => {
     const row = rowOf(file, words)
     const kind = kindOf(file)
@@ -376,8 +378,18 @@ function FileRows({ files, label, directory }: { files: readonly ForeignObject[]
     // Who changed it last, as the directory names them; a key the directory does not name says only when.
     const editor = file.changedBy ? directory[file.changedBy] : undefined
     const editorName = editor?.displayName
+    // A change by someone's Claude names its person with the sparkles, and a page's face is theirs with the mark; an
+    // owner or assignee keeps today's look until stage 3 (WHA-8; Miky, 9 Dec).
+    const changer = shownAs(file.changedBy)
     // A page's person is who changed it last; a project's or an issue's, its owner.
-    const person = owner ? { name: owner.label, picture: owner.picture, bot: owner.bot } : kind === 'page' && editorName ? { name: editorName, picture: editor?.picture, bot: editor?.bot } : undefined
+    const person = owner
+      ? { name: owner.label, picture: owner.picture, bot: owner.bot }
+      : kind === 'page' && changer
+        ? changer
+        : kind === 'page' && editorName
+          ? { name: editorName, picture: editor?.picture, bot: editor?.bot }
+          : undefined
+    const who = changer ? <NameWithAgent name={firstName(changer.name)} agent={changer.agent} /> : editorName ? firstName(editorName) : undefined
     const line = kind === 'file' ? typeOf(file) : kind === 'issue' ? linked.subtitle : undefined
     return {
       id: row.id,
@@ -389,7 +401,7 @@ function FileRows({ files, label, directory }: { files: readonly ForeignObject[]
       status: status ? { label: status.label, colour: status.colour ?? 'muted' } : null,
       people: person ? { person } : null,
       progress: linked.done ?? null,
-      when: linked.updated ? (editorName ? `${firstName(editorName)}, ${linked.updated}` : linked.updated) : null,
+      when: linked.updated ? (typeof who === 'string' ? `${who}, ${linked.updated}` : who ? <>{who}, {linked.updated}</> : linked.updated) : null,
     }
   })
   return <ItemList aria-label={label} rows={rows} />
