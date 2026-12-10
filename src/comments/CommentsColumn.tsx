@@ -623,7 +623,12 @@ function useEntry({ comment, names, now, nameOf, shownAs, pictures, bots, page, 
     return Promise.all(runs.current.values()).then((answers) => answers.find((a) => !a.accepted) ?? { accepted: true })
   }
   // A reactor who is a person's agent is named as the person, the sparkles naming the agent (as Peek's tooltip).
-  const named = (pubkey: string) => shownAs?.(pubkey)?.name ?? nameOf(pubkey) ?? names[pubkey]
+  // Your own Claude is "you", as the kit names you, the sparkles after it (Peek's call, WHA-4).
+  const personOf = (shown: ShownAs) => (shown.person === viewer ? 'you' : shown.name)
+  const named = (pubkey: string) => {
+    const shown = shownAs?.(pubkey)
+    return shown ? personOf(shown) : (nameOf(pubkey) ?? names[pubkey])
+  }
   return {
     ...LEAF_WORDS,
     author: shownAs?.(comment.by) ?? { name: names[comment.by] ?? 'Someone', picture: pictures[comment.by], bot: bots[comment.by] },
