@@ -48,7 +48,9 @@ export function Members({
   const keys = [...members.keys()].sort((a, b) => Number(b === me) - Number(a === me) || named(a).localeCompare(named(b)))
   const rolesOf = (pubkey: string) => roles.filter((r) => r.pubkey === pubkey).map((r) => r.role)
   // Whoever holds a part but has left, after the rest, so a missed message has its reason on screen (as Ship's).
-  const left = [...new Set(roles.map((r) => r.pubkey))].filter((pubkey) => !members.has(pubkey)).sort((a, b) => named(a).localeCompare(named(b)))
+  // An agent holding a part is never a row: its person stands for it in Members (NOA-4).
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-persons-agent-is-with-them-wherever-they-are-and-is-never-a-member-beside-them.md
+  const left = [...new Set(roles.map((r) => r.pubkey))].filter((pubkey) => !members.has(pubkey) && !directory[pubkey]?.bot).sort((a, b) => named(a).localeCompare(named(b)))
   const rows: MembersDialogMember[] = [
     ...keys.map((pubkey) => ({
       id: pubkey,
