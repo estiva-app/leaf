@@ -1,13 +1,59 @@
-import { useState, type RefObject } from 'react'
+import { useState, type ReactNode, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { IconTrash, IconX } from '@tabler/icons-react'
-import { Button, Chip, Divider, EditableText, IconButton, Menu, Panel, QuotedLine, type ChipType, type EditableTextAnswer } from '@estiva-app/ui'
+import { Button, Chip, Divider, EditableText, IconButton, Link, Menu, Panel, QuotedLine, type ChipType, type EditableTextAnswer } from '@estiva-app/ui'
 import { passagePlace, quoteText } from '@estiva-app/ui/editor'
 import type { Passage } from '@estiva-app/protocol'
 import { CommentsColumn } from '../comments/CommentsColumn'
 import { MarkWordRows, wordOf } from './MarkAs'
 import { whenOf } from '../home/recent'
 import { toneOf, type HighlightWord, type PageHighlight } from './pageHighlights'
+import type { SignalUse } from './signalUses'
+
+/** Names joined as a sentence says them: "A", "A and B", "A, B and C". */
+function joined(parts: ReactNode[]): ReactNode[] {
+  return parts.flatMap((part, i) => (i === 0 ? [part] : [i === parts.length - 1 ? ' and ' : ', ', part]))
+}
+
+/** One use as a link to it in Ship, or its name alone when its app gives no web address. */
+function UseLink({ use }: { use: SignalUse }) {
+  return use.openUrl ? (
+    <Link href={use.openUrl} target="_blank" rel="noreferrer" variant="quiet">
+      {use.title}
+    </Link>
+  ) : (
+    <>{use.title}</>
+  )
+}
+
+/**
+ * Where a signal was used in Ship (HIGH-8; Miky, 8 and 11 Dec): "Added to <projects> in Ship · made into <issues>",
+ * naming only what the reader can read, under who marked it.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-app-that-uses-a-signal-lists-it-on-its-own-file-and-the-add-counts-for-that-files-readers.md
+ */
+function UsedInShip({ uses }: { uses: readonly SignalUse[] }) {
+  const projects = uses.filter((u) => u.kind === 'project')
+  const issues = uses.filter((u) => u.kind === 'issue')
+  return (
+    <span className="text-caption text-text-muted" data-signal-uses>
+      {projects.length > 0 && (
+        <>
+          {'Added to '}
+          {joined(projects.map((u) => <UseLink key={u.address} use={u} />))}
+          {' in Ship'}
+        </>
+      )}
+      {projects.length > 0 && issues.length > 0 && ' · '}
+      {issues.length > 0 && (
+        <>
+          {projects.length > 0 ? 'made into ' : 'Made into '}
+          {joined(issues.map((u) => <UseLink key={u.address} use={u} />))}
+          {projects.length > 0 ? '' : ' in Ship'}
+        </>
+      )}
+    </span>
+  )
+}
 
 /** Each tone as the kit's Chip types it: the word's chip in the panel's title, as the comment wears it. */
 const CHIP: Record<ReturnType<typeof toneOf>, ChipType> = { neutral: 'neutral', info: 'info', warning: 'warning', success: 'success', error: 'error' }
@@ -64,6 +110,7 @@ export function HighlightPanel({
   highlight,
   editor,
   markedBy,
+  usedIn,
   readOnly,
   commentsClosed = readOnly,
   onTitle,
@@ -75,6 +122,8 @@ export function HighlightPanel({
   editor: Editor | null
   /** Who marked it, by name; nothing while their name is not known. */
   markedBy?: string
+  /** The projects in Ship that added it and the issues made from it, those the reader can read (HIGH-8). */
+  usedIn?: readonly SignalUse[]
   /** The page is archived or not this person's to change: the highlight only shows. */
   readOnly: boolean
   /** No comment can be written on it (an archived page). Someone outside a private team comments on what it shares. */
@@ -122,6 +171,7 @@ export function HighlightPanel({
                 Marked by {markedBy} · {whenOf(highlight.createdAt * 1000, openedAt)}
               </span>
             )}
+            {usedIn && usedIn.length > 0 && <UsedInShip uses={usedIn} />}
           </div>
           {!highlight.word && !readOnly && (
             <span className="flex">
