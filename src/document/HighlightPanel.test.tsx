@@ -66,6 +66,26 @@ describe('HighlightPanel', () => {
     expect(screen.getByText('private notes')).toBeTruthy()
   })
 
+  it('says which projects in Ship it was added to and which issue was made from it, each opening there (HIGH-8)', () => {
+    const e = page(['b1', 'We keep private notes out of the shared view.'])
+    const marked = highlight([{ blocks: ['b1'], pin: PIN, quote: { start: 'private notes' } }])
+    const usedIn = [
+      { address: `30850:${'b'.repeat(64)}:p1`, title: 'Launch', kind: 'project' as const, openUrl: 'https://ship.estiva.app/project/launch' },
+      { address: `30850:${'b'.repeat(64)}:p2`, title: 'Signals', kind: 'project' as const },
+      { address: `30851:${'b'.repeat(64)}:i1`, title: 'Keep the reading list short', kind: 'issue' as const, openUrl: 'https://ship.estiva.app/issue/i1' },
+    ]
+    render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={marked} usedIn={usedIn} />)
+    expect(screen.getByText(/Added to/).textContent).toBe('Added to Launch and Signals in Ship · made into Keep the reading list short')
+    expect(screen.getByRole('link', { name: 'Launch' }).getAttribute('href')).toBe('https://ship.estiva.app/project/launch')
+    expect(screen.getByRole('link', { name: 'Keep the reading list short' }).getAttribute('href')).toBe('https://ship.estiva.app/issue/i1')
+    cleanup()
+    render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={marked} usedIn={[usedIn[2]]} />)
+    expect(screen.getByText(/Made into/).textContent).toBe('Made into Keep the reading list short in Ship')
+    cleanup()
+    render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={marked} usedIn={[]} />)
+    expect(screen.queryByText(/in Ship/)).toBeNull()
+  })
+
   it('says a passage reworded since it was marked was edited since', () => {
     const e = page(['b1', 'We keep shared notes in the shared view.'])
     render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={highlight([{ blocks: ['b1'], pin: PIN, quote: { start: 'private notes' } }])} />)

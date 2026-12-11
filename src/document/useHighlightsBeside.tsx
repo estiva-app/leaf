@@ -10,8 +10,28 @@ import { MarkedNotice, wordOf, type JustMarked } from './MarkAs'
 import type { HighlightWord, PageHighlight } from './pageHighlights'
 import { PageHighlights } from './PageHighlights'
 import { savedTextId } from './save'
+import { readSignalUses, type SignalUse } from './signalUses'
 import { usePageHighlights } from './usePageHighlights'
 import { useUnopened } from './useUnopened'
+
+/**
+ * Where the opened signal is used in Ship, read once each time a signal opens (HIGH-8): one `#o` read and its
+ * projects' and issues' roots, none on the page's own load. Nothing until it answers, and nothing when it fails.
+ */
+function useSignalUses(address: string | undefined): readonly SignalUse[] | undefined {
+  const [uses, setUses] = useState<{ address: string; uses: readonly SignalUse[] } | null>(null)
+  useEffect(() => {
+    if (!address) return
+    let live = true
+    readSignalUses(dOf(address))
+      .then((found) => live && setUses({ address, uses: found }))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [address])
+  return uses && uses.address === address ? uses.uses : undefined
+}
 
 /** A link to a highlight on its page: `#highlight-<its d>`, which opens it beside the page. */
 export const HIGHLIGHT_HASH = '#highlight-'
@@ -148,11 +168,13 @@ export function useHighlightsBeside(
   }
 
   const markedBy = open ? (directory[open.author]?.displayName ?? knownName(open.author)) : undefined
+  const usedIn = useSignalUses(open?.address)
   const panel = open ? (
     <HighlightPanel
       highlight={open}
       editor={editor}
       {...(markedBy ? { markedBy } : {})}
+      {...(usedIn ? { usedIn } : {})}
       readOnly={page.readOnly}
       commentsClosed={page.commentsClosed}
       onTitle={(t) => retitle(open, t)}
