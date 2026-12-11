@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ForeignObject } from '@estiva-app/interop'
 import type { SignedEvent } from '@estiva-app/protocol'
 import { schnorr } from '@noble/curves/secp256k1'
@@ -51,6 +51,10 @@ async function members(): Promise<string[]> {
   await waitFor(() => expect(view.result.current.members).toBeDefined())
   return [...(view.result.current.members?.keys() ?? [])].sort()
 }
+
+// Compile the module graph once, outside the tests: each case re-imports it fresh, and a first cold compile on a busy
+// machine took over 5 s and timed the case out (NOA-4, 11 Dec). Re-importing after a reset only re-runs it.
+beforeAll(() => import('./fileFacts'), 60_000)
 
 beforeEach(() => {
   relay.profiles = []

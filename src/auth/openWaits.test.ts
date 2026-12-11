@@ -5,13 +5,17 @@
  * in, so a sign-in renewed during an open is Estiva ID's time, not Leaf's own work. Decrypts and the relay's requests
  * are in `src/relay/openWaits.test.ts`.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../config', () => ({ ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' } }))
 
 const ME = 'a'.repeat(64)
 const HOOK = Symbol.for('estiva.open-tally')
 const heard: string[] = []
+
+// Load the sign-in module once, outside the tests: a cold load under a busy machine took over 5 s, timed the first
+// test out, and its request then landed in the second test's record (NOA-4, 11 Dec). The module reads nothing on load.
+beforeAll(() => import('./estivaId'), 60_000)
 
 beforeEach(() => {
   localStorage.setItem(
