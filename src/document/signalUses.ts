@@ -1,4 +1,4 @@
-import { listingsOfFile, resolveForeignRoots } from '@estiva-app/interop'
+import { listingsOfFile, resolveForeignRoots, type ForeignObject } from '@estiva-app/interop'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 
 /** A project or an issue in Ship that lists a signal: where the signal was added, or the issue made from it. */
@@ -29,13 +29,21 @@ export async function readSignalUses(signal: string): Promise<SignalUse[]> {
     manifests,
     { archivedWith: true },
   )
+  return usesOf(objects)
+}
+
+/** The objects read, as uses: readable, not deleted, titled; https links only; A–Z. */
+export function usesOf(objects: readonly ForeignObject[]): SignalUse[] {
   return objects
     .flatMap((object) => {
       if (!object.address || object.unreachable || object.deleted) return []
+      // An issue made from a To-do is titled just after it lists it: untitled, it is not named yet.
+      const title = object.slots.title?.value?.trim()
+      if (!title) return []
       // https only: the link comes from a manifest anyone may publish.
       const openUrl = object.openUrl && /^https:\/\//i.test(object.openUrl) ? object.openUrl : undefined
       const kind = object.address.startsWith(`${KIND_PROJECT}:`) ? ('project' as const) : ('issue' as const)
-      return [{ address: object.address, title: object.slots.title?.value || 'Untitled', kind, ...(openUrl ? { openUrl } : {}) }]
+      return [{ address: object.address, title, kind, ...(openUrl ? { openUrl } : {}) }]
     })
     .sort((a, b) => a.title.localeCompare(b.title))
 }
