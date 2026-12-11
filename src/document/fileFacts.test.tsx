@@ -58,9 +58,9 @@ beforeEach(() => {
 })
 
 describe('a file an agent wrote lists the agent’s owner (THEJ-2)', () => {
-  it('lists the person the agent’s profile names as owner, to a colleague opening it', async () => {
+  it('lists the person the agent’s profile names as owner, and never the agent, to a colleague opening it', async () => {
     relay.profiles = [agentProfile(true), ownerProfile]
-    expect(await members()).toEqual([AGENT, OWNER].sort())
+    expect(await members()).toEqual([OWNER])
   })
 
   it('an agent with no owner on its profile adds nobody', async () => {
