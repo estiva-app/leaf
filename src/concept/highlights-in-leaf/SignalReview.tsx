@@ -5,8 +5,8 @@
  * reactions; every use as a file row; and its history. The type is the header's chip, changed there (ItemPanel).
  */
 import { useState } from 'react'
-import { IconThumbDown, IconThumbUp } from '@tabler/icons-react'
-import { EditableText, IconButton, LinkChip } from '@estiva-app/ui'
+import { IconChartLine, IconThumbDown, IconThumbUp } from '@tabler/icons-react'
+import { EditableText, IconButton, Link, LinkChip } from '@estiva-app/ui'
 import { SourceAsMarked } from './ItemParts'
 import { PanelSection, Quiet } from './PanelParts'
 import type { Item } from './fixtures'
@@ -114,9 +114,23 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
           us.length ? (
             <div key={label} className="flex flex-col gap-1">
               <Quiet>{label}</Quiet>
-              <span className="flex flex-wrap gap-1">
+              {/* A closed place shows what was measured, not only the verdict (Miky, 14 Dec: "Evidence in Impact"). */}
+              <span className="flex flex-col gap-2">
                 {us.map((u) => (
-                  <LinkChip key={u.place} preview link={{ state: 'ready', linked: { id: u.place, kind: 'project', title: u.place, href: '#', noun: u.noun, ...(u.verdict ? { summary: u.verdict } : {}), ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}) } }} />
+                  <span key={u.place} className="flex flex-col">
+                    <span className="flex">
+                      <LinkChip preview link={{ state: 'ready', linked: { id: u.place, kind: 'project', title: u.place, href: '#', noun: u.noun, ...(u.verdict ? { summary: u.verdict } : {}), ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}) } }} />
+                    </span>
+                    {u.evidence && (
+                      <span className="flex items-start gap-1 pl-1">
+                        <IconChartLine size={14} stroke={1.5} className="mt-0.5 shrink-0 text-text-muted" />
+                        <Quiet>
+                          {`${u.evidence.what} · `}
+                          <Link href="#" variant="quiet">{u.evidence.from}</Link>
+                        </Quiet>
+                      </span>
+                    )}
+                  </span>
                 ))}
               </span>
             </div>

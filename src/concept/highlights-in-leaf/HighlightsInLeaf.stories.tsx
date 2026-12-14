@@ -439,13 +439,21 @@ const REVIEWED: Item['review'] = {
   uses: [
     {
       place: 'Teams and Topics navigation', app: 'Ship', noun: 'Project', values: 'Severity: High', talk: 3, outcome: 'helped',
-      verdict: 'Claude at the close, 20 Dec: the sidebar shipped with muting, and nobody reported noise',
+      verdict: 'Claude at the close, 20 Dec, on what was known when it was marked: the sidebar shipped with muting',
+      evidence: { what: 'Issues muted per person 0 → 4; noise reports 6 → 0 in 3 weeks', from: 'PostHog' },
     },
-    { place: 'Weekly digest email', app: 'Marketing', noun: 'Campaign', outcome: 'helped' },
-    { place: 'Onboarding interviews', app: 'Research', noun: 'Study', outcome: 'helped' },
+    {
+      place: 'Weekly digest email', app: 'Marketing', noun: 'Campaign', outcome: 'helped',
+      evidence: { what: 'Unsubscribes 3.1% → 1.2% after it left out issues you only belong to', from: 'Mailchimp' },
+    },
+    {
+      place: 'Onboarding interviews', app: 'Research', noun: 'Study', outcome: 'helped',
+      evidence: { what: '4 of 6 people named the noise unprompted', from: 'Interview notes' },
+    },
     {
       place: 'Customer pilots', app: 'Ship', noun: 'Project', values: 'Severity: Low', outcome: 'not',
       verdict: 'Claude at the close, 2 Dec: pilot teams were small, noise never came up',
+      evidence: { what: 'No pilot team was in more than 8 issues', from: 'Ship' },
     },
     { place: 'Notifications', app: 'Ship', noun: 'Project', values: 'Severity: Medium · Later' },
   ],

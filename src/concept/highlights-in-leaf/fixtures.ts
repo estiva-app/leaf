@@ -114,7 +114,7 @@ export interface Item {
     wrong: { by: string; what: string; ago: string }[]
     /** Each use, with its app's own properties shown as plain values under the app's name (estiva-docs#618). */
     /** Each use, and what the dreaming loop found there when the place closed (`verdict`), else still open. */
-    uses: { place: string; app: string; noun: string; values?: string; talk?: number; verdict?: string; outcome?: 'helped' | 'not' }[]
+    uses: { place: string; app: string; noun: string; values?: string; talk?: number; verdict?: string; outcome?: 'helped' | 'not'; evidence?: { what: string; from: string } }[]
     /** How many AI sessions read it, each of the last 30 days. */
     sessions?: number[]
     history: { by: string; what: string; ago: string }[]
