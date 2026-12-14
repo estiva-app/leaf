@@ -1,4 +1,4 @@
-import { ownersOf, placeFilters, placeListing, type Listed, type OwnerOf, type Place } from '@estiva-app/conversation'
+import { personOfFrom, placeFilters, placeListing, type Listed, type PersonOf, type Place } from '@estiva-app/conversation'
 import type { FolderSummary, ReadTopic } from '@estiva-app/interop'
 import { heldFolders, readFolders } from '../folders/workspace'
 import { parseProfile, type SignedEvent } from '@estiva-app/protocol'
@@ -16,20 +16,28 @@ type Filter = Record<string, unknown>
 
 /** How long the people directory is kept, as Peek's pickers keep theirs. */
 const DIRECTORY_MS = 60_000
-let directory: { at: number; keys: string[]; ownerOf: OwnerOf } | undefined
+let directory: { at: number; keys: string[]; ownerOf: PersonOf } | undefined
 
 /**
  * Everyone with a published profile, kept for a minute: what an initiative's members are read by (ALO-19, ALL-8), only
  * the changes naming one of them. A failed read rejects, never answers "nobody": the count would hold only the viewer.
- * With it, who each agent works for: an initiative an agent made lists its owner (THEJ-2).
+ * With it, whom each key stands for (the shared `personOfFrom`): an initiative an agent made lists its owner (THEJ-2),
+ * and neither a person's agent nor a bot that is nobody's is ever listed or counted (NOA-7).
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-membership-change-names-the-person-it-is-about.md
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-agents-owner-is-a-member-of-the-files-their-agent-writes.md
  */
-async function readDirectory(): Promise<{ keys: string[]; ownerOf: OwnerOf }> {
+async function readDirectory(): Promise<{ keys: string[]; ownerOf: PersonOf }> {
   if (directory && Date.now() - directory.at < DIRECTORY_MS) return directory
   const profiles = await queryAll([{ kinds: [0] }])
   const keys = [...new Set(profiles.map((event) => event.pubkey))]
-  directory = { at: Date.now(), keys, ownerOf: ownersOf(newestEach(profiles).map((event) => ({ pubkey: event.pubkey, owner: parseProfile(event).owner }))) }
+  directory = {
+    at: Date.now(),
+    keys,
+    ownerOf: personOfFrom(newestEach(profiles).map((event) => {
+      const { bot, owner } = parseProfile(event)
+      return { pubkey: event.pubkey, ...(bot ? { bot: true } : {}), ...(owner ? { owner } : {}) }
+    })),
+  }
   return directory
 }
 

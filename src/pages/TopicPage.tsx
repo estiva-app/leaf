@@ -34,7 +34,7 @@ import { useLinkWords } from '../linkWords'
 import { useTabTitle } from '../tabTitle'
 import { isSiblingHost, topicPath } from '../topics/topicLinks'
 import { useTopicPage, type TopicPageState } from '../topics/useTopicPage'
-import { useDirectory, useShownAs } from '../comments/people'
+import { useDirectory, useShownAs, useStanding } from '../comments/people'
 import { Members } from './Members'
 import { heldTopics, loadTopics } from '../document/fileTopics'
 import { viewerPubkey } from '../relay/bridge'
@@ -70,6 +70,7 @@ export function TopicPage({
   const { state, retry } = useTopicPage(d, inTree, treeRead)
   // The workspace's people, for each row's face and "who changed it last" (as the cards read them).
   const directory = useDirectory()
+  const standing = useStanding()
   // Shown or hidden as a document's comments are, remembered on this browser across both (LED-3).
   const { comments } = useSideColumn()
   const page = typeof state === 'object' ? state : null
@@ -111,6 +112,7 @@ export function TopicPage({
       members={members}
       me={me}
       directory={directory}
+      standing={standing}
       // Nothing changes on an archived initiative; Peek brings it back.
       readOnly={page.archived}
       // Who made it: the key in its address.

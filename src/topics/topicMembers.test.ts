@@ -68,10 +68,11 @@ describe('an initiative an agent made lists the agent’s owner (THEJ-2)', () =>
     expect(listed.map((one) => one.pubkey)).toContain(ownerKey)
   })
 
-  it('an agent with no owner on its profile adds nobody', async () => {
+  it('an agent with no owner on its profile adds nobody, and is not listed itself: it stands for nobody (NOA-7)', async () => {
     const { ownerKey, made } = await agentWith(false)
     const { listed } = await readTopicPlace({ address: made, folder: HQ })
     expect(listed.map((one) => one.pubkey)).not.toContain(ownerKey)
+    expect(listed.map((one) => one.pubkey)).not.toContain('c'.repeat(64))
   })
 
   it('an owner taken off the agent’s newer profile is no longer listed', async () => {

@@ -33,7 +33,7 @@ import { archivedNoticeOf, deletedNoticeOf } from './archive'
 import { navigate } from '../route'
 import { Members } from './Members'
 import { editedWhen, lastEditLine, setMember, useFileFacts, whoEdited } from '../document/fileFacts'
-import { useDirectory, useShownAs } from '../comments/people'
+import { useDirectory, useShownAs, useStanding } from '../comments/people'
 import { exactly } from '../home/recent'
 import { viewerPubkey } from '../relay/bridge'
 import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
@@ -150,6 +150,7 @@ function DocumentView({
   const { showToast } = useToast()
   const facts = useFileFacts(file)
   const directory = useDirectory()
+  const standing = useStanding()
   const narrow = useNarrow()
   const now = useMinute()
   const me = viewerPubkey()
@@ -425,7 +426,7 @@ function DocumentView({
         ) : undefined
       }
       time={time}
-      members={<Members members={facts.members} me={me} directory={directory} readOnly={locked || outside} onSetMine={setMine} onAdd={addMembers} />}
+      members={<Members members={facts.members} me={me} directory={directory} standing={standing} readOnly={locked || outside} onSetMine={setMine} onAdd={addMembers} />}
       actions={
         <Toolbar aria-label="Page actions" surface={false}>
           <ToolbarButton

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { KIND_MEMBERSHIP_LIST, mentionablePeople, namedProfilesOf, ownersOf, rosterOf, type NamedProfile, type OwnerOf } from '@estiva-app/conversation'
+import { KIND_MEMBERSHIP_LIST, mentionablePeople, namedProfilesOf, ownersOf, personOfFrom, rosterOf, type NamedProfile, type OwnerOf, type PersonOf } from '@estiva-app/conversation'
 import { Avatar, type AgentOf } from '@estiva-app/ui'
 import type { MentionPerson } from '@estiva-app/ui/editor'
 import { query, viewerPubkey } from '../relay/bridge'
@@ -75,6 +75,18 @@ export async function agentOwners(): Promise<OwnerOf> {
 }
 
 /**
+ * Whom each key stands for, from the same read — Leaf's one answer to "is this key a person's agent, and whose?", the
+ * shared `personOfFrom` Peek and Ship ask too: a person stands for themselves, a person's agent for its person, and an
+ * agent whose profile names nobody (a service's bot) for nobody (`null`). Every member list folds and draws by it, so
+ * none holds an agent (NOA-7).
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-persons-agent-is-with-them-wherever-they-are-and-is-never-a-member-beside-them.md
+ */
+export async function standingOf(): Promise<PersonOf> {
+  if (known.profiles.size === 0 || reading) await readPeople()
+  return personOfFrom(known.profiles.values())
+}
+
+/**
  * The people `@` offers, as the box's list draws them, and the name of anyone
  * with a profile. Read once each time a page's column opens — the roster and
  * every profile, as Peek asks for them — so someone who joined since shows up
@@ -96,6 +108,12 @@ export function useMentionPeople(): { people: MentionPerson[]; nameOf: (pubkey: 
 export function useAgentOwners(): OwnerOf {
   const found = usePeople()
   return useMemo(() => ownersOf(found.profiles.values()), [found])
+}
+
+/** {@link standingOf} from this page's read of every profile: a key not read yet stands for itself. */
+export function useStanding(): PersonOf {
+  const found = usePeople()
+  return useMemo(() => personOfFrom(found.profiles.values()), [found])
 }
 
 /** Who a key's work is drawn as, when it is a person's agent: the person, with the agent on the mark. */
