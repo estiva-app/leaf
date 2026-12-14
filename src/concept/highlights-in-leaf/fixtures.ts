@@ -112,8 +112,8 @@ export interface Item {
   review?: {
     right: number
     wrong: { by: string; what: string; ago: string }[]
-    uses: { place: string; app: string; status: string; severity?: string }[]
-    history: { by: string; what: string; ago: string }[]
+    /** Each use, with its app's own properties shown as plain values under the app's name (estiva-docs#618). */
+    uses: { place: string; app: string; values?: string }[]
   }
 }
 
