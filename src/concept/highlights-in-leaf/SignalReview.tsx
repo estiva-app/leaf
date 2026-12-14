@@ -22,7 +22,8 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
   return (
     <div className="flex flex-col gap-6">
       {/* The claim: title and note, editable where it was made. */}
-      <div className="flex flex-col gap-2">
+      {/* Pulled out by the field's own inset, so the title's and the note's words start on the sections' line (Miky, 14 Dec). */}
+      <div className="-mx-2 flex flex-col gap-2">
         <span className="text-h4 text-text-primary">
           <EditableText label="Title" placeholder="Title" value={title} onCommit={(t) => (setTitle(t.trim() || title), true)} />
         </span>
