@@ -437,9 +437,13 @@ const REVIEWED: Item['review'] = {
   right: 2,
   wrong: [{ by: 'Petra', what: 'Only for people in more than 20 issues', ago: '2 days ago' }],
   uses: [
-    { place: 'Teams and Topics navigation', app: 'Ship', values: 'Severity: High', talk: 3 },
-    { place: 'Notifications', app: 'Ship', values: 'Severity: Medium · Later' },
-    { place: 'Onboarding interviews', app: 'Research' },
+    { place: 'Teams and Topics navigation', app: 'Ship', noun: 'Project', values: 'Severity: High', talk: 3 },
+    { place: 'Notifications', app: 'Ship', noun: 'Project', values: 'Severity: Medium · Later' },
+    { place: 'Onboarding interviews', app: 'Research', noun: 'Study' },
+  ],
+  history: [
+    { by: 'Claude', what: 'drafted the note', ago: 'Today' },
+    { by: 'Claude', what: 'marked it in a run Miky started', ago: 'Today' },
   ],
 }
 export const SignalReviewWhereMade: Story = { render: page(RUN.map((h) => (h.id === 'b' ? { ...h, review: REVIEWED } : h)), { open: 'b' }) }

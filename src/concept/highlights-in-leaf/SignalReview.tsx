@@ -1,13 +1,12 @@
 /**
  * CONCEPT, 14 Dec — a signal opened where it was made (a use is its own object, estiva-docs#616; a small core, and each
- * app's own properties on its uses, estiva-docs#618). The claim, editable here so a wrong signal stops travelling; the
- * few properties a person sorts or acts on; reactions; and every use, its app's own values shown as plain text.
- * Who reads it follows its team, and whoever marked it answers for it: neither is a row.
+ * app's own properties on its uses, estiva-docs#618; each side points to the other's conversation, estiva-docs#619).
+ * The claim, editable here so a wrong signal stops travelling; Accept when Claude proposed it; where it came from;
+ * reactions; every use as a file row; and its history. The type is the header's chip, changed there (ItemPanel).
  */
 import { useState } from 'react'
-import { IconSparkles, IconThumbDown, IconThumbUp } from '@tabler/icons-react'
-import { EditableText, IconButton, Link, Property, Select } from '@estiva-app/ui'
-import { WORDS } from './MarkAs'
+import { IconThumbDown, IconThumbUp } from '@tabler/icons-react'
+import { Button, EditableText, IconButton, LinkRow } from '@estiva-app/ui'
 import { SourceAsMarked } from './ItemParts'
 import { PanelSection, Quiet } from './PanelParts'
 import type { Item } from './fixtures'
@@ -17,16 +16,10 @@ export function SignalReview({ item }: { item: Item }) {
   const r = item.review
   const [title, setTitle] = useState(item.title)
   const [note, setNote] = useState(item.summary ?? '')
-  const [edited, setEdited] = useState(false)
-  const [word, setWord] = useState<string>(item.word)
-  const [state, setState] = useState('Proposed')
+  const [accepted, setAccepted] = useState(!item.markedBy.bot)
   const [mine, setMine] = useState<'up' | 'down'>()
   if (!r) return null
-  const commitNote = (t: string) => {
-    setNote(t)
-    setEdited(true)
-    return true
-  }
+  const history = accepted && item.markedBy.bot ? [{ by: 'Miky', what: 'accepted it', ago: 'just now' }, ...r.history] : r.history
   return (
     <div className="flex flex-col gap-6">
       {/* The claim: title and note, editable where it was made. */}
@@ -35,24 +28,17 @@ export function SignalReview({ item }: { item: Item }) {
           <EditableText label="Title" placeholder="Title" value={title} onCommit={(t) => (setTitle(t.trim() || title), true)} />
         </span>
         <span className="text-body-2 text-text-secondary">
-          <EditableText label="Note" placeholder="Add context" multiline value={note} onCommit={commitNote} />
+          <EditableText label="Note" placeholder="Add context" multiline value={note} onCommit={(t) => (setNote(t), true)} />
         </span>
-        {item.markedBy.bot && note && !edited && (
-          <span className="inline-flex items-center gap-1">
-            <IconSparkles size={12} stroke={1.5} className="shrink-0 text-text-muted" />
-            <Quiet>{`Drafted by ${item.markedBy.name} when it marked this`}</Quiet>
-          </span>
+        <Quiet>{`Marked by ${item.markedBy.name}, ${item.at}`}</Quiet>
+        {/* Proposed by Claude: one button. A person's own mark needs none. */}
+        {!accepted && (
+          <Button variant="outlined" size="small" className="self-start" onClick={() => setAccepted(true)}>
+            Accept
+          </Button>
         )}
       </div>
-      {/* The few properties a person sorts, filters or acts on. */}
       <div className="flex flex-col gap-2">
-        <Property label="Type">
-          <Select size="small" fill="wash" className="w-auto self-start" ariaLabel="Type" value={word} onChange={setWord} options={WORDS.map((w) => ({ value: w, label: w }))} />
-        </Property>
-        <Property label="Status">
-          <Select size="small" fill="wash" className="w-auto self-start" ariaLabel="Status" value={state} onChange={setState} options={['Proposed', 'Accepted'].map((s) => ({ value: s, label: s }))} />
-        </Property>
-        <Quiet>{`Marked by ${item.markedBy.name}, ${item.at}`}</Quiet>
         <SourceAsMarked source={item.source} />
         {/* Is it right: reactions, as on any message. A "wrong" with its reason goes to whoever marked it. */}
         <span className="flex items-center gap-1">
@@ -68,17 +54,32 @@ export function SignalReview({ item }: { item: Item }) {
           <Quiet key={w.by}>{`${w.by} says it is wrong: “${w.what}” · ${w.ago}`}</Quiet>
         ))}
       </div>
-      {/* Where it is used: each use, with its app's own values as plain text. */}
+      {/* Where it is used: each use as the kit's file row; its app's own values as plain text, its comments counted. */}
       <PanelSection title="Used in" count={r.uses.length}>
         <div className="flex flex-col gap-1">
           {r.uses.map((u) => (
-            <span key={u.place} className="flex items-center justify-between gap-3">
-              <Link href="#" variant="quiet">
-                {u.place}
-              </Link>
-              {/* A use's own conversation stays there; here, its count (estiva-docs#619). */}
-              <Quiet>{[u.app, u.values, u.talk && `${u.talk} ${u.talk === 1 ? 'comment' : 'comments'}`].filter(Boolean).join(' · ')}</Quiet>
-            </span>
+            <LinkRow
+              key={u.place}
+              link={{
+                state: 'ready',
+                linked: {
+                  id: u.place,
+                  kind: 'project',
+                  title: u.place,
+                  href: '#',
+                  noun: u.noun,
+                  key: [u.app, u.values].filter(Boolean).join(' · '),
+                  ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}),
+                },
+              }}
+            />
+          ))}
+        </div>
+      </PanelSection>
+      <PanelSection title="History">
+        <div className="flex flex-col gap-1">
+          {history.map((h) => (
+            <Quiet key={h.what}>{`${h.by} ${h.what} · ${h.ago}`}</Quiet>
           ))}
         </div>
       </PanelSection>

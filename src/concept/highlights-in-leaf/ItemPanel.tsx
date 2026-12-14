@@ -8,12 +8,12 @@
  */
 import { useState } from 'react'
 import { IconTrash, IconX } from '@tabler/icons-react'
-import { Divider, EditableText, IconButton, InlineChip, Panel, ReplyCard, RichText, type RichTextRun } from '@estiva-app/ui'
+import { Button, Divider, EditableText, IconButton, InlineChip, Menu, MenuItem, Panel, ReplyCard, RichText, type RichTextRun } from '@estiva-app/ui'
 import { CommentBox } from '@estiva-app/ui/editor'
 import { whenOf } from '../../home/recent'
 import { ItemContent, ItemFields, ItemWords, fromTool } from './ItemDetail'
 import { SignalReview } from './SignalReview'
-import { MarkChip } from './MarkAs'
+import { MarkChip, WORDS, type MarkWord } from './MarkAs'
 import { Quiet } from './PanelParts'
 import { CLAUDE, KATERINA, MIKY, type Item, type Person } from './fixtures'
 
@@ -50,11 +50,30 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
   const talk = talkOn(item)
   // When the panel opened: the comments' times are said from it, as the column says them from its read.
   const [now] = useState(() => Date.now())
+  // 14 Dec (Miky): one type, in the header, which is also where it is changed.
+  const [word, setWord] = useState<MarkWord>(item.word)
+  const box = <CommentBox people={[]} label={`Comment on this ${word}`} placeholder={`Comment on this ${word}…`} send={async () => ({ accepted: true })} />
   return (
     <Panel
       className="min-h-0 w-96 flex-1"
       // The kind as the small chip, as the comment wears it (Peek's panel, Katerina, 29 Nov).
-      title={<MarkChip word={item.word} />}
+      title={
+        item.review ? (
+          <Menu
+            trigger={
+              <Button variant="muted" size="small" aria-label={`Type: ${word}. Change it`}>
+                <MarkChip word={word} />
+              </Button>
+            }
+          >
+            {WORDS.map((w) => (
+              <MenuItem key={w} label={w} onClick={() => setWord(w)} />
+            ))}
+          </Menu>
+        ) : (
+          <MarkChip word={item.word} />
+        )
+      }
       // Steering on the supply side is editing, commenting and deleting (Miky, 8 Dec): Delete sits on the highlight itself.
       actions={
         <span className="flex items-center gap-1">
@@ -67,11 +86,8 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
         </span>
       }
       // The box stays at the panel's foot, 12px in, as Peek's panel has it.
-      footer={
-        <div className="p-3">
-          <CommentBox people={[]} label={`Comment on this ${item.word}`} placeholder={`Comment on this ${item.word}…`} send={async () => ({ accepted: true })} />
-        </div>
-      }
+      // 14 Dec (Miky): on the signal's own view the box follows the last comment; it does not hold the panel's foot.
+      {...(item.review ? {} : { footer: <div className="p-3">{box}</div> })}
     >
       <div className="flex flex-col gap-6 px-4 pb-6 pt-4">
         {/* 14 Dec: opened where it was made, the panel reviews the signal itself (SignalReview). */}
@@ -96,6 +112,7 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
         ) : (
           <Quiet>No comments yet</Quiet>
         )}
+        {item.review && box}
       </div>
     </Panel>
   )
