@@ -17,7 +17,7 @@ const ME = 'a1'.repeat(32)
 /** The signer on the device, as Estiva ID's `/signer` page answers it. */
 const signer = vi.hoisted(() => ({
   sent: [] as Request[],
-  deliver: (_reply: Reply) => {},
+  deliver: (() => {}) as (reply: Reply) => void,
 }))
 
 vi.mock('@estiva-app/identity', async (importOriginal) => ({

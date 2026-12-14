@@ -20,6 +20,7 @@ import { enterFromShell } from './boot'
 import { sessionEnded, subscribeSessionEnded } from './estivaId'
 import { checkKeyWhileSignedOut, keyOpensInFrame, tapFrameUrl, useLockedKeyUrl } from './deviceKeys'
 
+/** The app, or the sign-in screen once the sign-in ends, or the Continue screen while the key is locked. */
 export function SessionGate({ children }: { children: ReactNode }) {
   const reason = useSyncExternalStore(subscribeSessionEnded, sessionEnded)
   if (!reason) return <KeyGate>{children}</KeyGate>
