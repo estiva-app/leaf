@@ -29,8 +29,7 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
         <span className="text-body-2 text-text-secondary">
           <EditableText label="Note" placeholder="Add context" multiline value={note} onCommit={(t) => (setNote(t), true)} />
         </span>
-        {/* Accept sits in the header beside Delete (ItemPanel): the two answers to Claude's proposal. */}
-        <Quiet>{`Marked by ${item.markedBy.name}, ${item.at}`}</Quiet>
+        {/* Who marked it and when is History's (Miky, 14 Dec); Accept sits in the header beside Delete. */}
       </div>
       <div className="flex flex-col gap-2">
         <SourceAsMarked source={item.source} />
