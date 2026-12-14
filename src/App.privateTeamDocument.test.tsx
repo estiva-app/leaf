@@ -198,7 +198,8 @@ describe('Someone outside a private team, on what it shares (PRI-8)', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: 'New document' }))[0])
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'Team' }))
-    const offered = screen.getAllByRole('option').map((option) => option.textContent ?? '')
+    // The list mounts after the click resolves: wait for its options, as every other picker test here does.
+    const offered = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')
     expect(offered).toHaveLength(1)
     expect(offered[0]).toContain('QA')
     expect(within(dialog).queryByRole('radio')).toBeNull()
