@@ -437,7 +437,7 @@ const REVIEWED: Item['review'] = {
   right: 2,
   wrong: [{ by: 'Petra', what: 'Only for people in more than 20 issues', ago: '2 days ago' }],
   uses: [
-    { place: 'Teams and Topics navigation', app: 'Ship', values: 'Severity: High' },
+    { place: 'Teams and Topics navigation', app: 'Ship', values: 'Severity: High', talk: 3 },
     { place: 'Notifications', app: 'Ship', values: 'Severity: Medium · Later' },
     { place: 'Onboarding interviews', app: 'Research' },
   ],

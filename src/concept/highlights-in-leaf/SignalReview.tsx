@@ -76,7 +76,8 @@ export function SignalReview({ item }: { item: Item }) {
               <Link href="#" variant="quiet">
                 {u.place}
               </Link>
-              <Quiet>{[u.app, u.values].filter(Boolean).join(' · ')}</Quiet>
+              {/* A use's own conversation stays there; here, its count (estiva-docs#619). */}
+              <Quiet>{[u.app, u.values, u.talk && `${u.talk} ${u.talk === 1 ? 'comment' : 'comments'}`].filter(Boolean).join(' · ')}</Quiet>
             </span>
           ))}
         </div>

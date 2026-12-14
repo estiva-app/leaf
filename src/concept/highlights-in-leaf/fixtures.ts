@@ -113,7 +113,7 @@ export interface Item {
     right: number
     wrong: { by: string; what: string; ago: string }[]
     /** Each use, with its app's own properties shown as plain values under the app's name (estiva-docs#618). */
-    uses: { place: string; app: string; values?: string }[]
+    uses: { place: string; app: string; values?: string; talk?: number }[]
   }
 }
 
