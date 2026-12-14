@@ -438,12 +438,18 @@ const REVIEWED: Item['review'] = {
   wrong: [{ by: 'Petra', what: 'Only for people in more than 20 issues', ago: '2 days ago' }],
   uses: [
     {
-      place: 'Teams and Topics navigation', app: 'Ship', noun: 'Project', values: 'Severity: High', talk: 3,
-      verdict: 'Helped · Claude at the close, 20 Dec: the sidebar shipped with muting, and nobody reported noise',
+      place: 'Teams and Topics navigation', app: 'Ship', noun: 'Project', values: 'Severity: High', talk: 3, outcome: 'helped',
+      verdict: 'Claude at the close, 20 Dec: the sidebar shipped with muting, and nobody reported noise',
+    },
+    { place: 'Weekly digest email', app: 'Marketing', noun: 'Campaign', outcome: 'helped' },
+    { place: 'Onboarding interviews', app: 'Research', noun: 'Study', outcome: 'helped' },
+    {
+      place: 'Customer pilots', app: 'Ship', noun: 'Project', values: 'Severity: Low', outcome: 'not',
+      verdict: 'Claude at the close, 2 Dec: pilot teams were small, noise never came up',
     },
     { place: 'Notifications', app: 'Ship', noun: 'Project', values: 'Severity: Medium · Later' },
-    { place: 'Onboarding interviews', app: 'Research', noun: 'Study' },
   ],
+  sessions: [0, 1, 0, 0, 2, 1, 0, 0, 0, 1, 3, 2, 0, 0, 1, 0, 0, 2, 4, 3, 1, 0, 0, 2, 5, 3, 2, 1, 4, 6],
   history: [
     { by: 'Claude', what: 'drafted the note', ago: 'Today' },
     { by: 'Claude', what: 'marked it in a run Miky started', ago: 'Today' },

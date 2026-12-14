@@ -76,6 +76,8 @@ export function ItemPanel({ item: given, me = 'miky', onClose, onDelete }: { ite
       // The kind as the small chip, as the comment wears it (Peek's panel, Katerina, 29 Nov).
       title={
         item.review ? (
+          // Pulled out by the button's own inset, so the chip starts on the title's line (Miky, 14 Dec).
+          <span className="-ml-2 flex">
           <Menu
             trigger={
               <Button variant="muted" size="small" aria-label={`Type: ${word}. Change it`}>
@@ -87,6 +89,7 @@ export function ItemPanel({ item: given, me = 'miky', onClose, onDelete }: { ite
               <MenuItem key={w} label={w} onClick={() => setWord(w)} />
             ))}
           </Menu>
+          </span>
         ) : (
           <MarkChip word={item.word} />
         )

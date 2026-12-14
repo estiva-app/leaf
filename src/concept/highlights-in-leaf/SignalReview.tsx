@@ -11,6 +11,59 @@ import { SourceAsMarked } from './ItemParts'
 import { PanelSection, Quiet } from './PanelParts'
 import type { Item } from './fixtures'
 
+/** One number of Impact, large, with what it counts under it. */
+function Stat({ n, label }: { n: string; label: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-h4 text-text-primary">{n}</span>
+      <Quiet>{label}</Quiet>
+    </div>
+  )
+}
+
+/** AI sessions that read the signal, one bar a day for the last 30 days. */
+function Bars({ points }: { points: number[] }) {
+  const max = Math.max(1, ...points)
+  const w = 300 / points.length
+  return (
+    <div className="flex flex-col gap-1">
+      <svg viewBox="0 0 300 40" preserveAspectRatio="none" className="h-10 w-full text-accent-primary" aria-label={`AI sessions a day, last 30 days: ${points.join(', ')}`}>
+        {points.map((v, i) => (
+          <rect key={i} x={i * w + 1} width={w - 2} y={40 - Math.max(1, (v / max) * 40)} height={Math.max(1, (v / max) * 40)} rx={1} fill="currentColor" opacity={v ? 1 : 0.25} />
+        ))}
+      </svg>
+      <span className="flex justify-between">
+        <Quiet>30 days ago</Quiet>
+        <Quiet>Today</Quiet>
+      </span>
+    </div>
+  )
+}
+
+/** Where it was used and the work closed: helped, did not help, and still open, as one bar. */
+function Usefulness({ helped, not, open }: { helped: number; not: number; open: number }) {
+  const total = helped + not + open
+  const parts = [
+    { n: helped, cls: 'text-success-default' },
+    { n: not, cls: 'text-error-default' },
+    { n: open, cls: 'text-text-muted' },
+  ]
+  let x = 0
+  return (
+    <div className="flex flex-col gap-1">
+      <svg viewBox="0 0 300 8" preserveAspectRatio="none" className="h-2 w-full" aria-label={`${helped} helped, ${not} did not help, ${open} still open`}>
+        {parts.map((p, i) => {
+          const w = (p.n / total) * 300
+          const at = x
+          x += w
+          return p.n ? <rect key={i} x={at} width={Math.max(0, w - 2)} y={0} height={8} rx={2} fill="currentColor" className={p.cls} opacity={p.cls === 'text-text-muted' ? 0.35 : 1} /> : null
+        })}
+      </svg>
+      <Quiet>{[helped && `${helped} helped`, not && `${not} did not help`, open && `${open} still open`].filter(Boolean).join(' · ')}</Quiet>
+    </div>
+  )
+}
+
 /** The signal's own view, in place of the full detail, when the item carries its review. */
 export function SignalReview({ item, accepted }: { item: Item; accepted: boolean }) {
   const r = item.review
@@ -18,6 +71,9 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
   const [note, setNote] = useState(item.summary ?? '')
   const [mine, setMine] = useState<'up' | 'down'>()
   if (!r) return null
+  const sessions = r.sessions ?? []
+  const closed = r.uses.filter((u) => u.outcome)
+  const helped = closed.filter((u) => u.outcome === 'helped').length
   const history = accepted && item.markedBy.bot && !item.acceptedBy ? [{ by: 'Miky', what: 'accepted it', ago: 'just now' }, ...r.history] : r.history
   return (
     <div className="flex flex-col gap-6">
@@ -37,7 +93,15 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
         <SourceAsMarked source={item.source} />
       </PanelSection>
       {/* Impact (Miky, 14 Dec): where it is used, whether it helped, and what the dreaming loop found at each close. */}
-      <PanelSection title="Impact" count={r.uses.length}>
+      <PanelSection title="Impact">
+        {/* Three numbers a person reads at a glance (Miky, 14 Dec: "more visual"). */}
+        <div className="grid grid-cols-3 gap-2">
+          <Stat n={String(r.uses.length)} label={r.uses.length === 1 ? 'place uses it' : 'places use it'} />
+          <Stat n={String(sessions.reduce((a, b) => a + b, 0))} label="AI sessions read it, 30 days" />
+          <Stat n={closed.length ? `${helped}/${closed.length}` : '–'} label="helped, when the work closed" />
+        </div>
+        {sessions.length > 0 && <Bars points={sessions} />}
+        {r.uses.length > 0 && <Usefulness helped={helped} not={closed.length - helped} open={r.uses.length - closed.length} />}
         <div className="flex flex-col gap-2">
           {r.uses.length === 0 && <Quiet>Not used anywhere yet</Quiet>}
           {r.uses.map((u) => (
@@ -51,12 +115,12 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
                     title: u.place,
                     href: '#',
                     noun: u.noun,
-                    key: [u.app, u.values].filter(Boolean).join(' · '),
+                    key: [u.app, u.values, u.outcome === 'helped' ? 'Helped' : u.outcome === 'not' ? 'Did not help' : 'Still open'].filter(Boolean).join(' · '),
                     ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}),
                   },
                 }}
               />
-              <Quiet>{u.verdict ?? 'Still open'}</Quiet>
+              {u.verdict && <Quiet>{u.verdict}</Quiet>}
             </div>
           ))}
         </div>
