@@ -51,7 +51,7 @@ describe('Members', () => {
     expect(dialog.textContent).not.toContain('not following')
   })
 
-  it('lists and counts people only: a person’s agent or a bot that is nobody’s, still in the list read, is no row, face or count, and is not offered to Add (NOA-7)', async () => {
+  it('lists and counts people only: a person’s agent or a bot that is nobody’s, still in the list read, is no row, face or count (NOA-7)', async () => {
     draw([], [ME, ANA, CLAUDE, SERVICE])
     expect(screen.getByRole('button', { name: /^2 members$/ })).toBeTruthy()
     const dialog = await open()
