@@ -12,6 +12,7 @@ import { Divider, EditableText, IconButton, InlineChip, Panel, ReplyCard, RichTe
 import { CommentBox } from '@estiva-app/ui/editor'
 import { whenOf } from '../../home/recent'
 import { ItemContent, ItemFields, ItemWords, fromTool } from './ItemDetail'
+import { SignalReview } from './SignalReview'
 import { MarkChip } from './MarkAs'
 import { Quiet } from './PanelParts'
 import { CLAUDE, KATERINA, MIKY, type Item, type Person } from './fixtures'
@@ -73,8 +74,15 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
       }
     >
       <div className="flex flex-col gap-6 px-4 pb-6 pt-4">
-        <ItemFields key={item.id} item={item} me={me} title={<span className="text-h4 text-text-primary"><EditableText label="Title" placeholder="Title" value={title} onCommit={(t) => (setTitle(t.trim() || title), true)} /></span>} words={<ItemWords item={item} />} />
-        <ItemContent key={`${item.id}-${item.status}`} item={item} me={me} words={false} />
+        {/* 14 Dec: opened where it was made, the panel reviews the signal itself (SignalReview). */}
+        {item.review ? (
+          <SignalReview item={item} />
+        ) : (
+          <>
+            <ItemFields key={item.id} item={item} me={me} title={<span className="text-h4 text-text-primary"><EditableText label="Title" placeholder="Title" value={title} onCommit={(t) => (setTitle(t.trim() || title), true)} /></span>} words={<ItemWords item={item} />} />
+            <ItemContent key={`${item.id}-${item.status}`} item={item} me={me} words={false} />
+          </>
+        )}
       </div>
       {/* Its comments, as Peek's panel opens them: the kit's labelled divider, then the cards 8px apart. */}
       <Divider look="section" label={talk.length ? `Comments · ${talk.length}` : 'Comments'} className="px-4 py-2" />

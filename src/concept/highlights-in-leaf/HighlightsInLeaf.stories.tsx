@@ -113,6 +113,7 @@ interface Hl {
   source?: Partial<Source>
   /** 14 Dec, A+C: the note Claude drafts under the title when it marks; a mark by hand starts without one. */
   note?: string
+  review?: Item['review']
 }
 const hl = (id: string, block: string, word: MarkWord, title: string, more: Partial<Hl> = {}): Hl => ({ id, block, word, title, by: CLAUDE, ...more })
 
@@ -144,6 +145,7 @@ function itemOf(h: Hl, turns: Record<string, string>): Item {
     team: TEAM,
     markedBy: h.by,
     ...(h.note ? { summary: h.note } : {}),
+    ...(h.review ? { review: h.review } : {}),
     ...(h.by.bot ? { why: 'Marked in a run Miky started on this page.' } : {}),
     source: { app: 'Leaf', what: 'block', place: PAGE_TITLE, author: TURN[h.block]?.by ?? MIKY_P, quote, ...(turns[h.block] && turns[h.block] !== TURNS[h.block] ? { now: turns[h.block] } : {}), ...h.source },
   }
@@ -427,6 +429,24 @@ export const AfterARun: Story = { render: page(RUN) }
  * makes highlights; each app that uses them answers for itself (Miky, 8 Dec).
  */
 export const AfterARunOpened: Story = { render: page(RUN, { open: 'b' }) }
+/**
+ * 14 Dec, after Miky chose B: the same Concern opened where it was made, as a review of the signal itself — how it was
+ * made (correctable here), whether readers find it right, and every place that uses it, each with its own answer.
+ */
+const REVIEWED: Item['review'] = {
+  right: 2,
+  wrong: [{ by: 'Petra', what: 'Only for people in more than 20 issues', ago: '2 days ago' }],
+  uses: [
+    { place: 'Teams and Topics navigation', app: 'Ship', status: 'Added', severity: 'High' },
+    { place: 'Notifications', app: 'Ship', status: 'Later', severity: 'Medium' },
+    { place: 'Onboarding interviews', app: 'Research', status: 'Added' },
+  ],
+  history: [
+    { by: 'Miky', what: 'changed its type from Insight to Concern', ago: '3 Dec' },
+    { by: 'Claude', what: 'marked it in a run Miky started', ago: '3 Dec' },
+  ],
+}
+export const SignalReviewWhereMade: Story = { render: page(RUN.map((h) => (h.id === 'b' ? { ...h, review: REVIEWED } : h)), { open: 'b' }) }
 
 /** The same page as Katerina reads it: the same marks, the same buttons. */
 export const KaterinasView: Story = { parameters: { viewer: KATERINA }, render: page(RUN) }

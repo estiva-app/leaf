@@ -105,6 +105,16 @@ export interface Item {
   decidedIn?: string
   /** A Decision that answered a Question: what was chosen, what was not, and the question. */
   decision?: { chosen: string; notChosen: string[]; question: string }
+  /**
+   * CONCEPT, 14 Dec — opened where it was made, the panel reviews the signal itself (Miky chose B, estiva-docs#616): how
+   * it was made, whether readers find it right, and every place that uses it (only those you can read), each its own use.
+   */
+  review?: {
+    right: number
+    wrong: { by: string; what: string; ago: string }[]
+    uses: { place: string; app: string; status: string; severity?: string }[]
+    history: { by: string; what: string; ago: string }[]
+  }
 }
 
 /**
