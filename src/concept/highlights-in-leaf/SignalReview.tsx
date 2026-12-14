@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { IconThumbDown, IconThumbUp } from '@tabler/icons-react'
-import { EditableText, IconButton, LinkRow } from '@estiva-app/ui'
+import { EditableText, IconButton, LinkChip } from '@estiva-app/ui'
 import { SourceAsMarked } from './ItemParts'
 import { PanelSection, Quiet } from './PanelParts'
 import type { Item } from './fixtures'
@@ -102,28 +102,26 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
         </div>
         {sessions.length > 0 && <Bars points={sessions} />}
         {r.uses.length > 0 && <Usefulness helped={helped} not={closed.length - helped} open={r.uses.length - closed.length} />}
-        <div className="flex flex-col gap-2">
-          {r.uses.length === 0 && <Quiet>Not used anywhere yet</Quiet>}
-          {r.uses.map((u) => (
-            <div key={u.place} className="flex flex-col gap-1">
-              <LinkRow
-                link={{
-                  state: 'ready',
-                  linked: {
-                    id: u.place,
-                    kind: 'project',
-                    title: u.place,
-                    href: '#',
-                    noun: u.noun,
-                    key: [u.app, u.values, u.outcome === 'helped' ? 'Helped' : u.outcome === 'not' ? 'Did not help' : 'Still open'].filter(Boolean).join(' · '),
-                    ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}),
-                  },
-                }}
-              />
-              {u.verdict && <Quiet>{u.verdict}</Quiet>}
+        {/* The places as the kit's inline chips (Miky, 14 Dec: the rows were too big), grouped by the bar's three words. */}
+        {r.uses.length === 0 && <Quiet>Not used anywhere yet</Quiet>}
+        {(
+          [
+            ['Helped', r.uses.filter((u) => u.outcome === 'helped')],
+            ['Did not help', r.uses.filter((u) => u.outcome === 'not')],
+            ['Still open', r.uses.filter((u) => !u.outcome)],
+          ] as const
+        ).map(([label, us]) =>
+          us.length ? (
+            <div key={label} className="flex flex-col gap-1">
+              <Quiet>{label}</Quiet>
+              <span className="flex flex-wrap gap-1">
+                {us.map((u) => (
+                  <LinkChip key={u.place} preview link={{ state: 'ready', linked: { id: u.place, kind: 'project', title: u.place, href: '#', noun: u.noun, ...(u.verdict ? { summary: u.verdict } : {}), ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}) } }} />
+                ))}
+              </span>
             </div>
-          ))}
-        </div>
+          ) : null,
+        )}
         {/* Did it help: reactions, as on any message. A "wrong" with its reason goes to whoever marked it. */}
         <span className="flex items-center gap-1">
           <IconButton variant="muted" pressed={mine === 'up'} tooltip="It helped" aria-label="It helped" onClick={() => setMine(mine === 'up' ? undefined : 'up')}>
