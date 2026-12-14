@@ -113,7 +113,8 @@ export interface Item {
     right: number
     wrong: { by: string; what: string; ago: string }[]
     /** Each use, with its app's own properties shown as plain values under the app's name (estiva-docs#618). */
-    uses: { place: string; app: string; noun: string; values?: string; talk?: number }[]
+    /** Each use, and what the dreaming loop found there when the place closed (`verdict`), else still open. */
+    uses: { place: string; app: string; noun: string; values?: string; talk?: number; verdict?: string }[]
     history: { by: string; what: string; ago: string }[]
   }
 }

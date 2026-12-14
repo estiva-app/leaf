@@ -31,43 +31,46 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
         </span>
         {/* Who marked it and when is History's (Miky, 14 Dec); Accept sits in the header beside Delete. */}
       </div>
-      <div className="flex flex-col gap-2">
+      {/* Source (Miky, 14 Dec): one or many, under its own heading as Impact has. */}
+      <PanelSection title="Source" count={item.source ? 1 : 0}>
         <SourceAsMarked source={item.source} />
-        {/* Is it right: reactions, as on any message. A "wrong" with its reason goes to whoever marked it. */}
+      </PanelSection>
+      {/* Impact (Miky, 14 Dec): where it is used, whether it helped, and what the dreaming loop found at each close. */}
+      <PanelSection title="Impact" count={r.uses.length}>
+        <div className="flex flex-col gap-2">
+          {r.uses.map((u) => (
+            <div key={u.place} className="flex flex-col gap-1">
+              <LinkRow
+                link={{
+                  state: 'ready',
+                  linked: {
+                    id: u.place,
+                    kind: 'project',
+                    title: u.place,
+                    href: '#',
+                    noun: u.noun,
+                    key: [u.app, u.values].filter(Boolean).join(' · '),
+                    ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}),
+                  },
+                }}
+              />
+              <Quiet>{u.verdict ?? 'Still open'}</Quiet>
+            </div>
+          ))}
+        </div>
+        {/* Did it help: reactions, as on any message. A "wrong" with its reason goes to whoever marked it. */}
         <span className="flex items-center gap-1">
-          <IconButton variant="muted" pressed={mine === 'up'} tooltip="Right" aria-label="Right" onClick={() => setMine(mine === 'up' ? undefined : 'up')}>
+          <IconButton variant="muted" pressed={mine === 'up'} tooltip="It helped" aria-label="It helped" onClick={() => setMine(mine === 'up' ? undefined : 'up')}>
             <IconThumbUp size={16} stroke={1.5} />
           </IconButton>
-          <IconButton variant="muted" pressed={mine === 'down'} tooltip="Wrong" aria-label="Wrong" onClick={() => setMine(mine === 'down' ? undefined : 'down')}>
+          <IconButton variant="muted" pressed={mine === 'down'} tooltip="It did not help" aria-label="It did not help" onClick={() => setMine(mine === 'down' ? undefined : 'down')}>
             <IconThumbDown size={16} stroke={1.5} />
           </IconButton>
           <Quiet>{`${r.right + (mine === 'up' ? 1 : 0)} · ${r.wrong.length + (mine === 'down' ? 1 : 0)}`}</Quiet>
         </span>
         {r.wrong.map((w) => (
-          <Quiet key={w.by}>{`${w.by} says it is wrong: “${w.what}” · ${w.ago}`}</Quiet>
+          <Quiet key={w.by}>{`${w.by}: “${w.what}” · ${w.ago}`}</Quiet>
         ))}
-      </div>
-      {/* Where it is used: each use as the kit's file row; its app's own values as plain text, its comments counted. */}
-      <PanelSection title="Used in" count={r.uses.length}>
-        <div className="flex flex-col gap-1">
-          {r.uses.map((u) => (
-            <LinkRow
-              key={u.place}
-              link={{
-                state: 'ready',
-                linked: {
-                  id: u.place,
-                  kind: 'project',
-                  title: u.place,
-                  href: '#',
-                  noun: u.noun,
-                  key: [u.app, u.values].filter(Boolean).join(' · '),
-                  ...(u.talk ? { conversation: { count: u.talk, href: '#' } } : {}),
-                },
-              }}
-            />
-          ))}
-        </div>
       </PanelSection>
       <PanelSection title="History">
         <div className="flex flex-col gap-1">

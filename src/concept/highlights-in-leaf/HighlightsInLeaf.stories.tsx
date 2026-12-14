@@ -437,7 +437,10 @@ const REVIEWED: Item['review'] = {
   right: 2,
   wrong: [{ by: 'Petra', what: 'Only for people in more than 20 issues', ago: '2 days ago' }],
   uses: [
-    { place: 'Teams and Topics navigation', app: 'Ship', noun: 'Project', values: 'Severity: High', talk: 3 },
+    {
+      place: 'Teams and Topics navigation', app: 'Ship', noun: 'Project', values: 'Severity: High', talk: 3,
+      verdict: 'Helped · Claude at the close, 20 Dec: the sidebar shipped with muting, and nobody reported noise',
+    },
     { place: 'Notifications', app: 'Ship', noun: 'Project', values: 'Severity: Medium · Later' },
     { place: 'Onboarding interviews', app: 'Research', noun: 'Study' },
   ],
