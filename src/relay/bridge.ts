@@ -3,6 +3,7 @@ import { DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS, isRateLimited, retryHintMs, waiting
 import { MERGE_READS_MS, Relay, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
 import { refusalCause } from '@estiva-app/conversation'
 import { heldToken, renew, sessionEnded } from '../auth/estivaId'
+import { bindLegacySign, signOnDevice } from '../auth/deviceKeys'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
@@ -23,7 +24,7 @@ function bridge(): Held | null {
   const token = heldToken()
   if (!RELAY_URL || !ID_CONFIG || !token) return null
   if (held?.pubkey === token.pubkey) return held
-  const signer = estivaIdSigner({
+  const viaEstivaId = estivaIdSigner({
     base: ID_CONFIG.base,
     pubkey: token.pubkey,
     // A reader, not the token: a renewal replaces the stored one, and a captured
@@ -31,6 +32,14 @@ function bridge(): Held | null {
     token: () => heldToken()?.accessToken,
     renew,
   })
+  // Signed on the person's device, else by Estiva ID's `/sign` as before (PEEKS-7): the same person and checks either way.
+  bindLegacySign((unsigned) => viaEstivaId.sign(unsigned))
+  const pubkey = token.pubkey
+  const signer: Signer = {
+    pubkey,
+    kind: viaEstivaId.kind,
+    sign: (unsigned) => signOnDevice(unsigned, heldToken()?.accessToken ?? '', pubkey),
+  }
   // Every refused write is reported by its reason code, busy answers included (PROD-5).
   // Plain reads that start together go out as one request, as Ship's do (SHI-61): an open spends less of the minute.
   // A write past the per-minute limit waits for the minute to turn and goes through (43513783, `writeWait.ts`).

@@ -1,66 +1,51 @@
 /**
- * NIP-44 self-encryption through Estiva ID, as Ship's `api/nip44.ts` (CRO-8): Leaf holds no key, so encryption is a
- * round trip exactly as signing is. The endpoints encrypt to yourself only (CRO-1).
+ * NIP-44 self-encryption with the person's own key, as Ship's `api/nip44.ts` (CRO-8; on the device since PEEKS-7):
+ * Leaf holds no key. It asks the signer on the person's device, and Estiva ID's `/nip44/*` only where the device
+ * cannot answer (`deviceKeys.ts`). Both encrypt to yourself only (CRO-1).
  *
  * The mute list is the only caller (TOPI-4): Leaf's topics leave out the ones you muted, as Peek's and Ship's do, and
- * Join takes a topic off it. A 401 renews the session once and asks again, as `/sign` does (AUT-5).
+ * Join takes a topic off it. A 401 from Estiva ID renews the session once and asks again, as `/sign` does (AUT-5).
  */
-import { waitingOn } from '@estiva-app/platform'
+import { Nip44Refused } from '@estiva-app/identity'
 import { ID_CONFIG } from '../config'
 import { heldToken, renew } from './estivaId'
+import { decryptOnDevice, encryptOnDevice } from './deviceKeys'
 import { heardFailure } from '../lib/heardFailures'
 
-/** `/nip44/*` answered, and not with 200. */
-export class Nip44Error extends Error {
-  readonly status: number
-  constructor(message: string, status: number) {
-    super(message)
-    this.status = status
-  }
-}
+/** Refused, by the device or by Estiva ID, with the status Estiva ID's `/nip44/*` gives for the reason. */
+export { Nip44Refused as Nip44Error }
 
-async function call(op: 'encrypt' | 'decrypt', body: object): Promise<unknown> {
+async function call<T>(op: 'encrypt' | 'decrypt', run: (token: string) => Promise<T>): Promise<T> {
   try {
-    return await asked(op, body)
+    return await asked(run, op)
   } catch (error) {
     // Why, for the report of the failure a screen draws next (34396209): Estiva ID's own limit, or a sign-in that
-    // ended. Its 400 is a blob that will never decrypt, which is no failure, and is not said.
-    if (!(error instanceof Nip44Error) || error.status !== 400) heardFailure(error, 'id')
+    // ended. A 400 is a blob that will never decrypt, which is no failure, and is not said.
+    if (!(error instanceof Nip44Refused) || error.status !== 400) heardFailure(error, 'id')
     throw error
   }
 }
 
-async function asked(op: 'encrypt' | 'decrypt', body: object): Promise<unknown> {
-  // Each request is a wait on Estiva ID in the page-open timing, until its answer is in.
-  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
-  const ask = (accessToken: string) => {
-    const waited = waitingOn('id')
-    return fetch(`${ID_CONFIG!.base.replace(/\/+$/, '')}/nip44/${op}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify(body),
-    }).finally(waited)
-  }
+async function asked<T>(run: (token: string) => Promise<T>, op: string): Promise<T> {
+  // A wait on Estiva ID is counted in the page-open timing by `deviceKeys`, only when the request goes there.
   const token = heldToken()
-  if (!ID_CONFIG || !token) throw new Nip44Error(`/nip44/${op}: no Estiva ID session`, 401)
-  let response = await ask(token.accessToken)
-  if (response.status === 401) {
+  if (!ID_CONFIG || !token) throw new Nip44Refused(401, `/nip44/${op}: no Estiva ID session`)
+  try {
+    return await run(token.accessToken)
+  } catch (error) {
+    if (!(error instanceof Nip44Refused) || error.status !== 401) throw error
     const renewed = await renew()
-    if (renewed) response = await ask(renewed)
+    if (!renewed) throw error
+    return run(renewed)
   }
-  // 429 is real: 120 operations a minute per app per person, encrypt and decrypt together.
-  if (!response.ok) throw new Nip44Error(`POST /nip44/${op} failed: ${response.status} ${await response.text()}`, response.status)
-  return response.json()
 }
 
 export const nip44 = {
   async encrypt(plaintext: string): Promise<string> {
-    const { ciphertext } = (await call('encrypt', { plaintext })) as { ciphertext: string }
-    return ciphertext
+    return call('encrypt', (token) => encryptOnDevice(plaintext, token))
   },
-  /** Throws when Estiva ID did not answer; the caller tells "could not read" from "nothing muted". */
+  /** Throws when neither the device nor Estiva ID answered; the caller tells "could not read" from "nothing muted". */
   async decrypt(ciphertext: string): Promise<string> {
-    const { plaintext } = (await call('decrypt', { ciphertext })) as { plaintext: string }
-    return plaintext
+    return call('decrypt', (token) => decryptOnDevice(ciphertext, token))
   },
 }
