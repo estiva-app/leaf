@@ -7,7 +7,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import { IconExternalLink, IconSparkles, IconUsers } from '@tabler/icons-react'
-import { Button, Card, Link, Property } from '@estiva-app/ui'
+import { Button, Card, EditableText, Link, Property } from '@estiva-app/ui'
 import { PanelSection, Quiet } from './PanelParts'
 import { ItemTag, JournalExtras, SourceAsMarked } from './ItemParts'
 import { InsightVisual, QuestionOptions, SeverityMark } from './ItemKinds'
@@ -128,12 +128,35 @@ export function ItemIdentity({ item }: { item: Item }) {
   )
 }
 
-/** An item's words under its title: its summary, then its details (Update's measures stand for its summary). */
+/**
+ * Its note under the one-line title (Miky, 14 Dec, A+C): optional, click to edit; Claude drafts it whenever it marks one,
+ * and says so until someone edits it. A quick mark by hand may stay title-only: the passage is its context.
+ */
+function Note({ item }: { item: Item }) {
+  const [text, setText] = useState(item.summary ?? '')
+  const [edited, setEdited] = useState(false)
+  return (
+    <span className="flex flex-col gap-1">
+      {/* EditableText takes the size and colour around it. */}
+      <span className="text-body-2 text-text-secondary">
+        <EditableText label="Note" placeholder="Add context" multiline value={text} onCommit={(t) => (setText(t), setEdited(true), true)} />
+      </span>
+      {item.markedBy.bot && text && !edited && (
+        <span className="inline-flex items-center gap-1">
+          <IconSparkles size={12} stroke={1.5} className="shrink-0 text-text-muted" />
+          <Quiet>{`Drafted by ${item.markedBy.name} when it marked this`}</Quiet>
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** An item's words under its title: its note, then its details (Update's measures stand for its summary). */
 export function ItemWords({ item }: { item: Item }) {
   const quote = item.visual?.kind === 'quote'
   return (
     <>
-      {item.summary && !quote && !(item.word === 'Update' && item.details) && <span className="text-body-2 text-text-secondary">{item.summary}</span>}
+      {!quote && !(item.word === 'Update' && item.details) && <Note key={item.id} item={item} />}
       {item.details && <span className="whitespace-pre-line text-body-2 text-text-secondary">{item.details}</span>}
     </>
   )

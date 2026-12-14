@@ -254,6 +254,7 @@ export function MarkAfterRows({ mark, onUnmark, refused = false }: { mark?: Mark
  */
 export function MarkedNotice({ word, team, title, onTitle, onOpen, onClose }: { word: MarkWord; team: string; title?: string; onTitle?: (title: string) => void; onOpen?: () => void; onClose?: () => void }) {
   const where = team
+  const [note, setNote] = useState('')
   if (title === undefined) return <ToastOnce label={isUnsorted(word) ? `Highlighted in ${where}.` : `Marked as ${word} in ${where}.`} type="success" actionLabel="Open" onAction={onOpen} onClose={onClose} />
   // Jan's notice that holds the title: where the kit's toasts stand, bottom-left, 16px in (its ToastProvider's place).
   return (
@@ -279,8 +280,12 @@ export function MarkedNotice({ word, team, title, onTitle, onOpen, onClose }: { 
           <span className="text-body-2">
             <EditableText label="Title" value={title} placeholder="Title" onCommit={(t) => (onTitle?.(t.trim() || title), true)} />
           </span>
+          {/* 14 Dec, A+C: an optional note under the title, for context the one-line title can't hold. */}
+          <span className="text-body-2 text-text-secondary">
+            <EditableText label="Note" value={note} placeholder="Add context (optional)" multiline onCommit={(t) => (setNote(t), true)} />
+          </span>
           {/* No project here (Miky, 8 Dec, judging the prototype): Leaf never names one; each app that reads a highlight decides where it belongs. */}
-          <span className="text-caption text-text-muted">The title and the words you marked are kept in the highlight.</span>
+          <span className="text-caption text-text-muted">The title, your note and the words you marked are kept in the highlight.</span>
         </div>
       </Card>
     </div>

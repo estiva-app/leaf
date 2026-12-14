@@ -111,6 +111,8 @@ interface Hl {
   by: Person
   waiting?: boolean
   source?: Partial<Source>
+  /** 14 Dec, A+C: the note Claude drafts under the title when it marks; a mark by hand starts without one. */
+  note?: string
 }
 const hl = (id: string, block: string, word: MarkWord, title: string, more: Partial<Hl> = {}): Hl => ({ id, block, word, title, by: CLAUDE, ...more })
 
@@ -120,12 +122,12 @@ const RUN: Hl[] = [
   KEPT_DECISION,
   hl('c', 't2', 'Insight', 'People look for a thing, not for the app it is in', { quote: 'I look for a thing, not for an app.', waiting: true }),
   hl('d', 't2', 'Question', 'One search for everything?', { quote: 'Can we have one search for everything?', waiting: true }),
-  hl('b', 't4', 'Concern', 'Being a member of many issues is already noisy in Ship', { quote: 'being a member of many issues is already noisy, and this could make it worse', waiting: true }),
+  hl('b', 't4', 'Concern', 'Being a member of many issues is already noisy in Ship', { quote: 'being a member of many issues is already noisy, and this could make it worse', waiting: true, note: 'Katerina, who lives in Ship all day, expects the new sidebar to add to the noise of the issues she is a member of. Worth checking Ship’s default view before the sidebar ships.' }),
   hl('e', 't5', 'To-do', 'Write down what Ship shows by default before building it', { waiting: true }),
   hl('f', 't6', 'Question', 'Who looks at the Leaf sidebar?', { quote: 'who looks at the Leaf sidebar?', waiting: true }),
   hl('g', 't7', 'Decision', 'Show each other the new sidebar on Friday', { quote: 'Let’s show the new sidebar to each other on Friday.', waiting: true }),
 ]
-const byHand = (h: Hl, who: Person = MIKY_P): Hl => ({ ...h, by: who, waiting: false })
+const byHand = (h: Hl, who: Person = MIKY_P): Hl => ({ ...h, by: who, waiting: false, note: undefined })
 
 /** The highlight a mark opens, as the panel beside the page draws it. */
 function itemOf(h: Hl, turns: Record<string, string>): Item {
@@ -141,6 +143,7 @@ function itemOf(h: Hl, turns: Record<string, string>): Item {
     day: '2026-12-03',
     team: TEAM,
     markedBy: h.by,
+    ...(h.note ? { summary: h.note } : {}),
     ...(h.by.bot ? { why: 'Marked in a run Miky started on this page.' } : {}),
     source: { app: 'Leaf', what: 'block', place: PAGE_TITLE, author: TURN[h.block]?.by ?? MIKY_P, quote, ...(turns[h.block] && turns[h.block] !== TURNS[h.block] ? { now: turns[h.block] } : {}), ...h.source },
   }
