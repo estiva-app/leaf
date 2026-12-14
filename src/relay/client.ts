@@ -1,7 +1,7 @@
-import { signViaEstivaId } from '@estiva-app/identity'
 import { KIND } from '@estiva-app/protocol'
 import { browserOnlineSource, createLiveClientHolder, type LiveClient } from '@estiva-app/platform'
 import { currentToken } from '../auth/estivaId'
+import { signOnDevice } from '../auth/deviceKeys'
 import { ID_CONFIG, RELAY_URL } from '../config'
 
 /**
@@ -45,10 +45,10 @@ export function relayClient(): LiveClient | null {
       const token = currentToken()
       return token ? { accessToken: token.accessToken, pubkey: token.pubkey } : null
     },
-    // `expectedPubkey` is a check, not a request. Estiva ID signs as the token's
-    // owner whatever it is handed, so a mismatch comes back as a valid event
-    // signed by somebody else. Always pass it.
-    sign: (unsigned, token, expectedPubkey) => signViaEstivaId(unsigned, { base, token, expectedPubkey }),
+    // The socket's sign-in, signed on the person's device, else by Estiva ID's
+    // `/sign` (PEEKS-7). `expectedPubkey` is a check, not a request: an event
+    // authored by anybody else is refused either way. Always pass it.
+    sign: (unsigned, token, expectedPubkey) => signOnDevice(unsigned, token, expectedPubkey),
     online: typeof window === 'undefined' ? undefined : browserOnlineSource(window),
     // Names this app in the relay's own logs.
     subscriptionPrefix: 'leaf-',

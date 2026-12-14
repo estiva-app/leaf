@@ -16,6 +16,13 @@ import { CrashOnPurpose, ScreenSteps } from '@/lib/errorReports'
 import { IconHome } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { beginSignOut, heldToken, whoAmI } from './auth/estivaId'
+import { forgetKeyAnswered } from './auth/deviceKeys'
+
+/** Sign-out from the identity menu: the key is expected to go with it, so a later lock on this browser is no loss (PEEKS-7). */
+function signOutHere(): void {
+  forgetKeyAnswered()
+  beginSignOut()
+}
 import { useReopenHeld } from './auth/heldTyping'
 import { APP_TITLE, ID_CONFIG, RELAY_URL } from './config'
 import { heldUnder, NewDocumentDialog, type NewDocumentUnder } from './folders/NewDocumentDialog'
@@ -361,7 +368,7 @@ function Frame() {
         searchStatusLabel={kept.searchStatusLabel}
         navOpen={sidebarOpen}
         onNavOpenChange={setSidebarOpen}
-        identity={<IdentityMenu me={me} signedIn={signedIn} idBase={ID_CONFIG?.base} onSignOut={signedIn ? beginSignOut : undefined} />}
+        identity={<IdentityMenu me={me} signedIn={signedIn} idBase={ID_CONFIG?.base} onSignOut={signedIn ? signOutHere : undefined} />}
         nav={
           <Sidebar>
             <NavItem href="/" label="Home" icon={<IconHome size={16} stroke={1.5} />} active={route.page === 'home'} />

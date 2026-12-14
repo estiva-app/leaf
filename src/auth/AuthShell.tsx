@@ -5,6 +5,12 @@ import { APP_TITLE } from '../config'
 export interface AuthShellProps {
   state: ShellState
   onContinue: () => void
+  /**
+   * Safari keeps each app's frame apart, so the passkey tap has to run in the
+   * frame Estiva ID's signer draws (PEEKS-7, as Peek): this address, shown where
+   * the button would be. `onContinue` is then not used.
+   */
+  tapFrameSrc?: string
 }
 
 /**
@@ -13,8 +19,28 @@ export interface AuthShellProps {
  * and the words are `@estiva-app/identity`'s, so every app says the same. It
  * fills the window; mid-session `SessionGate` draws it in place of the page.
  */
-export function AuthShell({ state, onContinue }: AuthShellProps) {
+export function AuthShell({ state, onContinue, tapFrameSrc }: AuthShellProps) {
   const logo = <h1 className="text-h3 text-text-primary">{APP_TITLE}</h1>
+  if (tapFrameSrc) {
+    return (
+      <EntryShell
+        logo={logo}
+        className="fixed inset-0 z-50"
+        message={
+          <>
+            {SHELL_COPY.no_session}
+            {/* @estiva-escape(no-raw-element): the passkey tap must run inside Estiva ID's own page, which draws the button */}
+            <iframe
+              aria-label={CONTINUE_LABEL}
+              src={tapFrameSrc}
+              allow="publickey-credentials-get"
+              className="mx-auto mt-4 block h-10 w-60 border-0"
+            />
+          </>
+        }
+      />
+    )
+  }
   if (state.phase === 'checking' || state.phase === 'entering' || state.phase === 'ready') {
     return <EntryShell logo={logo} busy className="fixed inset-0 z-50" />
   }
