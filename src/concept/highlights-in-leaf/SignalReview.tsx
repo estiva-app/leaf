@@ -6,17 +6,16 @@
  */
 import { useState } from 'react'
 import { IconThumbDown, IconThumbUp } from '@tabler/icons-react'
-import { Button, EditableText, IconButton, LinkRow } from '@estiva-app/ui'
+import { EditableText, IconButton, LinkRow } from '@estiva-app/ui'
 import { SourceAsMarked } from './ItemParts'
 import { PanelSection, Quiet } from './PanelParts'
 import type { Item } from './fixtures'
 
 /** The signal's own view, in place of the full detail, when the item carries its review. */
-export function SignalReview({ item }: { item: Item }) {
+export function SignalReview({ item, accepted }: { item: Item; accepted: boolean }) {
   const r = item.review
   const [title, setTitle] = useState(item.title)
   const [note, setNote] = useState(item.summary ?? '')
-  const [accepted, setAccepted] = useState(!item.markedBy.bot)
   const [mine, setMine] = useState<'up' | 'down'>()
   if (!r) return null
   const history = accepted && item.markedBy.bot ? [{ by: 'Miky', what: 'accepted it', ago: 'just now' }, ...r.history] : r.history
@@ -30,13 +29,8 @@ export function SignalReview({ item }: { item: Item }) {
         <span className="text-body-2 text-text-secondary">
           <EditableText label="Note" placeholder="Add context" multiline value={note} onCommit={(t) => (setNote(t), true)} />
         </span>
+        {/* Accept sits in the header beside Delete (ItemPanel): the two answers to Claude's proposal. */}
         <Quiet>{`Marked by ${item.markedBy.name}, ${item.at}`}</Quiet>
-        {/* Proposed by Claude: one button. A person's own mark needs none. */}
-        {!accepted && (
-          <Button variant="outlined" size="small" className="self-start" onClick={() => setAccepted(true)}>
-            Accept
-          </Button>
-        )}
       </div>
       <div className="flex flex-col gap-2">
         <SourceAsMarked source={item.source} />

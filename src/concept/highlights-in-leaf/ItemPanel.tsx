@@ -52,6 +52,8 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
   const [now] = useState(() => Date.now())
   // 14 Dec (Miky): one type, in the header, which is also where it is changed.
   const [word, setWord] = useState<MarkWord>(item.word)
+  // Claude's mark waits for a person: Accept or Delete, side by side in the header (Miky, 14 Dec: "kind of the same action").
+  const [accepted, setAccepted] = useState(!item.markedBy.bot)
   const box = <CommentBox people={[]} label={`Comment on this ${word}`} placeholder={`Comment on this ${word}…`} send={async () => ({ accepted: true })} />
   return (
     <Panel
@@ -77,6 +79,11 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
       // Steering on the supply side is editing, commenting and deleting (Miky, 8 Dec): Delete sits on the highlight itself.
       actions={
         <span className="flex items-center gap-1">
+          {item.review && !accepted && (
+            <Button variant="outlined" size="small" onClick={() => setAccepted(true)}>
+              Accept
+            </Button>
+          )}
           <IconButton variant="muted" tooltip="Delete highlight" aria-label="Delete highlight" onClick={onDelete ?? onClose}>
             <IconTrash size={16} stroke={1.5} />
           </IconButton>
@@ -92,7 +99,7 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
       <div className="flex flex-col gap-6 px-4 pb-6 pt-4">
         {/* 14 Dec: opened where it was made, the panel reviews the signal itself (SignalReview). */}
         {item.review ? (
-          <SignalReview item={item} />
+          <SignalReview item={item} accepted={accepted} />
         ) : (
           <>
             <ItemFields key={item.id} item={item} me={me} title={<span className="text-h4 text-text-primary"><EditableText label="Title" placeholder="Title" value={title} onCommit={(t) => (setTitle(t.trim() || title), true)} /></span>} words={<ItemWords item={item} />} />
