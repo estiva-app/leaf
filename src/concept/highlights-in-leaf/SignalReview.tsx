@@ -18,7 +18,7 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
   const [note, setNote] = useState(item.summary ?? '')
   const [mine, setMine] = useState<'up' | 'down'>()
   if (!r) return null
-  const history = accepted && item.markedBy.bot ? [{ by: 'Miky', what: 'accepted it', ago: 'just now' }, ...r.history] : r.history
+  const history = accepted && item.markedBy.bot && !item.acceptedBy ? [{ by: 'Miky', what: 'accepted it', ago: 'just now' }, ...r.history] : r.history
   return (
     <div className="flex flex-col gap-6">
       {/* The claim: title and note, editable where it was made. */}
@@ -38,6 +38,7 @@ export function SignalReview({ item, accepted }: { item: Item; accepted: boolean
       {/* Impact (Miky, 14 Dec): where it is used, whether it helped, and what the dreaming loop found at each close. */}
       <PanelSection title="Impact" count={r.uses.length}>
         <div className="flex flex-col gap-2">
+          {r.uses.length === 0 && <Quiet>Not used anywhere yet</Quiet>}
           {r.uses.map((u) => (
             <div key={u.place} className="flex flex-col gap-1">
               <LinkRow

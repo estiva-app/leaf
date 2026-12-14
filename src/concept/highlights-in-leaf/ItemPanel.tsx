@@ -45,7 +45,22 @@ function Words({ text }: { text: string }) {
 }
 
 /** The item in the comments' place: what it is, the item, its comments and a box for one more. */
-export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item; me?: string; onClose: () => void; onDelete?: () => void }) {
+/** A signal's view drawn from what the item already says, for every signal no story gave one: no uses yet, its history. */
+function reviewOf(item: Item): NonNullable<Item['review']> {
+  const by = item.markedBy.name
+  const history = [
+    ...(item.decidedIn ? [{ by: item.decidedBy?.name ?? 'Miky', what: `answered it with the Decision “${item.decidedIn}”`, ago: item.at }] : []),
+    ...(item.acceptedBy ? [{ by: item.acceptedBy.name, what: 'accepted it', ago: item.at }] : []),
+    ...(item.changed ? [{ by: item.changed.by, what: item.changed.what, ago: item.changed.ago }] : []),
+    ...(item.markedBy.bot && item.summary ? [{ by, what: 'drafted the note', ago: item.at }] : []),
+    { by, what: item.markedBy.bot ? 'marked it in a run Miky started' : 'marked it', ago: item.at },
+  ]
+  return { right: 0, wrong: [], uses: [], history }
+}
+
+export function ItemPanel({ item: given, me = 'miky', onClose, onDelete }: { item: Item; me?: string; onClose: () => void; onDelete?: () => void }) {
+  // 14 Dec (Miky: "other types … don't reflect what we are discussing"): every signal opens in the signal's own view.
+  const item = given.review ? given : { ...given, review: reviewOf(given) }
   const [title, setTitle] = useState(item.title)
   const talk = talkOn(item)
   // When the panel opened: the comments' times are said from it, as the column says them from its read.
@@ -53,7 +68,7 @@ export function ItemPanel({ item, me = 'miky', onClose, onDelete }: { item: Item
   // 14 Dec (Miky): one type, in the header, which is also where it is changed.
   const [word, setWord] = useState<MarkWord>(item.word)
   // Claude's mark waits for a person: Accept or Delete, side by side in the header (Miky, 14 Dec: "kind of the same action").
-  const [accepted, setAccepted] = useState(!item.markedBy.bot)
+  const [accepted, setAccepted] = useState(!item.markedBy.bot || !!item.acceptedBy)
   const box = <CommentBox people={[]} label={`Comment on this ${word}`} placeholder={`Comment on this ${word}…`} send={async () => ({ accepted: true })} />
   return (
     <Panel
