@@ -80,6 +80,7 @@ const members = (readOnly = false) => (
     members={new Map([MIKY, KATERINA, MARA].map((key) => [key, { pubkey: key } as never]))}
     me={MIKY}
     directory={DIRECTORY}
+    standing={(key) => key}
     readOnly={readOnly}
     roles={[{ pubkey: MIKY, role: 'Author' }]}
     onSetMine={async () => true}

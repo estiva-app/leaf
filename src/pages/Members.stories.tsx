@@ -17,6 +17,8 @@ const meta = {
     members: new Map([ANA, RAVI, MARA].map((key) => [key, { pubkey: key } as never])),
     me: ANA,
     directory: DIRECTORY,
+    // Everyone here is a person: each stands for themselves.
+    standing: (key: string) => key,
     onSetMine: fn(async () => true),
     onAdd: fn(async () => true),
   },

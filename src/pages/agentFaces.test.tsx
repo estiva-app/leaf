@@ -1,12 +1,11 @@
 /**
  * An agent's face is the robot wherever Leaf draws a face (ui 0.97.0, Katerina, 1 November): the profile's `bot`
- * (NIP-24) reaches the kit's face, never initials like a person's.
+ * (NIP-24) reaches the kit's face, never initials like a person's. Members draws no agent at all (NOA-7,
+ * `Members.test.tsx`), so it has no face there.
  */
-import { namedProfilesOf, rosterOf } from '@estiva-app/conversation'
 import type { SignedEvent } from '@estiva-app/protocol'
 import { ToastProvider } from '@estiva-app/ui'
-import { cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const ME = 'a'.repeat(64)
@@ -28,8 +27,7 @@ vi.mock('../relay/bridge', () => ({
   publish: async () => ({ ok: true }),
 }))
 
-const { directoryOf, useMentionPeople } = await import('../comments/people')
-const { Members } = await import('./Members')
+const { useMentionPeople } = await import('../comments/people')
 const { OwnerRow } = await import('./OwnerRow')
 const { shipIssue } = await import('./fixtures/shipFiles')
 
@@ -40,20 +38,6 @@ const isRobot = (face: Element | null | undefined) => !!face?.querySelector(ROBO
 afterEach(cleanup)
 
 describe('an agent’s face in Leaf', () => {
-  it('is the robot on the members pill and in the Members dialog, and a person’s is not', async () => {
-    const directory = directoryOf(namedProfilesOf(EVENTS), rosterOf(EVENTS))
-    render(<Members members={new Map([[ME, {}], [AGENT, {}]]) as never} me={ME} directory={directory} onSetMine={vi.fn(async () => true)} onAdd={vi.fn(async () => true)} />)
-    const pill = screen.getByRole('button', { name: /members$/ })
-    expect(isRobot(within(pill).getByRole('img', { name: 'Claude' }))).toBe(true)
-    expect(isRobot(within(pill).getByRole('img', { name: 'You' }))).toBe(false)
-    await userEvent.setup().click(pill)
-    const dialog = await screen.findByRole('dialog', { name: /Members/ })
-    // A roster row is the face, then the name.
-    const faceOf = (name: string) => within(dialog).getByText(name).parentElement!.parentElement!.firstElementChild
-    expect(isRobot(faceOf('Claude'))).toBe(true)
-    expect(isRobot(faceOf('You'))).toBe(false)
-  })
-
   it('is the robot in the list @ offers', async () => {
     const view = renderHook(() => useMentionPeople())
     await waitFor(() => expect(view.result.current.people.map((p) => p.name)).toEqual(['Claude']))

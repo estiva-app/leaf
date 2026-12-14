@@ -67,8 +67,8 @@ describe('a file an agent wrote lists the agent’s owner (THEJ-2)', () => {
     expect(await members()).toEqual([OWNER])
   })
 
-  it('an agent with no owner on its profile adds nobody', async () => {
+  it('an agent with no owner on its profile adds nobody, and is no member itself: it stands for nobody (NOA-7)', async () => {
     relay.profiles = [agentProfile(false), ownerProfile]
-    expect(await members()).toEqual([AGENT])
+    expect(await members()).toEqual([])
   })
 })
