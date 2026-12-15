@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
-import { IconLayoutSidebarRight, IconMessage, IconMessageOff } from '@tabler/icons-react'
+import { IconBulb, IconLayoutSidebarRight, IconMessage, IconMessageOff } from '@tabler/icons-react'
+import { LeafSignals } from '../concept/signals-sidebar/LeafSignals'
 import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
 import { InlineText, type InlineTextHandle } from '@estiva-app/ui/editor'
@@ -54,7 +55,10 @@ export function FilePage({
   yours,
   onChanged,
   onNewInside,
+  signals,
 }: {
+  /** Concept (signals sidebar, Miky 15 Dec): the page offers its Signals sidebar, open from the start when `'open'`. */
+  signals?: 'offered' | 'open'
   file: ForeignObject | null
   loading: boolean
   /** Its own read gave up, with why and how to read it again; absent while it reads and once it answered. */
@@ -108,7 +112,7 @@ export function FilePage({
     // A highlight marked from a Leaf page opens on it, beside its words (HIGH-4).
     return file.kind === 30852 && file.address ? <HighlightOnItsPage key={file.address} address={file.address} fallback={shown} /> : shown
   }
-  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} />
+  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} signals={signals} />
 }
 
 /** Now, in ms, moved on each minute: what "Edited 2 minutes ago" counts from. */
@@ -135,7 +139,9 @@ function DocumentView({
   yours,
   onChanged,
   onNewInside,
+  signals,
 }: {
+  signals?: 'offered' | 'open'
   opened: ForeignObject
   /** Whether the comments column is shown, and its button. */
   comments: Shown
@@ -289,6 +295,8 @@ function DocumentView({
   }
   // The comments column (LEAF-5): it draws in the editor, and a block's handle starts a comment in it.
   const [editor, setEditor] = useState<Editor | null>(null)
+  // Concept: the Signals sidebar, in the comments' place while it is open.
+  const [signalsOpen, setSignalsOpen] = useState(signals === 'open')
   // Its highlights (HIGH-4): drawn on the text, marked from it, and one opened beside it in the comments' place.
   const marks = useHighlightsBeside(
     {
@@ -436,6 +444,11 @@ function DocumentView({
           >
             {comments.open ? <IconMessageOff size={16} stroke={1.5} /> : <IconMessage size={16} stroke={1.5} />}
           </ToolbarButton>
+          {signals && (
+            <ToolbarButton tooltip={signalsOpen ? 'Hide signals' : 'Show signals'} aria-label={signalsOpen ? 'Hide signals' : 'Show signals'} pressed={signalsOpen} onClick={() => setSignalsOpen(!signalsOpen)}>
+              <IconBulb size={16} stroke={1.5} />
+            </ToolbarButton>
+          )}
           {/* Ship's side-panel button, its icon and its words, pressed while the Overview is shown, to everyone, on every
               file (Katerina, 3 November). */}
           <ToolbarButton
@@ -523,7 +536,13 @@ function DocumentView({
       </div>
       {/* Hidden, not taken away: an edit open in it is still there when it comes back. By the class too: Tailwind 3's
           `[hidden]` loses to `.contents`, and the column stayed drawn (LED-3, found on production). */}
-      <div className={comments.open ? 'contents' : 'hidden'} hidden={!comments.open}>
+      {signalsOpen && (
+        <>
+          <Divider orientation="vertical" />
+          <LeafSignals editor={editor} onClose={() => setSignalsOpen(false)} />
+        </>
+      )}
+      <div className={comments.open && !signalsOpen ? 'contents' : 'hidden'} hidden={!comments.open || signalsOpen}>
         <Divider orientation="vertical" />
         {/* The kit's one column, 384px (ONE-5, step 4), the page's full height: placed as Ship places it. */}
         <div className="flex flex-none flex-col">
