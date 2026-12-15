@@ -27,7 +27,8 @@ export function blockWords(editor: Editor, blocks: readonly string[]): string {
   editor.state.doc.descendants((node) => {
     if (words) return false
     if (blocks.includes(node.attrs.blockId as string)) {
-      words = node.textBetween(0, node.content.size, '\n', '\n')
+      // Only a line break is a break: a mention or a file chip reads as nothing, as it did, never cutting the title.
+      words = node.textBetween(0, node.content.size, '\n', (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : ''))
       return false
     }
     return true

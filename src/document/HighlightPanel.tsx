@@ -66,7 +66,7 @@ function wordsNow(editor: Editor, blocks: readonly string[]): string {
   const out: string[] = []
   editor.state.doc.descendants((node) => {
     if (blocks.includes(node.attrs.blockId as string)) {
-      out.push(node.textBetween(0, node.content.size, ' ', ' '))
+      out.push(node.textBetween(0, node.content.size, ' ', (leaf) => (leaf.type.name === 'hardBreak' ? ' ' : '')))
       return false
     }
     return true
