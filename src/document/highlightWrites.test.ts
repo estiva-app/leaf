@@ -30,7 +30,10 @@ vi.mock('../comments/people', () => ({
     return (author: string) => people.owners[author]
   }),
 }))
-import { changeHighlight, deleteHighlight, markPassage, titleFrom } from './highlightWrites'
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { BlockId } from '@estiva-app/ui/editor'
+import { blockWords, changeHighlight, deleteHighlight, markPassage, titleFrom } from './highlightWrites'
 
 const ME = 'a'.repeat(64)
 const MARKER = 'b'.repeat(64)
@@ -119,6 +122,25 @@ describe('titleFrom', () => {
     const long = 'word '.repeat(40)
     expect(titleFrom(long).endsWith('…')).toBe(true)
     expect(titleFrom(long).length).toBeLessThanOrEqual(81)
+  })
+
+  it('a block marked whole whose lines are broken is named by its first line, never two lines run together', () => {
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: [StarterKit, BlockId],
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'b1' },
+            content: [{ type: 'text', text: 'Submit Goose and OpenSearch grant applications' }, { type: 'hardBreak' }, { type: 'text', text: 'Target: within the next 2 weeks' }],
+          },
+        ],
+      },
+    })
+    expect(titleFrom(blockWords(editor, ['b1']))).toBe('Submit Goose and OpenSearch grant applications')
+    editor.destroy()
   })
 })
 

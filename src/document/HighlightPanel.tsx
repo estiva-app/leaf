@@ -61,12 +61,12 @@ const CHIP: Record<ReturnType<typeof toneOf>, ChipType> = { neutral: 'neutral', 
 /** A passage of the page's text, not one on a comment. */
 type TextPassage = Extract<Passage, { blocks: string[] }>
 
-/** The words a passage holds in the text now: its blocks' text, joined. */
+/** The words a passage holds in the text now: its blocks' text, joined, a line break read as a space between words. */
 function wordsNow(editor: Editor, blocks: readonly string[]): string {
   const out: string[] = []
   editor.state.doc.descendants((node) => {
     if (blocks.includes(node.attrs.blockId as string)) {
-      out.push(node.textContent)
+      out.push(node.textBetween(0, node.content.size, ' ', (leaf) => (leaf.type.name === 'hardBreak' ? ' ' : '')))
       return false
     }
     return true
