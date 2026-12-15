@@ -59,6 +59,15 @@ describe('HighlightPanel', () => {
     expect(screen.getByText('As marked')).toBeTruthy()
   })
 
+  it('shows a block marked whole by its words now, a line break between two words read as a space, never run together', () => {
+    const holder = document.createElement('div')
+    document.body.append(holder)
+    const lines = [{ type: 'text', text: 'Submit the grant applications' }, { type: 'hardBreak' }, { type: 'text', text: 'Target: within two weeks' }]
+    editor = new Editor({ element: holder, extensions: [StarterKit, BlockId, PassageMarks], content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'b1' }, content: lines }] } })
+    render(<HighlightPanel {...props} readOnly={false} editor={editor} highlight={highlight([{ blocks: ['b1'], pin: PIN }])} />)
+    expect(screen.getByText(/applications Target: within two weeks/)).toBeTruthy()
+  })
+
   it('says a passage cut from the page is no longer on it, and still shows its words', () => {
     const e = page(['b2', 'The Desk comes first.'])
     render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={highlight([{ blocks: ['b1'], pin: PIN, quote: { start: 'private notes' } }])} />)
