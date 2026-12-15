@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core'
 import { openFile, writeChange, type WriteChangeResult } from '@estiva-app/interop'
 import { highlightChangeEvent, markHighlightEvent, type Passage } from '@estiva-app/protocol'
 import { agentOwners } from '../comments/people'
@@ -15,6 +16,23 @@ export function titleFrom(words: string): string {
   const cut = line.slice(0, TITLE_MAX)
   const at = cut.lastIndexOf(' ')
   return `${(at > TITLE_MAX / 2 ? cut.slice(0, at) : cut).trimEnd()}…`
+}
+
+/**
+ * The words a block holds now, for a title started from a block marked whole: its lines apart, so a list item's
+ * paragraphs or a line break never run two lines together ("applicationsTarget:", Miky, 15 Dec).
+ */
+export function blockWords(editor: Editor, blocks: readonly string[]): string {
+  let words = ''
+  editor.state.doc.descendants((node) => {
+    if (words) return false
+    if (blocks.includes(node.attrs.blockId as string)) {
+      words = node.textBetween(0, node.content.size, '\n', '\n')
+      return false
+    }
+    return true
+  })
+  return words
 }
 
 /** A mark made: its address, its team, and its first record's id, which its first change follows. */

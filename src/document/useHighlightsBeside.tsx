@@ -5,7 +5,7 @@ import { quoteText, type SelectionAnchor } from '@estiva-app/ui/editor'
 import { knownName, useAgentOwners, useDirectory } from '../comments/people'
 import { dOf } from '../route'
 import { HighlightPanel } from './HighlightPanel'
-import { changeHighlight, deleteHighlight, markPassage, titleFrom } from './highlightWrites'
+import { blockWords, changeHighlight, deleteHighlight, markPassage, titleFrom } from './highlightWrites'
 import { MarkedNotice, wordOf, type JustMarked } from './MarkAs'
 import type { HighlightWord, PageHighlight } from './pageHighlights'
 import { PageHighlights } from './PageHighlights'
@@ -35,20 +35,6 @@ function useSignalUses(address: string | undefined): readonly SignalUse[] | unde
 
 /** A link to a highlight on its page: `#highlight-<its d>`, which opens it beside the page. */
 export const HIGHLIGHT_HASH = '#highlight-'
-
-/** The words a block holds now, for a title started from a block marked whole. */
-function blockWords(editor: Editor, blocks: readonly string[]): string {
-  let words = ''
-  editor.state.doc.descendants((node) => {
-    if (words) return false
-    if (blocks.includes(node.attrs.blockId as string)) {
-      words = node.textContent
-      return false
-    }
-    return true
-  })
-  return words
-}
 
 /** What the page needs from it. */
 export interface PageForHighlights {
