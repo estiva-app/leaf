@@ -24,8 +24,6 @@ export interface ArtifactConcept {
   tint?: boolean
   /** The address of a mark opened beside the page from the start. */
   openSignal?: string
-  /** How a mark or comment on a part says which part (Miky, 16 Dec, to compare): A linked on hover, B pinned on the part. */
-  markers?: 'hover' | 'pins'
 }
 
 /**
@@ -108,7 +106,6 @@ export function useArtifactPage(
         onCommentOn={onComment}
         onMarkAs={markAs}
         pointing={pointing}
-        markers={artifact.markers}
         lit={lit}
         onHoverComment={onHoverComment}
         onPointingChange={setPointing}
@@ -136,7 +133,8 @@ export function useArtifactPage(
       />
     ) : undefined,
     close: () => setOpen(null),
-    ...(artifact.markers === 'hover' ? { onHoverAnchor: (a: { blocks: readonly string[] } | null) => setLit(a ? { blocks: [...a.blocks] } : null), litThread } : {}),
+    onHoverAnchor: (a: { blocks: readonly string[] } | null) => setLit(a ? { blocks: [...a.blocks] } : null),
+    litThread,
     tools: (
       <ToolbarButton tooltip="Point at a part" aria-label="Point at a part" pressed={pointing} onClick={() => setPointing((on) => !on)}>
         <IconPointer size={16} stroke={1.5} />

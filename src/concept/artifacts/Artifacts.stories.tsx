@@ -181,37 +181,25 @@ export const PartPicked: Story = {
 }
 
 /**
- * 19. A, linked on hover (Miky, 16 Dec, to compare with B): the pointer on Ravi's comment in the side outlines the card
+ * 19. Linked on hover (Miky, 16 Dec: "A is probably cleaner"): the pointer on Ravi's comment in the side outlines the card
  * it is about, one of the three side by side. A margin button's hover does the same for its mark.
  */
 export const LinkedFromSide: Story = {
-  name: '19. A: hover a comment, its part lights',
-  args: { artifact: concept(REVIEW, { markers: 'hover' }) },
+  name: '19. Hover a comment, its part lights',
   play: async ({ canvasElement }) => {
     await pageRoot(canvasElement)
     await userEvent.hover(await within(canvasElement).findByText(/It should be the same Share/))
   },
 }
 
-/** 20. A, the other way: the pointer on a commented part of the page outlines it and lights its comment in the side. */
+/** 20. The other way: the pointer on a commented part of the page outlines it and lights its comment in the side. */
 export const LinkedFromPage: Story = {
-  name: '20. A: hover a part, its comment lights',
-  args: { artifact: concept(REVIEW, { markers: 'hover' }) },
+  name: '20. Hover a part, its comment lights',
   play: async ({ canvasElement }) => {
     const root = await pageRoot(canvasElement)
     const part = root.querySelector('[data-block="90e8301769e8"]')!
     part.scrollIntoView({ block: 'center' })
     await userEvent.hover(part)
-  },
-}
-
-/** 21. B, pinned on the part: each mark and comment sits on its part's top right corner, in place of the margin. */
-export const PinnedOnPart: Story = {
-  name: '21. B: marks and comments pinned on their part',
-  args: { artifact: concept(REVIEW, { markers: 'pins' }) },
-  play: async ({ canvasElement }) => {
-    const root = await pageRoot(canvasElement)
-    root.querySelector('[data-block="ec96dc37d47b"]')!.scrollIntoView({ block: 'center' })
   },
 }
 

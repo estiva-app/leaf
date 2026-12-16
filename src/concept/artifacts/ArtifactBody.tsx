@@ -211,7 +211,7 @@ export function ArtifactBody({
   onMarkAs,
   onRoot,
   pointing = false,
-  markers,
+
   lit = null,
   onHoverComment,
   onPointingChange,
@@ -233,8 +233,6 @@ export function ArtifactBody({
   onRoot?: (root: ShadowRoot) => void
   /** Point mode: the part under the pointer is outlined, and a click picks it as words would be. */
   pointing?: boolean
-  /** How a mark or comment on a part says which part (Miky, 16 Dec, to compare): linked on hover, or a pin on the part. */
-  markers?: 'hover' | 'pins'
   /** A passage the side is hovering (A): its part is outlined. */
   lit?: Passage | null
   /** The comment whose part the pointer is over (A), by its place in `comments`. */
@@ -247,7 +245,8 @@ export function ArtifactBody({
   const [drawn, setDrawn] = useState<Measured>({ marks: [], washes: [], lit: null })
   // A: what a hover links. The side's hover, else a margin button's, else the part under the pointer.
   const [litHere, setLitHere] = useState<Passage | null>(null)
-  const shownLit = markers === 'hover' ? (lit ?? litHere) : null
+  // Which part a mark or comment is on shows on hover (Miky, 16 Dec: "A is probably cleaner"); nothing is pinned on the page.
+  const shownLit = lit ?? litHere
 
   useLayoutEffect(() => {
     const el = host.current
@@ -361,15 +360,15 @@ export function ArtifactBody({
   useEffect(() => {
     const area = host.current?.shadowRoot
     const first = lit?.blocks[0]
-    if (!root || !area || !first || markers !== 'hover') return
+    if (!root || !area || !first) return
     area.querySelector(`[data-block="${CSS.escape(first)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [root, lit, markers])
+  }, [root, lit])
 
   // A: the pointer over a commented part outlines it and lights its comment in the side.
   useEffect(() => {
     const area = host.current?.shadowRoot
     const hostEl = host.current
-    if (!root || !area || !hostEl || markers !== 'hover' || pointing) return
+    if (!root || !area || !hostEl || pointing) return
     let was: number | null = null
     const over = (index: number | null) => {
       if (index === was) return
@@ -398,7 +397,7 @@ export function ArtifactBody({
       area.removeEventListener('pointermove', move)
       hostEl.removeEventListener('pointerleave', leave)
     }
-  }, [root, markers, pointing, comments, onHoverComment])
+  }, [root, pointing, comments, onHoverComment])
 
   const drawBox = (b: Box, className: string, key: string): ReactNode => (
     <div key={key} aria-hidden className={`pointer-events-none absolute ${className}`} style={{ top: b.top, left: b.left, width: b.width, height: b.height }} />
@@ -422,48 +421,23 @@ export function ArtifactBody({
           <div key={`${signal.address}-${i}`}>
             {/* An agent's mark not yet opened: a dotted line under its words, no wash; opened: the wash. */}
             {drawn.words.map((b, j) => drawBox(b, faint ? 'border-b border-dotted border-border-strong' : `rounded-sm bg-warning-muted ${blend}`, `w${j}`))}
-            {markers !== 'pins' && drawn.block && drawBox({ top: drawn.block.top, left: -12, width: 2, height: drawn.block.height }, `rounded-full ${EDGE[signal.word ?? 'highlight']} ${faint ? 'opacity-50' : ''}`, 'edge')}
+            {drawn.block && drawBox({ top: drawn.block.top, left: -12, width: 2, height: drawn.block.height }, `rounded-full ${EDGE[signal.word ?? 'highlight']} ${faint ? 'opacity-50' : ''}`, 'edge')}
           </div>
         )
       })}
-      {markers !== 'pins' &&
+      {
         margin.map(({ top, here }) => (
           // A: a margin button's hover outlines the part its first mark is on.
           <div
             key={top}
             className="absolute left-full ml-2"
             style={{ top }}
-            onPointerEnter={markers === 'hover' ? () => setLitHere(firstPassage(here[0]!)) : undefined}
-            onPointerLeave={markers === 'hover' ? () => setLitHere(null) : undefined}
+            onPointerEnter={() => setLitHere(firstPassage(here[0]!))}
+            onPointerLeave={() => setLitHere(null)}
           >
             {here.length === 1 ? <One highlight={here[0]!} faint={unopened.has(here[0]!.address)} onOpen={onOpenSignal} /> : <Several highlights={here} onOpen={onOpenSignal} />}
           </div>
         ))}
-      {/* B: each mark and comment pinned to its part's top right corner, in place of the margin and the edges. */}
-      {markers === 'pins' && (
-        <>
-          {washes.map(
-            (w, i) =>
-              w?.block && (
-                <div key={`pc${i}`} aria-hidden className="absolute -translate-y-1/2 translate-x-1/2" style={{ top: w.block.top, left: w.block.left + w.block.width }}>
-                  <div className="flex size-6 items-center justify-center rounded-full border border-border-default bg-bg-elevated text-text-secondary shadow-sm">
-                    <IconMessage size={14} stroke={1.5} />
-                  </div>
-                </div>
-              ),
-          )}
-          {marks.map(
-            ({ signal, drawn }, i) =>
-              drawn?.block && (
-                <div key={`pm${i}`} className="absolute -translate-y-1/2 translate-x-1/2" style={{ top: drawn.block.top, left: drawn.block.left + drawn.block.width - 28 }}>
-                  <div className="rounded-full border border-border-default bg-bg-elevated shadow-sm">
-                    <One highlight={signal} faint={unopened.has(signal.address)} onOpen={onOpenSignal} />
-                  </div>
-                </div>
-              ),
-          )}
-        </>
-      )}
       {drawn.lit?.block && drawBox(drawn.lit.block, 'rounded-sm border-2 border-border-focus', 'lit')}
       {pointing && hover && drawBox(hover, 'rounded-sm border-2 border-border-focus', 'hover')}
       {picked?.part && drawBox(picked.part, 'rounded-sm border-2 border-border-focus', 'picked')}
