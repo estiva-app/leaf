@@ -19,7 +19,8 @@ import { useHighlightsBeside } from '../document/useHighlightsBeside'
 import { HighlightOnItsPage } from './HighlightOnItsPage'
 import { writableFields, sharesText } from '../document/writable'
 import { outsideOf, privateRoomOf, readsLabel } from '../folders/privateRooms'
-import { isDocument, titleOf, typeOf } from '../folders/tree'
+import { isArtifact, isDocument, titleOf, typeOf } from '../folders/tree'
+import { ArtifactPage } from '../document/ArtifactPage'
 import { FileKey, OpenIn, OwnerRow, openerOf } from './OwnerRow'
 import { useFileByAddress } from './useFileByAddress'
 import { useOwnerBlockLinker } from './usePathAddress'
@@ -94,7 +95,8 @@ export function FilePage({
     // Gone, not yours to read, or never there: the link says nothing about which, and no title (the kit's notice).
     return loading ? skeleton : <NoAccessNotice what="page" />
   }
-  if (!sharesText(file)) {
+  // An Artifact shares no text to write, and Leaf draws its whole page all the same: the document app is its reader.
+  if (!sharesText(file) && !isArtifact(file)) {
     if (reread.loading) return skeleton
     const opener = openerOf(file)
     const shown = (
@@ -155,7 +157,9 @@ function DocumentView({
   const now = useMinute()
   const me = viewerPubkey()
   const shownAs = useShownAs()
-  const own = isDocument(file)
+  // An Artifact is drawn as Leaf's own page: its bar, its menu, no key or owner row (the approved prototype).
+  const artifact = isArtifact(file)
+  const own = isDocument(file) || artifact
   const writes = writableFields(file)
   // Any file archived, itself or with the closest archived file above it at any depth (interop's walk, PEEKM-2), Leaf's
   // own pages included: its fields and its comments wait for it to be unarchived (SPEC §6.5), from the ⋯ menu (LED-4).
@@ -385,10 +389,12 @@ function DocumentView({
   const nameOf = (pubkey: string) => directory[pubkey]?.displayName
   // A last edit by someone's Claude names its person, with the sparkles naming the agent (WHA-8).
   const editedBy = facts.lastEdit ? shownAs(facts.lastEdit.by) : undefined
+  // An Artifact's last change is its last save: "Artifact · Saved 2h ago by Ana ✦" (the approved prototype's bar).
+  const editedWords = (at: number) => (artifact ? `Artifact · ${editedWhen(at, now).replace(/^Edited/, 'Saved')}` : editedWhen(at, now))
   const edited =
     facts.lastEdit === undefined ? undefined : facts.lastEdit && editedBy ? (
       <>
-        {editedWhen(facts.lastEdit.at, now)} by <NameWithAgent name={whoEdited(editedBy.person, me, (pubkey) => nameOf(pubkey) ?? editedBy.name)} agent={editedBy.agent} />
+        {editedWords(facts.lastEdit.at)} by <NameWithAgent name={whoEdited(editedBy.person, me, (pubkey) => nameOf(pubkey) ?? editedBy.name)} agent={editedBy.agent} />
       </>
     ) : (
       lastEditLine(facts.lastEdit, me, nameOf, now)
@@ -452,7 +458,8 @@ function DocumentView({
               file={file}
               folders={folders}
               onChanged={onChanged}
-              onNewInside={onNewInside && ((listedIn) => onNewInside(file, listedIn))}
+              // An Artifact holds no documents: its menu has no "New document inside".
+              onNewInside={onNewInside && !artifact ? (listedIn) => onNewInside(file, listedIn) : undefined}
               heading={editedInMenu ? edited : undefined}
             />
           )}
@@ -472,6 +479,8 @@ function DocumentView({
             )}
             {/* The page's heading, as Katerina's prototype draws it, and its summary 4px under it (the short-summary story's LeafFilePage);
                 another app's file has its key 8px above the title (Katerina, 30 Oct). */}
+            {/* An Artifact is its own page, its own heading included: nothing of Leaf's above it (the approved prototype). */}
+            {!artifact && (
             <div className="flex flex-col gap-2">
               {!own && <FileKey file={file} />}
               <div className="flex flex-col gap-1">
@@ -498,10 +507,14 @@ function DocumentView({
               />
               </div>
             </div>
+            )}
             {!own && <OwnerRow file={file} />}
             {deletedNotice || notice}
             {/* A page whose file above has no address to open keeps its line, so the way back is still named. */}
             {own && archive?.with && !aboveHref && fieldLine && <FieldLine tone="helper">{fieldLine}</FieldLine>}
+            {artifact ? (
+              <ArtifactPage html={body?.value ?? ''} />
+            ) : (
             <LiveDocument
               readOnly={locked || shut}
               value={body?.value ?? ''}
@@ -516,6 +529,7 @@ function DocumentView({
               onCopyLink={addressable && linksBlocks ? copyBlockLink : undefined}
               onMarkAs={addressable && !locked && file.address && file.folder ? marks.markAs : undefined}
             />
+            )}
             {marks.drawn}
             {marks.notice}
           </div>

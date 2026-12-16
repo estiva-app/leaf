@@ -1,4 +1,4 @@
-import { nestingOf, type FileLinkWords, type ForeignObject } from '@estiva-app/interop'
+import { ARTIFACT_TYPE, nestingOf, type FileLinkWords, type ForeignObject } from '@estiva-app/interop'
 import { linkWords } from '../linkWords'
 import { sharesText } from '../document/writable'
 import { KIND } from '@estiva-app/protocol'
@@ -38,8 +38,18 @@ export function isDocument(file: ForeignObject): boolean {
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-card-changes-what-a-files-app-shares.md
  */
 export function isListed(file: ForeignObject): boolean {
-  return !file.unreachable && sharesText(file)
+  return !file.unreachable && (sharesText(file) || isArtifact(file))
 }
+
+/**
+ * An Artifact: a page an AI made, kept with its own look (TYPES.md `osnova.artifact`). No app owns it; Leaf, the app
+ * that draws every file's text, draws its whole page and lists it beside the documents.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-artifact-is-shared-like-a-signal-and-the-document-app-draws-the-whole-page.md
+ */
+export function isArtifact(file: ForeignObject): boolean {
+  return file.kind === KIND_NAMED_FILE && file.namedType === ARTIFACT_TYPE
+}
+const KIND_NAMED_FILE = 30852
 
 /** The id the tree selects a file by, and finds it again by. */
 export function fileKey(file: ForeignObject): string {
@@ -55,8 +65,9 @@ export function rowOf(file: ForeignObject, words: FileLinkWords = linkWords()): 
     id: fileKey(file),
     label: titleOf(file),
     href: pagePath({ ...file, title: file.slots.title?.value }, words),
-    icon: <KindIcon kind={isDocument(file) ? 'file' : thingKindOf(file.kind)} />,
-    hint: isDocument(file) ? undefined : <Chip type="neutral" label={typeOf(file)} />,
+    icon: <KindIcon kind={isDocument(file) ? 'file' : thingKindOf(file.kind, file.namedType)} />,
+    // An Artifact's spark already says what it is, beside the documents (the approved prototype's list).
+    hint: isDocument(file) || isArtifact(file) ? undefined : <Chip type="neutral" label={typeOf(file)} />,
   }
 }
 

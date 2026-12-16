@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../relay/bridge', () => ({ viewerPubkey: () => 'a'.repeat(64), query: async () => [], publish: async () => ({ ok: true }), queryTimes: vi.fn() }))
 
 import * as workspace from './workspace'
-import { isListed } from './tree'
+import { isListed, rowOf } from './tree'
 
 // Read by a path the bundler leaves alone, so the test loads on code with no row-only mark and fails on what it reads.
 const ROW_ONLY = '../relay/rowOnly'
@@ -58,7 +58,18 @@ const page = event({ kind: 30842, tags: [['d', '22222222-0000-4000-8000-00000000
 const project = event({ kind: 30850, tags: [['d', '22222222-0000-4000-8000-000000000002'], ['title', 'Season plan'], ['description', 'First words'], ['h', TEAM]] })
 const changed = (file: NostrEvent) =>
   event({ kind: 1851, tags: [['a', addressOf(file)], ['field', 'description'], ['value', 'Newer words'], ['h', TEAM]] })
-const events = [manifest, team, page, project, changed(page), changed(project)]
+// An Artifact and a signal: two named types every app reads built in, which no listing above claims.
+const artifact = event({
+  kind: 30852,
+  pubkey: 'b'.repeat(64),
+  tags: [['d', '22222222-0000-4000-8000-000000000003'], ['k', 'osnova.artifact'], ['set', 'title', 'UX review'], ['h', TEAM]],
+})
+const signal = event({
+  kind: 30852,
+  pubkey: 'b'.repeat(64),
+  tags: [['d', '22222222-0000-4000-8000-000000000004'], ['k', 'osnova.highlight'], ['set', 'title', 'Drop the role picker'], ['h', TEAM]],
+})
+const events = [manifest, team, page, project, changed(page), changed(project), artifact, signal]
 
 const matches = (e: NostrEvent, f: Filter) => {
   if (f.kinds && !f.kinds.includes(e.kind)) return false
@@ -100,5 +111,20 @@ describe("the tree's read of a team (ISS-6, ALL-8)", () => {
     // Its text unread, the tree still lists each.
     expect(isListed(file('Season plan'))).toBe(true)
     expect(isListed(file('Notes'))).toBe(true)
+  })
+
+  it('lists an Artifact beside the pages, with its own icon and no type chip, and leaves a signal out', async () => {
+    // The team's state lists its files (SPEC §5.2), as every team's on production does.
+    const state = event({ kind: 30890, pubkey: RELAY, tags: [['d', TEAM], ...[page, artifact, signal].map((e) => ['a', addressOf(e)])] })
+    events.push(state)
+    const contents = await workspace.readFolder(TEAM, relay).finally(() => events.splice(events.indexOf(state), 1))
+    const listed = contents.files.filter(isListed)
+    const review = listed.find((f) => f.slots.title?.value === 'UX review')
+    expect(review).toBeDefined()
+    const row = rowOf(review!)
+    expect(row.label).toBe('UX review')
+    expect((row.icon as { props: { kind: string } }).props.kind).toBe('artifact')
+    expect(row.hint).toBeUndefined()
+    expect(listed.some((f) => f.slots.title?.value === 'Drop the role picker')).toBe(false)
   })
 })
