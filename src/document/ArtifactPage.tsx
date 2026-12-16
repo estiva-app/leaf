@@ -139,11 +139,17 @@ function selectedRange(area: ShadowRoot): Range | null {
     return area.contains(range.commonAncestorContainer) ? range : null
   }
   const picked = document.getSelection() as (Selection & { getComposedRanges?: (o: { shadowRoots: ShadowRoot[] }) => StaticRange[] }) | null
-  const composed = picked?.getComposedRanges?.({ shadowRoots: [area] })?.[0]
-  if (!composed || composed.collapsed) return null
-  const range = document.createRange()
-  range.setStart(composed.startContainer, composed.startOffset)
-  range.setEnd(composed.endContainer, composed.endOffset)
+  if (picked?.getComposedRanges) {
+    const composed = picked.getComposedRanges({ shadowRoots: [area] })[0]
+    if (!composed || composed.collapsed) return null
+    const range = document.createRange()
+    range.setStart(composed.startContainer, composed.startOffset)
+    range.setEnd(composed.endContainer, composed.endOffset)
+    return area.contains(range.commonAncestorContainer) ? range : null
+  }
+  // An older browser with neither (Safari before 17, Firefox before 142) does not retarget the document's selection.
+  if (!picked || picked.rangeCount === 0 || picked.isCollapsed) return null
+  const range = picked.getRangeAt(0)
   return area.contains(range.commonAncestorContainer) ? range : null
 }
 
@@ -222,6 +228,8 @@ export function ArtifactPage({
     // Where there is no layout to watch (a test's DOM), the page is measured once.
     const seen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     seen?.observe(el)
+    // A wide table or block of code scrolls sideways in its own box: its washes follow it.
+    area.addEventListener('scroll', measure, true)
     // The fonts may land after the page has gone: then nothing is measured.
     let here = true
     void document.fonts?.ready.then(() => here && measure())
@@ -229,6 +237,7 @@ export function ArtifactPage({
       here = false
       cancelAnimationFrame(next)
       seen?.disconnect()
+      area.removeEventListener('scroll', measure, true)
     }
   }, [area, page, placed, outlined])
 

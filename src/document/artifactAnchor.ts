@@ -1,4 +1,4 @@
-import { blockRunTag, quoteOf, quoteTag, resolveCommentAnchor, selectionAnchorTags, type BlockDocument, type Quote } from '@estiva-app/protocol'
+import { blockRunTag, isHtmlBlock, quoteOf, quoteTag, resolveCommentAnchor, selectionAnchorTags, type BlockDocument, type Quote } from '@estiva-app/protocol'
 import type { CommentPlace } from '@estiva-app/ui/editor'
 
 /*
@@ -23,9 +23,11 @@ const WHITESPACE = new Set([' ', '\t', '\n', '\r', '\f'])
 /** SVG's text that is never read (§13.7: `title` and `desc`). */
 const NO_TEXT = new Set(['title', 'desc'])
 
-/** Whether an element on the drawn page is one of §13.7's blocks: every block the save kept carries its id. */
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/** Whether an element on the drawn page is one of §13.7's blocks: by its name, as the protocol decides, never by an attribute. */
 function isBlock(el: Element): boolean {
-  return el.hasAttribute('data-block')
+  return isHtmlBlock({ type: 'element', name: el.localName, ...(el.namespaceURI === SVG_NS ? { ns: 'svg' as const } : {}), attrs: {}, children: [] })
 }
 
 /** One run of a block's own text, read as the protocol's TextRun reads it (html.ts), with where each character is. */
