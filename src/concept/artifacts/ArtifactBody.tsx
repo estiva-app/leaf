@@ -17,6 +17,8 @@ import type { HighlightWord, PageHighlight } from '../../document/pageHighlights
 export interface Passage {
   blocks: readonly string[]
   quote?: Quote
+  /** A part pointed at, not words: its first words, for a mark's title. */
+  label?: string
 }
 
 /** A comment's place on the page, for the column: on its words, on whole blocks, words gone, or blocks gone. */
@@ -26,6 +28,8 @@ export type ArtifactPlace = { state: 'resolved'; from: number; to: number; words
 export interface ArtifactSelection {
   blocks: string[]
   quote?: Quote
+  /** A part pointed at, not words: its first words, for a mark's title. */
+  label?: string
 }
 
 /** Each word's edge colour, as a Leaf document draws a mark's edge (the kit's passage tones). */
@@ -197,6 +201,8 @@ export function ArtifactBody({
   onCommentOn,
   onMarkAs,
   onRoot,
+  pointing = false,
+  onPointingChange,
 }: {
   html: string
   /** The scheme Leaf draws in: the page's own `light-dark()` colours follow it. */
@@ -213,6 +219,9 @@ export function ArtifactBody({
   onMarkAs?: (selection: ArtifactSelection, word: HighlightWord | null) => void
   /** The page's area once drawn: where a comment's place is read. */
   onRoot?: (root: ShadowRoot) => void
+  /** Point mode: the part under the pointer is outlined, and a click picks it as words would be. */
+  pointing?: boolean
+  onPointingChange?: (on: boolean) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
@@ -268,7 +277,7 @@ export function ArtifactBody({
   }, [marks])
 
   // The strip over a selection, as a Leaf document's: Comment, then Mark as.
-  const [picked, setPicked] = useState<{ selection: ArtifactSelection; top: number; left: number } | null>(null)
+  const [picked, setPicked] = useState<{ selection: ArtifactSelection; top: number; left: number; part?: Box } | null>(null)
   useEffect(() => {
     if (!root || (!onCommentOn && !onMarkAs)) return
     const changed = () => {
@@ -281,6 +290,52 @@ export function ArtifactBody({
     return () => document.removeEventListener('selectionchange', changed)
   }, [root, onCommentOn, onMarkAs])
 
+  // Point mode: the innermost part under the pointer is outlined; a click picks it and brings up the same strip.
+  const [hover, setHover] = useState<Box | null>(null)
+  useEffect(() => {
+    const area = host.current?.shadowRoot
+    const el = frame.current
+    const hostEl = host.current
+    if (!area || !el || !hostEl) return
+    const partAt = (e: Event) => (e.target instanceof Element ? e.target.closest('[data-block]') : null)
+    const boxOf = (part: Element): Box => {
+      const o = el.getBoundingClientRect()
+      const r = part.getBoundingClientRect()
+      return { top: r.top - o.top, left: r.left - o.left, width: r.width, height: r.height }
+    }
+    // Outside Point mode, a press on the page puts away a part picked before.
+    const down = (e: Event) => {
+      if (pointing) e.preventDefault()
+      else setPicked((was) => (was?.part ? null : was))
+    }
+    area.addEventListener('pointerdown', down, true)
+    if (!pointing) return () => area.removeEventListener('pointerdown', down, true)
+    const move = (e: Event) => {
+      const part = partAt(e)
+      setHover(part ? boxOf(part) : null)
+    }
+    const leave = () => setHover(null)
+    const click = (e: Event) => {
+      const part = partAt(e)
+      if (!part) return
+      e.preventDefault()
+      e.stopPropagation()
+      const b = boxOf(part)
+      const label = (part.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80)
+      setPicked({ selection: { blocks: [part.getAttribute('data-block') ?? ''], label }, top: b.top - 44, left: b.left + b.width / 2, part: b })
+      onPointingChange?.(false)
+    }
+    area.addEventListener('pointermove', move)
+    area.addEventListener('click', click, true)
+    hostEl.addEventListener('pointerleave', leave)
+    return () => {
+      area.removeEventListener('pointerdown', down, true)
+      area.removeEventListener('pointermove', move)
+      area.removeEventListener('click', click, true)
+      hostEl.removeEventListener('pointerleave', leave)
+    }
+  }, [root, pointing, onPointingChange])
+
   const drawBox = (b: Box, className: string, key: string): ReactNode => (
     <div key={key} aria-hidden className={`pointer-events-none absolute ${className}`} style={{ top: b.top, left: b.left, width: b.width, height: b.height }} />
   )
@@ -288,7 +343,7 @@ export function ArtifactBody({
 
   return (
     <div ref={frame} className="relative" data-artifact>
-      <div ref={host}>
+      <div ref={host} className={pointing ? 'cursor-crosshair select-none' : undefined}>
         {Array.from({ length: lost }, (_, i) => (
           <div key={i} slot={`lost-${i}`}>
             <LostPart />
@@ -312,12 +367,17 @@ export function ArtifactBody({
           {here.length === 1 ? <One highlight={here[0]!} faint={unopened.has(here[0]!.address)} onOpen={onOpenSignal} /> : <Several highlights={here} onOpen={onOpenSignal} />}
         </div>
       ))}
+      {pointing && hover && drawBox(hover, 'rounded-sm border-2 border-border-focus', 'hover')}
+      {picked?.part && drawBox(picked.part, 'rounded-sm border-2 border-border-focus', 'picked')}
       {picked && (
         // Pressing the strip must not take the selection away before its button reads it.
         <div className="absolute z-10 -translate-x-1/2" style={{ top: Math.max(0, picked.top), left: picked.left }} onMouseDown={(e) => e.preventDefault()}>
           <Toolbar aria-label="Selection">
             {onCommentOn && (
-              <ToolbarButton tooltip="Comment" aria-label="Comment" onClick={() => onCommentOn(picked.selection)}>
+              <ToolbarButton tooltip="Comment" aria-label="Comment" onClick={() => {
+                onCommentOn(picked.selection)
+                if (picked.part) setPicked(null)
+              }}>
                 <IconMessage size={16} stroke={1.5} />
               </ToolbarButton>
             )}
@@ -330,7 +390,12 @@ export function ArtifactBody({
                   </ToolbarButton>
                 }
               >
-                <MarkWordRows onPick={(word) => onMarkAs(picked.selection, word)} />
+                <MarkWordRows
+                  onPick={(word) => {
+                    onMarkAs(picked.selection, word)
+                    if (picked.part) setPicked(null)
+                  }}
+                />
               </Menu>
             )}
           </Toolbar>

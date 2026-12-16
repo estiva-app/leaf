@@ -439,6 +439,7 @@ function DocumentView({
       members={<Members members={facts.members} me={me} directory={directory} standing={standing} readOnly={locked || outside} onSetMine={setMine} onAdd={addMembers} />}
       actions={
         <Toolbar aria-label="Page actions" surface={false}>
+          {art.tools}
           <ToolbarButton
             tooltip={comments.open ? 'Hide comments' : 'Show comments'}
             aria-label={comments.open ? 'Hide comments' : 'Show comments'}

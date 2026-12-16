@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import type { ForeignObject } from '@estiva-app/interop'
-import { NameWithAgent } from '@estiva-app/ui'
+import { NameWithAgent, ToolbarButton, useShortcut } from '@estiva-app/ui'
+import { IconPointer } from '@tabler/icons-react'
 import { useThreads } from '../../comments/useThreads'
 import { HighlightPanel } from '../../document/HighlightPanel'
 import type { HighlightWord, PageHighlight } from '../../document/pageHighlights'
@@ -33,9 +34,12 @@ export function useArtifactPage(
   artifact: ArtifactConcept | undefined,
   file: ForeignObject,
   onComment: (selection: ArtifactSelection) => void,
-): { time?: { label: ReactElement; exact: string }; body?: ReactNode; panel?: ReactNode; close?: () => void; placeOf?: (anchor: { blocks: readonly string[]; quote?: { start: string } }) => ArtifactPlace | null } {
+): { time?: { label: ReactElement; exact: string }; tools?: ReactNode; body?: ReactNode; panel?: ReactNode; close?: () => void; placeOf?: (anchor: { blocks: readonly string[]; quote?: { start: string } }) => ArtifactPlace | null } {
   const [signals, setSignals] = useState<PageHighlight[]>(() => artifact?.signals ?? [])
   const [now] = useState(Date.now)
+  // Point mode (Miky, 16 Dec: "Try 3"): the bar's button; Esc or a pick leaves it.
+  const [pointing, setPointing] = useState(false)
+  useShortcut('Escape', () => setPointing(false), pointing)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(artifact?.openSignal ? [artifact.openSignal] : []))
   const [open, setOpen] = useState<string | null>(artifact?.openSignal ?? null)
   const [root, setRoot] = useState<ShadowRoot | null>(null)
@@ -54,7 +58,7 @@ export function useArtifactPage(
   const markAs = useCallback(
     (selection: ArtifactSelection, word: HighlightWord | null) => {
       const address = `30852:${me ?? 'me'}:hand-${Date.now()}`
-      const title = (selection.quote?.start ?? '').slice(0, 80) || 'Signal'
+      const title = (selection.quote?.start ?? selection.label ?? '').slice(0, 80) || 'Signal'
       setSignals((was) => [
         ...was,
         { address, title, word, passages: [{ blocks: selection.blocks, pin: 'e'.repeat(64), ...(selection.quote ? { quote: selection.quote } : {}) }], author: me ?? '', createdAt: Math.floor(Date.now() / 1000), prevs: { title: '', word: '', deleted: '' } },
@@ -96,6 +100,8 @@ export function useArtifactPage(
         onOpenSignal={show}
         onCommentOn={onComment}
         onMarkAs={markAs}
+        pointing={pointing}
+        onPointingChange={setPointing}
         onRoot={setRoot}
       />
     ),
@@ -120,6 +126,11 @@ export function useArtifactPage(
       />
     ) : undefined,
     close: () => setOpen(null),
+    tools: (
+      <ToolbarButton tooltip="Point at a part" aria-label="Point at a part" pressed={pointing} onClick={() => setPointing((on) => !on)}>
+        <IconPointer size={16} stroke={1.5} />
+      </ToolbarButton>
+    ),
     placeOf,
   }
 }

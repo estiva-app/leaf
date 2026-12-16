@@ -149,6 +149,37 @@ export const MarkByHand: Story = {
   },
 }
 
+/** Turns Point mode on from the bar and puts the pointer on a part of the page. */
+async function pointAt(canvasElement: HTMLElement, block: string): Promise<Element> {
+  const root = await pageRoot(canvasElement)
+  await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Point at a part' }))
+  const part = root.querySelector(`[data-block="${block}"]`)!
+  await userEvent.hover(part)
+  return part
+}
+
+/**
+ * 17. Point mode (Miky, 16 Dec: "Try 3"): the pointer button in the bar. The part under the pointer is outlined,
+ * the innermost one: here one step of the four, not the whole list. Esc leaves.
+ */
+export const Pointing: Story = {
+  name: '17. Point at a part',
+  play: async ({ canvasElement }) => {
+    await pointAt(canvasElement, 'f73c7fce96f5')
+  },
+}
+
+/** 18. A click picks the part and brings up the strip words get: Comment, or Mark as. Here Ravi marks one step. */
+export const PartPicked: Story = {
+  name: '18. A part picked, then Mark as',
+  play: async ({ canvasElement }) => {
+    const part = await pointAt(canvasElement, 'b871d3650e9f')
+    await userEvent.click(part)
+    const strip = await within(canvasElement).findByRole('toolbar', { name: 'Selection' })
+    await userEvent.click(within(strip).getByRole('button', { name: 'Mark as' }))
+  },
+}
+
 /** 4. A comment on a paragraph Claude's new version no longer has: kept, with the words it quoted, "On deleted blocks". */
 export const PassageNoLongerHere: Story = {
   name: '4. A comment on a passage no longer here',
