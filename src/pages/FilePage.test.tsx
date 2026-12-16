@@ -325,6 +325,23 @@ describe('an archived file is read-only, its comments included (PEEKM-8)', () =>
     expect(screen.queryByRole('menuitem', { name: 'Move…' })).toBeNull()
   })
 
+  it("an Artifact's ⋯ menu offers Copy link only: Leaf's Move, Archive and Delete are its documents' and would be refused", async () => {
+    const artifact = {
+      ...doc(),
+      kind: 30852,
+      address: `30852:${ME}:review-1`,
+      namedType: 'osnova.artifact',
+      actions: [],
+      slots: { title: { value: 'Review' }, body: { value: '<h1>Review</h1>' } },
+    } as unknown as ForeignObject
+    render(<ToastProvider><FilePage file={artifact} loading={false} /></ToastProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    expect(await screen.findByRole('menuitem', { name: 'Copy link' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Move…' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Archive…' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull()
+  })
+
   it('the ⋯ menu of a page archived with a page above it offers Move out of it, and no Unarchive: that is done on the page above', async () => {
     render(<ToastProvider><FilePage file={archived(doc(), `30842:${ME}:parent-page`)} loading={false} /></ToastProvider>)
     fireEvent.click(await screen.findByRole('button', { name: 'More' }))

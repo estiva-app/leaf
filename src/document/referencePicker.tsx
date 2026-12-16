@@ -24,7 +24,7 @@ import { projections as manifests } from '../relay/manifests'
 import { links } from '../comments/links'
 import { linkedKindOf } from './linked'
 import { query, queryWithMatches } from '../relay/bridge'
-import { searchedKinds } from '../relay/fileReads'
+import { searchedKinds, searchedNamedTypes } from '../relay/fileReads'
 
 type ReferenceSection = ReturnType<NonNullable<ReferenceTriggerOptions['sections']>>[number]
 
@@ -53,8 +53,9 @@ const notify = () => listeners.forEach((listener) => listener())
 // ALL-4); a deleted one is in no search, and the relay answers only a reader of the file's team.
 const search = referenceSearch({
   search: async (text) => {
-    const kinds = await searchedKinds()
-    return searchFileReferences(text, query, { cache: manifests, ...(kinds.length ? { byFields: { kinds, query: queryWithMatches } } : {}) })
+    const [kinds, types] = await Promise.all([searchedKinds(), searchedNamedTypes()])
+    // `types`: signals and Artifacts, each asked by its `#k` (SPEC §6.13), so ⌘K finds an Artifact by its page's words.
+    return searchFileReferences(text, query, { cache: manifests, ...(kinds.length ? { byFields: { kinds, types, query: queryWithMatches } } : {}) })
   },
 })
 

@@ -61,13 +61,18 @@ function useLeafFileSearch(query: string): ReturnType<LauncherHost['useFileSearc
   const typed = query.trim()
   if (typed.length < 2) return IDLE
   // A Ship file opens in Ship: its row says so, as the story drew it, before the person leaves Leaf.
-  const hits = fileHits(typed).map(({ id, title, summary, caption }) => {
+  const hits = fileHits(typed).map(({ id, title, summary, caption, namedType }) => {
+    // A `30852`'s type draws its row's icon (an Artifact's spark), which the address alone cannot say.
+    if (namedType) typeOfHit.set(id, namedType)
     const away = SHIP_KINDS.has(kindOf(id)) ? 'Opens in Ship' : undefined
     const where = [caption, away].filter(Boolean).join(' · ')
     return { id, title, ...(summary ? { summary } : {}), ...(where ? { caption: where } : {}) }
   })
   return { state: { kind: 'done', count: hits.length }, hits }
 }
+
+/** The named type of each `30852` a search offered, by its address: the launcher's glyph is asked by address only. */
+const typeOfHit = new Map<string, string>()
 
 const kindOf = (address: string) => Number(address.split(':')[0])
 /** Ship's project and issue: what opens in Ship, not here. */
@@ -201,7 +206,7 @@ export function LeafLauncher({ onNewDocument, newDocumentIn, ...box }: KeptLaunc
     people: /\/\/leaf\./.test(window.location.origin) ? people : [],
     openPerson,
     file: {
-      glyph: (id) => thingKindOf(kindOf(id)),
+      glyph: (id) => thingKindOf(kindOf(id), typeOfHit.get(id)),
       open: openFile,
       isOpen: (id) => pathname.includes(dOf(id)),
       preview: (id) => <FilePreview address={id} />,

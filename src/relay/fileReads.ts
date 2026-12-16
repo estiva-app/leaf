@@ -95,7 +95,15 @@ const SEARCHED: readonly (readonly [string, number])[] = [
   [DOCUMENT_TYPE, PAGE_KIND],
   // Every highlight, found by its title: a Decision, a To-do, a passage marked in a page (HIGH-4, Miky 2026-12-10).
   ['osnova.highlight', 30852],
+  // An Artifact, found by its title, summary and the words on its page, once the relay searches it.
+  ['osnova.artifact', 30852],
 ]
+
+/** The named types (`30852`'s `k`) the relay searches by their words: what a search of `30852` names in its `#k`. */
+export async function searchedNamedTypes(): Promise<string[]> {
+  const search = (await relayReads())?.search ?? []
+  return SEARCHED.flatMap(([type, kind]) => (kind === 30852 && search.includes(type) ? [type] : []))
+}
 
 /**
  * The kinds of projects, issues and pages the relay searches by their current words (`file_search.types`), so the
@@ -104,5 +112,5 @@ const SEARCHED: readonly (readonly [string, number])[] = [
  */
 export async function searchedKinds(): Promise<number[]> {
   const search = (await relayReads())?.search ?? []
-  return SEARCHED.flatMap(([type, kind]) => (search.includes(type) ? [kind] : []))
+  return [...new Set(SEARCHED.flatMap(([type, kind]) => (search.includes(type) ? [kind] : [])))]
 }
