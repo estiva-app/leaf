@@ -1,0 +1,193 @@
+<style>:root{color-scheme:light}
+body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}
+img{max-width:100%}</style><style>:root{--paper:#F7F6F3;--card:#FFFFFF;--sunk:#EFEDE7;--ink:#1A1815;--ink-2:#4A463F;--ink-3:#7A746A;--rule:#DDD9D0;--rule-2:#C4BEB1;--moss:#1F4D3D;--moss-soft:#E4EDE8;--moss-line:#8FB3A4;--ochre:#8A5D12;--ochre-soft:#F5EDDC;--ochre-line:#D7B776;--serif:"Literata",Georgia,"Times New Roman",serif;--sans:"Archivo",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#14130F;--card:#1C1A16;--sunk:#232019;--ink:#EDEAE3;--ink-2:#B5AFA3;--ink-3:#847E72;--rule:#2E2A23;--rule-2:#453F35;--moss:#7FBFA6;--moss-soft:#14261F;--moss-line:#2F5A49;--ochre:#D9AE5E;--ochre-soft:#2A2113;--ochre-line:#6B5427}}
+:root[data-theme="dark"]{--paper:#14130F;--card:#1C1A16;--sunk:#232019;--ink:#EDEAE3;--ink-2:#B5AFA3;--ink-3:#847E72;--rule:#2E2A23;--rule-2:#453F35;--moss:#7FBFA6;--moss-soft:#14261F;--moss-line:#2F5A49;--ochre:#D9AE5E;--ochre-soft:#2A2113;--ochre-line:#6B5427}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:17px;line-height:1.66;margin:0;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1000px;margin:0 auto;padding:0 26px 90px}
+.eyebrow{font-family:var(--sans);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--moss);margin:0 0 16px;font-weight:600}
+header.mast{padding:60px 0 30px;border-bottom:2px solid var(--ink)}
+h1{font-family:var(--serif);font-weight:600;font-size:clamp(2.2rem,5.4vw,3.4rem);line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.standfirst{font-size:clamp(1.05rem,2.1vw,1.25rem);color:var(--ink-2);margin:18px 0 0;max-width:56ch;line-height:1.5}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.tag{font-family:var(--sans);font-size:11.5px;letter-spacing:.05em;padding:5px 11px;border:1px solid var(--rule-2);color:var(--ink-2);background:var(--card)}
+.tag--live{border-color:var(--moss-line);color:var(--moss);background:var(--moss-soft)}
+.intro{padding:34px 0 10px;max-width:66ch}
+.intro p{margin:0 0 16px}
+.intro strong{font-weight:600}
+.callout{background:var(--ochre-soft);border-left:3px solid var(--ochre-line);padding:18px 20px;margin:28px 0 0}
+.callout p{margin:0 0 12px}
+.callout p:last-child{margin:0}
+.callout .lab{font-family:var(--sans);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ochre);font-weight:600;display:block;margin-bottom:8px}
+h2.sec{font-family:var(--sans);font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3);font-weight:600;margin:56px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule-2)}
+.entry{display:grid;grid-template-columns:78px minmax(0,1fr);gap:26px;padding:30px 0;border-bottom:1px solid var(--rule);align-items:start}
+@media (max-width:720px){.entry{grid-template-columns:1fr;gap:12px}}
+.num{font-family:var(--mono);font-size:13px;color:var(--moss);font-weight:500;padding-top:6px;letter-spacing:.02em}
+.reality{font-size:1.24rem;line-height:1.35;font-weight:500;margin:0 0 14px;text-wrap:balance;letter-spacing:-.008em}
+.because{color:var(--ink-2);margin:0 0 16px;font-size:16px}
+.does{background:var(--card);border:1px solid var(--rule);padding:15px 18px;margin:0 0 14px}
+.does .lab{font-family:var(--sans);font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--moss);font-weight:600;display:block;margin-bottom:7px}
+.does p{margin:0;font-size:16px}
+.prov{font-family:var(--sans);font-size:12.5px;color:var(--ink-3);margin:0;line-height:1.5}
+.prov b{color:var(--ink-2);font-weight:500}
+code{font-family:var(--mono);font-size:.85em;background:var(--sunk);padding:1.5px 5px;color:var(--ink)}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:30px 0 0}
+.fig{background:var(--paper);padding:18px 20px}
+.fig .n{font-family:var(--serif);font-size:1.85rem;font-weight:600;color:var(--moss);line-height:1}
+.fig .l{font-family:var(--sans);font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);margin-top:9px;line-height:1.4}
+footer{margin-top:56px;padding-top:22px;border-top:2px solid var(--ink);font-family:var(--sans);font-size:13px;color:var(--ink-3);line-height:1.6}
+footer p{margin:0 0 10px;max-width:66ch}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}</style>
+
+
+
+
+
+
+<div data-block="0a690729143c" class="wrap">
+<header data-block="53ca2bf27439" class="mast">
+  <p data-block="3237222bbd80" class="eyebrow">Nostr for Business · Field Guide · Draft</p>
+  <h1 data-block="361bb8694128">What the protocol does to&nbsp;your&nbsp;screens</h1>
+  <p data-block="ed399d4f3a90" class="standfirst">Ten realities of building business software on an open protocol, each one measured in production rather than reasoned about — and what each forces a designer to do differently.</p>
+  <div data-block="12ba26467a5d" class="meta">
+    <span class="tag tag--live">Measured 2026-08-28</span>
+    <span class="tag">Three apps, one relay</span>
+    <span class="tag">Implementable without our packages</span>
+  </div>
+</header>
+
+<section data-block="222592aeab99" class="intro">
+  <p data-block="9ce9fbb2cd24">On a closed platform, a vendor decides how things behave and every app inherits it. On an open protocol nobody does — so the protocol's own behaviour arrives on your screens whether or not anyone designed for it, and each app invents a different answer to the same problem.</p>
+  <p data-block="fe5bf8ed17af">This is the list of those problems. Every entry below <strong>cost something to learn</strong>: a bug that shipped, a check that passed while the feature was broken, or a probe run against production that contradicted the document describing it. None of it is hypothetical, and where something is still unproven this guide says so rather than rounding up.</p>
+
+  <div data-block="daf8a5f43d02" class="callout">
+    <span class="lab">The test this guide is written against</span>
+    <p data-block="89b9d81463d7">Everything here is implementable from the specification alone. We publish packages, and they are a convenience — never a requirement. If a rule only exists inside our code, it is not a standard, it is a dependency.</p>
+  </div>
+
+  <div data-block="be91f78e6aac" class="figures">
+    <div data-block="19ff2c8a5000" class="fig"><div data-block="9fa3ab386c94" class="n">41%</div><div data-block="0cee6d878ef1" class="l">of messages carry formatting one app renders and another shows raw</div></div>
+    <div data-block="2552dbe93f2f" class="fig"><div data-block="c4c6a4371029" class="n">85%</div><div data-block="bfcc62f41c80" class="l">of descriptions carry structure never specified anywhere</div></div>
+    <div data-block="97d73374010e" class="fig"><div data-block="bc9cf5688e07" class="n">±15<span style="font-size:.6em">min</span></div><div data-block="2adbf0905559" class="l">timestamp drift the relay accepts</div></div>
+    <div data-block="f5407c285ab3" class="fig"><div data-block="afe8132d6ca8" class="n">0</div><div data-block="a444e984bdfa" class="l">server-side queries, sorts or aggregates available to you</div></div>
+  </div>
+</section>
+
+<h2 data-block="83dd388af129" class="sec">The ten</h2>
+
+<div data-block="36062e0b9d93" class="entry">
+  <div data-block="2237c4c90ea9" class="num">01</div>
+  <div data-block="4c336e7f5f75">
+    <p data-block="0cbddf456827" class="reality">Nothing you publish can be taken back.</p>
+    <p data-block="2053f076e8f1" class="because">A message event is not replaceable at all — its bytes are fixed the moment it is signed. Deletion is a <em>request</em> that relays may decline, it only works for the pubkey that signed the original, and copies held elsewhere are untouched.</p>
+    <div data-block="0e2414bfa7cd" class="does"><span class="lab">So on screen</span><p data-block="f1fed103eaa8">Never show a delete control to someone who did not write the thing. It will fail, and the failure arrives after they have decided. Never let an "edit" imply the original is gone — what a reader sees is a fold over two events, and a second app may legitimately fold it differently.</p></div>
+    <p data-block="33f02f479fe9" class="prov"><b>Normative:</b> SPEC §6.5. <b>Learned from:</b> an agent identity without deletion rights left permanent records on production that no human can remove either, because deletion is author-scoped and the author is the bot.</p>
+  </div>
+</div>
+
+<div data-block="a028266cd1a2" class="entry">
+  <div data-block="1bd997b2aecc" class="num">02</div>
+  <div data-block="ebd8d4d1ea3b">
+    <p data-block="c1786a6fe711" class="reality">“Empty” and “you are not allowed to see this” look identical.</p>
+    <p data-block="bf125e421444" class="because">A read you lack access to does not return an error. It returns nothing — the same nothing as a container with nothing in it.</p>
+    <div data-block="633b20ee4848" class="does"><span class="lab">So on screen</span><p data-block="94c905b42f0e">Every list, panel and sidebar needs three states, not two: has content, is genuinely empty, could not be read. Collapsing the last two produces a screen that quietly lies, and the person reading it has no way to tell.</p></div>
+    <p data-block="ef551ac8414d" class="prov"><b>Learned from:</b> a read path that discarded the failure reason and returned an empty array. Every "empty panel that actually meant refused" in the app traced to that one line, one layer below where anyone could see it.</p>
+  </div>
+</div>
+
+<div data-block="8acc8bea2153" class="entry">
+  <div data-block="a12d2b918b55" class="num">03</div>
+  <div data-block="2139eb1b4057">
+    <p data-block="d21903ffbff8" class="reality">A refusal can look exactly like a success.</p>
+    <p data-block="4f2ee215f4ce" class="because">The relay answers a rejected publish with HTTP <code>200</code> and a body saying <code>accepted: false</code>. The status code is not the answer.</p>
+    <div data-block="74917adee440" class="does"><span class="lab">So on screen</span><p data-block="9edfbdec23d9">Confirm against what the relay accepted, never against the fact that you sent it. An optimistic update that assumes success will show the person their message for as long as they stay on the page, and lose it the moment they reload.</p></div>
+    <p data-block="1deebe511930" class="prov"><b>Learned from:</b> a relay rule change that merged, built green, deployed green — and a probe seconds later still got the old behaviour. Every gate in the chain answered <code>200</code>.</p>
+  </div>
+</div>
+
+<div data-block="33e10d1859c7" class="entry">
+  <div data-block="9a4e853cef3b" class="num">04</div>
+  <div data-block="1105d44be9e6">
+    <p data-block="5f7a6c3d3db7" class="reality">Two apps reading the same data are running different code, permanently.</p>
+    <p data-block="78562795f212" class="because">There is no flag day and no coordinated release. An app publishes something new today; the app reading it may not learn about that for months, or ever.</p>
+    <div data-block="98403506d6da" class="does"><span class="lab">So on screen</span><p data-block="2ec19655b6f3">Degrade, never refuse. An object containing a field you have never heard of must still render the parts you do understand. An app that treats the unfamiliar as an error reports "that app is broken" about an app behaving correctly.</p></div>
+    <p data-block="36f10d271ea3" class="prov"><b>Normative:</b> SPEC §7.3. <b>Learned from:</b> two apps that both implemented the same message format, correctly, and drifted — the same logical message produced different bytes depending on which app sent it, and nothing failed, because each copy was self-consistent.</p>
+  </div>
+</div>
+
+<div data-block="e5ad859e71fa" class="entry">
+  <div data-block="31c963430542" class="num">05</div>
+  <div data-block="80813ee236dc">
+    <p data-block="8c437b22e180" class="reality">A display name is not an identity.</p>
+    <p data-block="2d6307a80ecd" class="because">Identity is a keypair. Names are self-assigned, not unique, and anyone can pick any name. Worse: because message content is immutable, a mention typed as <code>@Ada</code> is frozen in the text forever, while the identity it referred to is free to rename.</p>
+    <div data-block="91feef9929e5" class="does"><span class="lab">So on screen</span><p data-block="4783aa1b789e">Resolve mentions through the reference, not the text. Design the state where somebody has no name yet — it is the common case for a new account, not an edge case. Never let two people with the same display name be indistinguishable.</p></div>
+    <p data-block="3b0e9057f892" class="prov"><b>Learned from:</b> a mention parser that resolved names against a local directory, so a mention rendered as a chip in the app that wrote it and as plain text everywhere else.</p>
+  </div>
+</div>
+
+<div data-block="ca447684035e" class="entry">
+  <div data-block="10c4ba84ab66" class="num">06</div>
+  <div data-block="888a4382bfba">
+    <p data-block="d8067e97c1f6" class="reality">Privacy here is membership, not encryption.</p>
+    <p data-block="948f58ad9eb0" class="because">Content is gated by who belongs to a container. It is stored in a form the relay operator can read — which for business software is a deliberate trade, because it is what makes search, retention, audit and offboarding possible at all.</p>
+    <div data-block="26b93bebc29a" class="does"><span class="lab">So on screen</span><p data-block="1282316ee6e1">Never imply end-to-end privacy you do not have. A padlock icon is a claim. Say plainly who can read a thing, at the moment it matters — and remember that granting somebody access to a container usually grants them <em>all of its history</em>, so that moment is a disclosure and should be designed as one.</p></div>
+    <p data-block="e3f334ff55e8" class="prov"><b>Open question:</b> how a product says this before the click, rather than in a settings page nobody opens.</p>
+  </div>
+</div>
+
+<div data-block="99d226a0c9a7" class="entry">
+  <div data-block="6a94d839d18b" class="num">07</div>
+  <div data-block="f78f97d05739">
+    <p data-block="a0749dd19d61" class="reality">Time is approximate, and order is a decision.</p>
+    <p data-block="854094729cf2" class="because">The relay accepts events timestamped within roughly ±15 minutes of now, and several events from one client routinely land in the same second. Two messages a second apart can be stored in either order.</p>
+    <div data-block="00791bffd880" class="does"><span class="lab">So on screen</span><p data-block="11e6222a1ac5">Do not present a conversation's order as a fact the data gave you — it is a rule your app chose, and a second app may choose differently. If two apps must agree, the ordering rule has to be published, not assumed.</p></div>
+    <p data-block="6abe21678566" class="prov"><b>Normative:</b> SPEC §5.1, §6.2. <b>Consequence:</b> history imported from before a relay existed cannot carry its original timestamps at all, which makes "just migrate the old data" a product decision rather than a script.</p>
+  </div>
+</div>
+
+<div data-block="6359c1bc351e" class="entry">
+  <div data-block="9da553189f2a" class="num">08</div>
+  <div data-block="a8e7465bc99b">
+    <p data-block="15568aee1264" class="reality">There is no server to do your thinking.</p>
+    <p data-block="d1394b3fef71" class="because">You can fetch by coordinate and filter by tag. There is no sorting, no ranges, no aggregation, no joins, no scheduled work and no transactions. Page sizes are capped by the relay, silently, and the cap can change under you.</p>
+    <div data-block="3634f5aaee7d" class="does"><span class="lab">So on screen</span><p data-block="32db56a2826b">Do not design a screen that needs a number nobody can compute — "247 items across all projects" is a server's answer. Counts are of what you fetched, and a design that cannot say so honestly will be wrong at scale rather than at launch.</p></div>
+    <p data-block="f777e1359db3" class="prov"><b>Learned from:</b> clients asking for 2,000 results against a relay that had quietly halved its ceiling to 1,000, and returning a truncated page that looked complete.</p>
+  </div>
+</div>
+
+<div data-block="12a0ab1811e9" class="entry">
+  <div data-block="06b459b3be6d" class="num">09</div>
+  <div data-block="ab10369e3410">
+    <p data-block="da69dac2f878" class="reality">What you have read belongs to you, not to an app.</p>
+    <p data-block="395abf46e317" class="because">If unread lives in one app's database it is wrong the moment a second app — or a second device — touches the same conversation. There is no shared place for it unless the protocol provides one.</p>
+    <div data-block="2bfc4c3acb98" class="does"><span class="lab">So on screen</span><p data-block="cb2aa4672a95">Unread is cross-app or it is decoration. And it is not an activity feed: activity is what happened to everyone, unread is what <em>you</em> have not seen, and a design that conflates them will show people things they have already read.</p></div>
+    <p data-block="a0ebd716d24d" class="prov"><b>Learned from:</b> two people in a conversation, neither able to say whether an automated message would appear as unread. The state was discoverable only by running an experiment on production.</p>
+  </div>
+</div>
+
+<div data-block="c35f4d251c29" class="entry">
+  <div data-block="423bcdd8fbf5" class="num">10</div>
+  <div data-block="9ff528cc7e5d">
+    <p data-block="89a9ebd84af0" class="reality">Your objects will be drawn by apps that have never heard of them.</p>
+    <p data-block="703fb32eafdc" class="because">This is the payoff of the whole arrangement, and the constraint that comes with it: another app can render your issue, your document, your candidate profile — and you do not control how it looks, nor should you.</p>
+    <div data-block="bd9d631c71b5" class="does"><span class="lab">So on screen</span><p data-block="875e1381d21f">Declare what <em>matters</em> about your object — which fields, which actions, which vocabulary — and let the consuming app style it in its own design language. Ship meaning, never layout. An owner who could specify layout would be designing someone else's product, which is the same reason an embedded frame is the wrong answer.</p></div>
+    <p data-block="62aaeb6ade90" class="prov"><b>Normative:</b> SPEC §7. <b>Status:</b> running in production between two apps; being generalised so a third-party app can both publish and consume.</p>
+  </div>
+</div>
+
+<h2 data-block="70c4fd875a46" class="sec">What this guide does not yet cover</h2>
+<section data-block="c360b089edc0" class="intro">
+  <p data-block="c5ee2de48668">Stated plainly, because a guide that hides its gaps is not one worth trusting.</p>
+  <p data-block="b159a2a4540a"><strong>The component and pattern library.</strong> The design system exists and is published; the reasoning behind it is not written down. A component without its argument is an artifact, not guidance.</p>
+  <p data-block="ca7734417c9a"><strong>The reference designs.</strong> Five app archetypes are planned — a tracker, a conversation surface, a document editor, a domain app, an agent surface. Four exist or are being built. The fifth, a domain app built by somebody outside this team, is the one that would actually prove the claim, and it has not happened yet.</p>
+  <p data-block="ef684bb7e817"><strong>The quickstart.</strong> Waiting on a scaffold that is still being built. It will claim that a new app takes an afternoon; until somebody outside the team has done it, that claim is untested and this guide will not make it.</p>
+</section>
+
+<footer data-block="a3c977d9d9c9">
+  <p data-block="831ae38228d7"><strong>Nostr for Business Field Guide</strong> — draft. Every figure was read from a live system on the date shown, not from a passing test suite.</p>
+  <p data-block="0681132e0d7f">The specification is the standard; the packages are a reference implementation. Both are open, and this guide is written so you can ignore the second.</p>
+</footer>
+</div>
+
+

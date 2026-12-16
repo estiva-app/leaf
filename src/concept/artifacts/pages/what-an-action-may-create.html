@@ -1,0 +1,417 @@
+<style>:root{color-scheme:light}
+body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}
+img{max-width:100%}
+[hidden]:not([hidden=until-found]){display:none!important}</style><style>:root{--ground:#f6f8f8;--surface:#ffffff;--sunk:#eef2f2;--ink:#101617;--ink-soft:#3d4a4c;--ink-mute:#66787a;--rule:#d8e0e0;--rule-soft:#e7ecec;--settled:#0f6b63;--settled-bg:#e3f0ee;--open:#9a5a12;--open-bg:#f7eddf;--refused:#8b3a2e;--refused-bg:#f6e5e1;--serif:"IBM Plex Serif", Georgia, "Times New Roman", serif;--sans:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;--mono:"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ground:#0d1213;--surface:#141b1c;--sunk:#1a2324;--ink:#e6eded;--ink-soft:#b6c4c4;--ink-mute:#859898;--rule:#2a3536;--rule-soft:#202a2b;--settled:#5cc7bb;--settled-bg:#12312e;--open:#d99a4e;--open-bg:#33240f;--refused:#d98a78;--refused-bg:#331a15}}
+:root[data-theme="dark"]{--ground:#0d1213;--surface:#141b1c;--sunk:#1a2324;--ink:#e6eded;--ink-soft:#b6c4c4;--ink-mute:#859898;--rule:#2a3536;--rule-soft:#202a2b;--settled:#5cc7bb;--settled-bg:#12312e;--open:#d99a4e;--open-bg:#33240f;--refused:#d98a78;--refused-bg:#331a15}
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);font-family:var(--serif);font-size:16.5px;line-height:1.62;margin:0;-webkit-font-smoothing:antialiased}
+.wrap{max-width:50rem;margin:0 auto;padding:clamp(2rem, 5vw, 4.5rem) clamp(1.1rem, 4vw, 2.5rem) 6rem;display:flex;flex-direction:column;gap:3.25rem}
+header.masthead{display:flex;flex-direction:column;gap:1rem}
+.eyebrow{font-family:var(--sans);font-size:0.72rem;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:var(--ink-mute);display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center}
+h1{font-family:var(--sans);font-weight:600;font-size:clamp(2rem, 5.5vw, 2.9rem);line-height:1.08;letter-spacing:-0.022em;margin:0;text-wrap:balance}
+.standfirst{font-size:1.12rem;color:var(--ink-soft);margin:0;max-width:40rem}
+section{display:flex;flex-direction:column;gap:1.1rem}
+h2{font-family:var(--sans);font-weight:600;font-size:1.35rem;letter-spacing:-0.012em;margin:0;padding-bottom:0.6rem;border-bottom:1px solid var(--rule);text-wrap:balance}
+h3{font-family:var(--sans);font-weight:600;font-size:1.02rem;letter-spacing:-0.005em;margin:0;text-wrap:balance}
+p{margin:0;max-width:40rem}
+p + p{margin-top:0.85rem}
+code{font-family:var(--mono);font-size:0.87em;background:var(--sunk);padding:0.1em 0.34em;border-radius:3px;color:var(--ink)}
+pre{font-family:var(--mono);font-size:0.82rem;line-height:1.6;background:var(--sunk);border:1px solid var(--rule-soft);border-radius:4px;padding:0.9rem 1rem;margin:0;overflow-x:auto;color:var(--ink)}
+pre code{background:none;padding:0;font-size:inherit}
+.c{color:var(--ink-mute);font-style:italic}
+.k{color:var(--settled)}
+.chip{font-family:var(--sans);font-size:0.67rem;font-weight:600;letter-spacing:0.09em;text-transform:uppercase;padding:0.22em 0.6em;border-radius:2px;white-space:nowrap}
+.chip.settled{background:var(--settled-bg);color:var(--settled)}
+.chip.open{background:var(--open-bg);color:var(--open)}
+.item{display:flex;flex-direction:column;gap:0.9rem;padding:1.35rem 0 0;border-top:1px solid var(--rule-soft)}
+.item:first-of-type{border-top:none;padding-top:0.25rem}
+.item-head{display:flex;align-items:baseline;gap:0.75rem;flex-wrap:wrap}
+.rejected{font-size:0.94rem;color:var(--ink-soft);border-left:2px solid var(--refused);padding-left:0.9rem;max-width:38rem}
+.rejected strong{color:var(--refused);font-weight:500;font-family:var(--sans);font-size:0.86rem}
+.options{display:flex;flex-direction:column;gap:1.5rem}
+.option{background:var(--surface);border:1px solid var(--rule);border-radius:5px;padding:1.25rem 1.35rem;display:flex;flex-direction:column;gap:0.85rem}
+.option.favoured{border-color:var(--settled)}
+.option-head{display:flex;align-items:baseline;gap:0.7rem;flex-wrap:wrap}
+.option-name{font-family:var(--sans);font-weight:600;font-size:1.02rem}
+.option-tag{font-family:var(--sans);font-size:0.68rem;font-weight:600;letter-spacing:0.09em;text-transform:uppercase;color:var(--settled)}
+dl.tradeoff{margin:0;display:flex;flex-direction:column;gap:0.55rem}
+dl.tradeoff div{display:grid;grid-template-columns:6.5rem 1fr;gap:0.85rem;align-items:baseline}
+dl.tradeoff dt{font-family:var(--sans);font-size:0.72rem;font-weight:600;letter-spacing:0.07em;text-transform:uppercase;color:var(--ink-mute)}
+dl.tradeoff dd{margin:0;font-size:0.96rem;color:var(--ink-soft)}
+.scroller{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:34rem;font-family:var(--sans);font-size:0.88rem}
+th, td{text-align:left;padding:0.6rem 0.9rem 0.6rem 0;border-bottom:1px solid var(--rule-soft);vertical-align:top}
+th{font-size:0.7rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--ink-mute);border-bottom-color:var(--rule)}
+td.blocked{color:var(--ink-soft)}
+.note{background:var(--sunk);border-radius:4px;padding:1.05rem 1.2rem;font-size:0.97rem;color:var(--ink-soft);max-width:none}
+.note strong{color:var(--ink);font-weight:500}
+ul{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:0.5rem;max-width:40rem}
+li::marker{color:var(--ink-mute)}
+footer{border-top:1px solid var(--rule);padding-top:1.25rem;font-family:var(--sans);font-size:0.82rem;color:var(--ink-mute)}
+a{color:var(--settled);text-decoration-thickness:1px;text-underline-offset:2px}
+a:focus-visible, [tabindex]:focus-visible{outline:2px solid var(--settled);outline-offset:3px}</style>
+
+
+
+
+
+
+
+<div data-block="67f774c6d181" class="wrap">
+  <header data-block="4df80ff318a6" class="masthead">
+    <div data-block="7ddde6163319" class="eyebrow">
+      <span>@estiva-app/interop</span>
+      <span>·</span>
+      <span>PRO-18</span>
+      <span>·</span>
+      <span>RFC 0.4 §13.4</span>
+    </div>
+    <h1 data-block="8f8623830a87">What an Action May Create</h1>
+    <p data-block="611d77763cdb" class="standfirst">
+      The manifest action vocabulary as it stands in 0.13.0, and the three shapes the
+      unbuilt half could take. Two additions are merged and waiting on a tag; the part
+      that turns Ship’s <em>Create project</em> and Peek’s <em>Create topic</em> back on
+      is not designed yet, and is the reason this page exists.
+    </p>
+  </header>
+
+  <section data-block="f0ceab71ede3">
+    <h2 data-block="2ccb64a173fd" id="revision">Revised against RFC 0.5 — two of these assumed a model it retires</h2>
+    <div data-block="80d714feb39f" class="note" style="border-left:3px solid var(--open)">
+      <strong>This page was written before I had read RFC 0.5, and it shows.</strong>
+      All three options below were designed against the model where a Folder holds one
+      topic and a Ship project’s conversation <em>is</em> a Peek topic because they share
+      a channel. §1 of that RFC retires exactly that: <em>“a Folder may hold several files
+      of the same kind — three topics and two projects — so the old answer … stops
+      working. The container can no longer be the relationship.”</em>
+      <br><br>
+      What survives untouched is <code>target: "content"</code>, which is about where a
+      value lands inside one event and knows nothing about containment. What is now in
+      question is marked below.
+    </div>
+  </section>
+
+  <section data-block="81d5a810a964">
+    <h2 data-block="6bb91c42636c">Why this is worth reviewing before anything publishes against it</h2>
+    <p data-block="687362691e1d">
+      A manifest is republished by its owner alone. Once Ship and Peek sign one that
+      declares an action in a given shape, every consumer reads that shape, and changing
+      it means every producer republishing in a coordinated order — a migration with no
+      central point to run it from. That is the argument PRO-5 already made when it took
+      <code>description</code> and <code>effect</code> early: adding a field costs a line
+      now and costs a migration later.
+    </p>
+    <p data-block="a82c94fa90a5">
+      So the merged half below is small on purpose, and the unmerged half is the one with
+      a real decision in it.
+    </p>
+  </section>
+
+  <section data-block="e0042ff5a614">
+    <h2 data-block="cf7508600084">The rule everything follows</h2>
+    <p data-block="fd6639029f0a">
+      <strong>The owner defines the projection; the consumer decides how it looks.</strong>
+      A manifest declares what an object <em>is</em> and what may be done to it, never
+      pixels and never layout. The action vocabulary is the write half of that: it has to
+      carry enough for an app that has never heard of yours to construct a valid event,
+      and no more.
+    </p>
+    <p data-block="1f3d9432282b">
+      Validation is an honour system throughout. Nothing stops a producer declaring
+      nonsense; what the vocabulary can do is make the nonsense <em>checkable</em>, which
+      is why every addition below comes with a rule <code>actionProblems()</code> can run
+      before a manifest is signed.
+    </p>
+  </section>
+
+  <section data-block="fcab61162bf8">
+    <h2 data-block="06eac1aec15f">Merged in 0.13.0</h2>
+
+    <div data-block="84e8bd32b94a" class="item">
+      <div data-block="096deb1d3faf" class="item-head">
+        <h3 data-block="4dc59c560979"><code>target: "content"</code></h3>
+        <span class="chip settled">Merged</span>
+      </div>
+      <p data-block="28797800a6fa">
+        A property may be written to the event’s body instead of to a tag. Before this,
+        every property became a tag, and a <code>kind:9</code> carrying its text in a tag
+        is not a message — which is the whole reason Peek’s manifest says
+        <code>"actions": []</code>.
+      </p>
+      <pre data-block="28663a0037e4"><code>"input": {
+  "type": "object",
+  "properties": {
+    "species": { "type": "string" },
+    "note":    { "type": "string", <span class="k">"target": "content"</span> }
+  },
+  "required": ["species"]
+}</code></pre>
+      <p data-block="0648f3a68e09">
+        <strong>At most one per action.</strong> An event has one body; two properties
+        claiming it is a producer bug whose symptom is one field silently vanishing into
+        the other, so a consumer refuses the whole action rather than choosing.
+      </p>
+      <p data-block="27a02caf5a0a">
+        The field reaches a consumer on the resolved action, so it can draw prose where
+        the producer meant prose. A consumer that has never heard of it still publishes a
+        correct event — it will just have drawn a one-line input for a paragraph.
+      </p>
+      <div data-block="8f1fdff00e70" class="rejected">
+        <strong>Rejected — a separate <code>body</code> key beside <code>properties</code>.</strong>
+        It reads more clearly and it splits one list into two, so every consumer drawing a
+        form has to merge them back and get the field order right. Ordering is the
+        producer’s, and a shape that loses it is worse than a slightly denser one.
+      </div>
+      <div data-block="8ff1d6ac2d5c" class="rejected">
+        <strong>Rejected — inferring it from the property’s type.</strong>
+        A long string and a short one are the same type. Guessing would hand an app a
+        textarea it never asked for, and would be unfixable by the producer.
+      </div>
+    </div>
+
+    <div data-block="e031f5946663" class="item">
+      <div data-block="9a10637013a2" class="item-head">
+        <h3 data-block="2eb872cd258e"><code>records.folder: "identifier"</code></h3>
+        <span class="chip settled">Merged</span>
+      </div>
+      <p data-block="5b6bed063f2f">
+        Where an app’s objects say which Folder they belong to. A consumer finds it by
+        reading <code>h</code>, then the relay’s <code>buzz-channel</code>, on the object
+        being acted on — but an object that <em>is</em> a Folder carries neither, because
+        it is one. A Peek topic is a <code>kind:39000</code> whose identifier is the
+        channel.
+      </p>
+      <pre data-block="a3fcf335a5ee"><code>"records": {
+  "changeKind": 1851, "targetTag": "a",
+  "fieldTag": "field", "valueTag": "value",
+  <span class="k">"folder": "identifier"</span>   <span class="c">// my objects are containers</span>
+}</code></pre>
+      <p data-block="2f6113813b31">
+        <strong>A tag still wins.</strong> The rule answers “this object carries no Folder
+        tag”; it is not licence to ignore one that is there, which would write into the
+        wrong channel for any object carrying both.
+      </p>
+      <div data-block="166d2cd66383" class="rejected">
+        <strong>Rejected — inferring it from the kind.</strong>
+        A consumer that special-cased 39000 would know what Peek is. That is the one thing
+        this layer may not do, and it would work for exactly one app for ever.
+      </div>
+      <div data-block="26ea754669b8" class="note" style="border-left:3px solid var(--open)">
+        <strong>May be vestigial under RFC 0.5.</strong> Its only known instance is a Peek
+        topic — a <code>kind:39000</code> whose identifier <em>is</em> the channel. If a
+        Folder comes to hold several topics, a topic becomes a file inside a Folder and
+        carries an <code>h</code> like everything else, and “an object that is its own
+        container” has no instance left.
+        <br><br>
+        <strong>Reversing it is cheap, and only while that stays true.</strong> No manifest
+        declares it — not Ship’s, not Peek’s — so removing it costs one minor version
+        rather than a coordinated republish. That stops being true the first time an app
+        signs a manifest carrying it.
+      </div>
+    </div>
+
+    <div data-block="037e8ce97fc1" class="item">
+      <div data-block="f51ccebc1ae2" class="item-head">
+        <h3 data-block="4161eab5155e"><code>folderOf()</code> — runtime, not vocabulary</h3>
+        <span class="chip settled">Merged</span>
+      </div>
+      <p data-block="d52761ec6bdc">
+        The <code>h</code> / <code>buzz-channel</code> fallback moved out of Peek and into
+        the package. Reading only <code>h</code> had made five of Ship’s fifteen projects
+        unactionable, and Peek’s own comment said the fix belonged “one layer down in the
+        runtime, where every consumer would get it rather than each discovering it”.
+      </p>
+      <p data-block="50186e6b9f18">
+        Nothing in Peek changes yet; adopting it is a follow-up. Noted here only so the
+        review knows it is not a vocabulary change and locks nothing in.
+      </p>
+    </div>
+  </section>
+
+  <section data-block="4336cdb30273">
+    <h2 data-block="e82eee1d27e0">The open half: an action that makes its own container</h2>
+    <p data-block="399638fdeaaf">
+      Three of the launcher’s four create rows are currently absent rather than working,
+      and the two that need a decision both create a container as well as a record.
+    </p>
+
+    <div data-block="d00175ec7aac" class="scroller">
+      <table data-block="373bb442c964">
+        <thead>
+          <tr data-block="1245dc87efaf"><th data-block="28e2cb2a70d5">Row</th><th data-block="c2e34d3ad97f">What it must publish</th><th data-block="81a77ea8ca0e">Blocked on</th></tr>
+        </thead>
+        <tbody>
+          <tr data-block="dc8c42363bd6">
+            <td data-block="fce0ccedcfa1"><strong>Start a conversation</strong></td>
+            <td data-block="92f01fb12348">One <code>kind:9</code>, body in <code>content</code>, in an existing topic’s Folder</td>
+            <td data-block="c8414407121d" class="blocked">Nothing — 0.13.0 covers it</td>
+          </tr>
+          <tr data-block="8a8915726cc3">
+            <td data-block="e9220fef19ee"><strong>Create project</strong> (Ship)</td>
+            <td data-block="bb9871acb06d">A Folder, then a <code>kind:30850</code> pointing at it</td>
+            <td data-block="3fa30a17b5b2" class="blocked">This decision</td>
+          </tr>
+          <tr data-block="56673e828d93">
+            <td data-block="48d3ef1d2375"><strong>Create topic</strong> (Peek)</td>
+            <td data-block="b47bd96078ec">A <code>kind:9007</code> that <em>is</em> a Folder, with no parent at all</td>
+            <td data-block="a010ba2c52fe" class="blocked">This decision</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p data-block="902eafc00d9d">
+      Every action in the vocabulary today emits exactly one event, addressed to a parent
+      that already exists. Both remaining rows break one half of that sentence.
+    </p>
+
+    <div data-block="029d55b19e4b" class="options">
+      <div data-block="5d80e2aad135" class="option">
+        <div data-block="7ca97ce4d564" class="option-head">
+          <span class="option-name">A · <code>emits</code> becomes a list</span>
+          <span class="chip open">Open</span>
+        </div>
+        <p data-block="c99c846ddbd2">
+          The producer declares both events in order, and the runtime publishes them in
+          order, feeding the first one’s identifier to the second.
+        </p>
+        <pre data-block="7bf6c9893838"><code>"emits": [
+  { "kind": 9007, "as": "container" },
+  { "kind": 30850, "setTag": "buzz-channel", "toIdOf": "container" }
+]</code></pre>
+        <dl data-block="6be69e097793" class="tradeoff">
+          <div data-block="400be838ccd2"><dt data-block="f3fe8efbddf9">Buys</dt><dd data-block="e49425b00bb8">Both rows, and any future two-event create, with one concept.</dd></div>
+          <div data-block="f55afd2bc081"><dt data-block="2f69d17a74cc">Costs</dt><dd data-block="46f8767cd87f">Partial failure becomes real: the Folder lands, the record does not, and a container exists that nothing points at. The runtime needs an answer for that, and “retry” is not one on a relay.</dd></div>
+          <div data-block="c1957d6dede2"><dt data-block="af7c6bad841b">Forecloses</dt><dd data-block="0aade8d333e1">Little. A single-event <code>emits</code> stays valid, so this is additive.</dd></div>
+        </dl>
+      </div>
+
+      <div data-block="97cce497c1bf" class="option favoured">
+        <div data-block="24b643aa7f6d" class="option-head">
+          <span class="option-name">B · <code>creates: "container"</code> on the one event</span>
+          <span class="option-tag">Recommended</span>
+        </div>
+        <p data-block="926083263748">
+          One event, declared as bringing its own Folder into being. The runtime mints the
+          Folder id, writes it as the event’s <code>h</code>, and — for an app whose
+          record <em>is</em> its container — that is the whole publish.
+        </p>
+        <pre data-block="c554d893cd7e"><code>"emits": {
+  "kind": 9007,
+  <span class="k">"creates": "container"</span>
+}</code></pre>
+        <dl data-block="efd71284e7f4" class="tradeoff">
+          <div data-block="1d09fb837c34"><dt data-block="71b197375a05">Buys</dt><dd data-block="ab67c1a40157">Create topic outright, and it is the honest shape for it: a topic is one event that is a container.</dd></div>
+          <div data-block="4b3d0a59933d"><dt data-block="9ee17ff499ee">Costs</dt><dd data-block="e8892befad2e">Does not cover Ship’s project on its own — that is genuinely two events. Ship would either declare A as well, or take option C.</dd></div>
+          <div data-block="1cf00769f22b"><dt data-block="7dfe4f8fe13d">Forecloses</dt><dd data-block="2fad766e0fea">Nothing. It composes with A if A is added later.</dd></div>
+        </dl>
+      </div>
+
+      <div data-block="a9803382e6d1" class="option">
+        <div data-block="062952cde112" class="option-head">
+          <span class="option-name">C · no vocabulary change — pick an existing Folder</span>
+          <span class="chip open">Open</span>
+        </div>
+        <p data-block="40e069f6d239">
+          Ship’s <code>createProject</code> already accepts an existing Folder rather than
+          making one. A project created from a Peek conversation lands in the Folder you
+          are already in, and no new vocabulary is needed at all.
+        </p>
+        <p data-block="9d7a7ded01a9">
+          <strong>Its rationale is gone, and the mechanism is fine.</strong> I argued for
+          this as “the project lives in the conversation that produced it” — which is
+          container-as-relationship, the thing RFC 0.5 §1 exists to replace. Under 0.5 a
+          Folder holding both says nothing about whether they are related; that has to be
+          an association or a facet, written as a tag. So C is now a claim about
+          <em>where the record lives</em> and nothing more.
+        </p>
+        <dl data-block="b9411e4fd98f" class="tradeoff">
+          <div data-block="cd91c6f9270f"><dt data-block="41141ed8f567">Buys</dt><dd data-block="aee2ece9061f">Create project today, with the vocabulary as merged.</dd></div>
+          <div data-block="ddcf073864cd"><dt data-block="75dabef05766">Costs</dt><dd data-block="c527c2da3549">On its own it produces an unrelated project sitting in the same Folder — which is what a Folder holding three topics and two projects is <em>supposed</em> to look like, and is not what the row promises. It needs the association work below to mean anything.</dd></div>
+          <div data-block="802e87e65169"><dt data-block="fa92d08efc97">Forecloses</dt><dd data-block="cc9b7fe74cf2">Nothing, but it makes A and B easier to postpone indefinitely.</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div data-block="b14477316c7a" class="note">
+      <strong>My read, revised:</strong> A is the only one of the three that RFC 0.5 leaves
+      standing on its own terms, and it is the one I liked least — it introduces
+      partial-failure semantics into a protocol that has none. B is honest about what a
+      topic is <em>today</em> and may be describing something that is about to stop
+      existing. C still works mechanically and has lost its argument. None of them is the
+      thing to build next; the section below is.
+    </div>
+  </section>
+
+  <section data-block="5307383d4cdd">
+    <h2 data-block="a0a9d9de9532">What none of the three addresses: the relationship</h2>
+    <p data-block="4efd702b3936">
+      Under RFC 0.5 the interesting question about <em>create a project from this
+      conversation</em> is no longer where the record lives. It is <strong>what
+      relationship gets written</strong> — a basic association (§2) or a facet (§3), both
+      of which are a tag on a file record. The action vocabulary has no way to declare
+      that a create-action should write one, and that is now the gap PRO-18 is really
+      about.
+    </p>
+
+    <div data-block="928e053a82bf" class="item" style="border-top:none;padding-top:0.25rem">
+      <div data-block="464962318dec" class="item-head">
+        <h3 data-block="8ede9affbdde">The constraint that makes this land on the created object</h3>
+        <span class="chip open">Unbuilt</span>
+      </div>
+      <p data-block="a6e10ce342be">
+        §3.1: <em>“A <code>kind:39000</code> Peek topic is signed by the relay, so Peek
+        cannot add a tag to it. Symmetric declaration is therefore impossible.”</em> A
+        facet holds if <em>any</em> member declares it, and you may only declare on a file
+        you can sign.
+      </p>
+      <p data-block="944f850c4734">
+        Which means the <strong>newly created record is the one member you can sign</strong>
+        — so a create-action is exactly the right place to write the association, and the
+        awkward case (tagging a relay-signed topic) never arises. The shape would be
+        something like a declaration that the created event carries a tag naming the
+        object the action was invoked on, as an association rather than as containment:
+      </p>
+      <pre data-block="76a35ed1ac6b"><code>"emits": {
+  "kind": 30850,
+  <span class="k">"associates": { "with": "self", "as": "facet" }</span>
+}</code></pre>
+      <p data-block="5bcbf36d5b0f">
+        That is a sketch, not a proposal — §2 and §3 of RFC 0.5 are still draft, and the
+        tag names are theirs to fix. What it is meant to show is that this is a
+        <em>different</em> addition from A, B and C, and one they were all quietly
+        standing in for.
+      </p>
+      <div data-block="346b935291e4" class="rejected">
+        <strong>And a rule the launcher already has to honour.</strong> §5.3: a mention may
+        suggest an association and must never create one. Peek’s Make flow proposes and a
+        person submits a form, so it is on the right side of that line today — but it is
+        the line to keep in view once actions can write associations at all.
+      </div>
+    </div>
+  </section>
+
+  <section data-block="752447057e19">
+    <h2 data-block="5cae4f447ca6">What proceeding would lock in</h2>
+    <ul data-block="88e020033d12">
+      <li data-block="70cf20379d1a"><code>target</code> as a property-level key, with <code>"content"</code> its only value. Adding a second value later is free; moving the key is not.</li>
+      <li data-block="166958d674ac"><code>records.folder</code> as an enum of one. Same shape of freedom.</li>
+      <li data-block="8d0ecf4643e6">Tag precedence over declaration when an object carries both — reversing that later would silently change where existing apps write.</li>
+      <li data-block="54dd7d570bc7">Nothing about container creation. That is the point of the question.</li>
+      <li data-block="a321cd2f0698">Nothing about association, which under RFC 0.5 is the part that carries the meaning.</li>
+    </ul>
+    <p data-block="4907de3fea8c">
+      <strong>The one live decision is <code>records.folder</code>.</strong> It is published
+      and nothing declares it, so it can be withdrawn in 0.14.0 at the cost of a version
+      number. Leaving it costs nothing either, until an app signs a manifest that uses it.
+    </p>
+  </section>
+
+  <footer data-block="14cfd5e84881">
+    interop 0.13.0 · published · revised against RFC 0.5 §1–§5, which is draft ·
+    the container half is unbuilt, and may be the wrong half
+  </footer>
+</div>
+
+

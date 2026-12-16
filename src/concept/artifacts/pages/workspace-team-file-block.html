@@ -1,0 +1,194 @@
+<style>:root{color-scheme:light}
+body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}
+img{max-width:100%}
+[hidden]:not([hidden=until-found]){display:none!important}</style><style>:root{--ground:#f6f6f8;--surface:#ffffff;--sunk:#eeeef2;--ink:#16161d;--ink-soft:#3f3f4d;--ink-mute:#6c6c7d;--rule:#dcdce4;--rule-soft:#e8e8ee;--settled:#2c6a52;--settled-bg:#e2efe9;--open:#a8501c;--open-bg:#f7e9de;--sans:"Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;--serif:"Source Serif 4", Georgia, "Times New Roman", serif}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ground:#101015;--surface:#17171e;--sunk:#1e1e26;--ink:#eaeaf0;--ink-soft:#bcbcc9;--ink-mute:#8a8a9b;--rule:#2e2e3a;--rule-soft:#24242e;--settled:#6cc4a2;--settled-bg:#143026;--open:#e0925a;--open-bg:#33210f}}
+:root[data-theme="dark"]{--ground:#101015;--surface:#17171e;--sunk:#1e1e26;--ink:#eaeaf0;--ink-soft:#bcbcc9;--ink-mute:#8a8a9b;--rule:#2e2e3a;--rule-soft:#24242e;--settled:#6cc4a2;--settled-bg:#143026;--open:#e0925a;--open-bg:#33210f}
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);font-family:var(--serif);font-size:17px;line-height:1.6;margin:0;-webkit-font-smoothing:antialiased}
+.wrap{max-width:48rem;margin:0 auto;padding:clamp(2rem, 5vw, 4rem) clamp(1.1rem, 4vw, 2.25rem) 5rem;display:flex;flex-direction:column;gap:3rem}
+header{display:flex;flex-direction:column;gap:0.9rem}
+.kicker{font-family:var(--sans);font-size:0.72rem;font-weight:600;letter-spacing:0.13em;text-transform:uppercase;color:var(--ink-mute)}
+h1{font-family:var(--sans);font-weight:700;font-size:clamp(1.9rem, 5vw, 2.7rem);line-height:1.06;letter-spacing:-0.025em;margin:0;text-wrap:balance}
+.lede{font-size:1.1rem;color:var(--ink-soft);margin:0;max-width:38rem}
+section{display:flex;flex-direction:column;gap:1.15rem}
+h2{font-family:var(--sans);font-weight:600;font-size:1.3rem;letter-spacing:-0.01em;margin:0;padding-bottom:0.55rem;border-bottom:1px solid var(--rule);text-wrap:balance}
+h3{font-family:var(--sans);font-weight:600;font-size:1rem;margin:0}
+p{margin:0;max-width:38rem}
+p + p{margin-top:0.7rem}
+strong{font-weight:600}
+.levels{display:flex;flex-direction:column;gap:0;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.level{display:grid;grid-template-columns:8.5rem 1fr;gap:1rem;padding:0.85rem 1.1rem;background:var(--surface);border-top:1px solid var(--rule-soft)}
+.level:first-child{border-top:none}
+.level dt{font-family:var(--sans);font-weight:600;font-size:0.95rem}
+.level dd{margin:0;color:var(--ink-soft);font-size:0.97rem}
+.level .new{font-family:var(--sans);font-size:0.66rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--open);display:block;margin-top:0.15rem}
+ol.agreed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1.3rem;counter-reset:a}
+ol.agreed > li{display:grid;grid-template-columns:1.6rem 1fr;gap:0.85rem;counter-increment:a}
+ol.agreed > li::before{content:counter(a);font-family:var(--sans);font-size:0.78rem;font-weight:600;color:var(--settled);background:var(--settled-bg);height:1.6rem;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.agreed-body{display:flex;flex-direction:column;gap:0.3rem}
+.agreed-body .means{color:var(--ink-mute);font-size:0.95rem}
+.q{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:1.2rem 1.3rem;display:flex;flex-direction:column;gap:0.9rem}
+.q-head{display:flex;align-items:baseline;gap:0.7rem;flex-wrap:wrap}
+.q-num{font-family:var(--sans);font-size:0.68rem;font-weight:700;letter-spacing:0.1em;color:var(--open);background:var(--open-bg);padding:0.2em 0.55em;border-radius:3px}
+.opts{display:flex;flex-direction:column;gap:0.7rem;margin:0}
+.opt{display:grid;grid-template-columns:7.5rem 1fr;gap:0.85rem;align-items:baseline}
+.opt-name{font-family:var(--sans);font-size:0.83rem;font-weight:600;color:var(--ink)}
+.opt-body{font-size:0.96rem;color:var(--ink-soft)}
+.lean{font-size:0.95rem;color:var(--ink-soft);border-left:2px solid var(--settled);padding-left:0.85rem}
+.lean b{font-family:var(--sans);font-size:0.8rem;font-weight:600;color:var(--settled);text-transform:uppercase;letter-spacing:0.07em;display:block}
+.note{background:var(--sunk);border-radius:5px;padding:1rem 1.15rem;font-size:0.97rem;color:var(--ink-soft)}
+ul.plain{margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:0.45rem;max-width:38rem}
+ul.plain li::marker{color:var(--ink-mute)}
+footer{border-top:1px solid var(--rule);padding-top:1.1rem;font-family:var(--sans);font-size:0.82rem;color:var(--ink-mute)}
+a{color:var(--settled)}
+a:focus-visible{outline:2px solid var(--settled);outline-offset:3px}</style>
+
+
+
+
+
+
+
+<div data-block="60bb30d5bd40" class="wrap">
+  <header data-block="a4a03591967b">
+    <div data-block="9dd47fdba5e6" class="kicker">Brainstorm · 4–5 September 2026</div>
+    <h1 data-block="de87f361b3ba">Workspace, Team, File, Block</h1>
+    <p data-block="980e965c5b9b" class="lede">Where the folders conversation landed, in plain English. Eight things we agree on, and six we still have to choose between. Only one idea in the whole model is genuinely new.</p>
+  </header>
+
+  <section data-block="ba7749fbc0f7">
+    <h2 data-block="268ea89d0464">The model, in four levels</h2>
+    <div data-block="23b1d644c8aa" class="levels">
+      <div data-block="bf90ad9065c2" class="level"><dt data-block="d160458683b8">Workspace</dt><dd data-block="175f285177ad">Your company. It is the relay you connect to — everyone in the workspace shares it.</dd></div>
+      <div data-block="3fd06fac9bb5" class="level"><dt data-block="3e47f26786d0">Team</dt><dd data-block="1c77e3d7a336">A group of people, their permissions, and one conversation space. This is what we have been calling a Folder. Teams never sit inside other teams.</dd></div>
+      <div data-block="4c378ae00f68" class="level"><dt data-block="c00f311cac7d">File</dt><dd data-block="81ab8ff5112b">Anything with a name and an address — a project, an issue, a document, a chat topic, a design. Files nest inside each other, as deeply as you like.<span class="new">the one new idea</span></dd></div>
+      <div data-block="61bc3db8af58" class="level"><dt data-block="9a0c638eb7d8">Block</dt><dd data-block="c8af83c131ec">A paragraph, heading, table or list inside a file. You can point at one and comment on it. This already works.</dd></div>
+    </div>
+    <p data-block="f98c4cf96f3e" class="note">Three of those four already exist and run in production. Only <strong>files nesting inside files</strong> is new — and even that exists informally, since a Ship issue already belongs to a project.</p>
+  </section>
+
+  <section data-block="e7629070aa44">
+    <h2 data-block="a32f7d8d2eeb">What we agree on</h2>
+
+    <ol data-block="13a6454dc61f" class="agreed">
+      <li data-block="2a3e6e56f9f6"><div data-block="3a838c076f97" class="agreed-body">
+        <h3 data-block="aef57b3c5409">Everything is a file, and its type decides its properties</h3>
+        <p data-block="a79641fb6ed6" class="means">A project has a status and a lead. An issue has an assignee. A job candidate at an HR company would have a stage and a recruiter. Same underlying thing, different fields — decided by whoever builds the app.</p>
+      </div></li>
+
+      <li data-block="8bdb03221c73"><div data-block="bd73ee2ff2f6" class="agreed-body">
+        <h3 data-block="c29cda95da07">A file’s description <em>is</em> the file</h3>
+        <p data-block="e7246db6400b" class="means">A project’s description is not a document tucked underneath it. It is the project — the body of the thing, with the properties around it. This is also how it already works, so nothing has to move.</p>
+      </div></li>
+
+      <li data-block="c5fd163fd4f2"><div data-block="d04e113006d7" class="agreed-body">
+        <h3 data-block="eb66a19e5d19">Files nest, and that is how you organise</h3>
+        <p data-block="6fea8e6d4c98" class="means">A project holds its issues. A kick-off summary holds the call transcripts it came from. A document holds sub-documents. Deep as you want.</p>
+      </div></li>
+
+      <li data-block="746a7a6515f9"><div data-block="0136233b660b" class="agreed-body">
+        <h3 data-block="c7c4e7b26b76">Nesting organises; it never grants or restricts access</h3>
+        <p data-block="8cfefc4a8448" class="means">Putting a file under another does not give it different permissions. Everything in a team is visible to that team. This is the rule that keeps “who can see this?” answerable.</p>
+      </div></li>
+
+      <li data-block="704d8d1866e3"><div data-block="f4ece31ca789" class="agreed-body">
+        <h3 data-block="0cb112f07c80">Teams are flat — no team inside a team</h3>
+        <p data-block="ca1f0b00da27" class="means">You get depth from files, not from nested permission boxes. Slack works this way; Notion did not and its nested permissions are the part people find hardest to reason about.</p>
+      </div></li>
+
+      <li data-block="24999e583867"><div data-block="1bff1a3e305a" class="agreed-body">
+        <h3 data-block="67bbee16ed17">A team is a set of people, one permission boundary, and one conversation space</h3>
+        <p data-block="691946a868dc" class="means">Which means <strong>@onboarding-team</strong> can work: the team already has a name and an address, so mentioning it is mentioning a real thing. What that mention <em>does</em> — notifying everyone — still has to be built.</p>
+      </div></li>
+
+      <li data-block="8126fb5505fa"><div data-block="5eec15fb78d5" class="agreed-body">
+        <h3 data-block="ee16a0b7a4f7">Two kinds of conversation, not five</h3>
+        <p data-block="3df5249bcd86" class="means"><strong>This file’s conversation</strong> — comments on it, comments on its blocks, and comments on anything declared to be the same thing as it. <strong>Activity</strong> — conversations happening on files related to it: its sub-files, and places it was mentioned. Identity merges; relation aggregates.</p>
+      </div></li>
+
+      <li data-block="62331d6d516e"><div data-block="ae44df7a9e70" class="agreed-body">
+        <h3 data-block="612b57cc3278">Build teams and files now; park “same thing as” for later</h3>
+        <p data-block="e821ff79b386" class="means">The idea that a project, a chat topic and a document can be declared three views of one thing is genuinely useful and genuinely unfinished. It gets a placeholder, not a build slot.</p>
+      </div></li>
+    </ol>
+  </section>
+
+  <section data-block="293a01518ec9">
+    <h2 data-block="daa5fe80e77a">What we still have to choose</h2>
+    <p data-block="cc8f04baee5b">Six, roughly in the order they block things. The first two are the ones that change what gets built.</p>
+
+    <div data-block="f4910994460c" class="q">
+      <div data-block="31c28f718e57" class="q-head"><span class="q-num">Q1</span><h3 data-block="26b648327b5d">How do you find things when there are eighty teams?</h3></div>
+      <p data-block="78f8682d349e">Flat teams mean many teams. HR alone might have thirty, one per sensitive matter. The sidebar becomes a long list.</p>
+      <div data-block="6633076145c1" class="opts">
+        <div data-block="429c1b484adf" class="opt"><div data-block="f7b758914fd2" class="opt-name">Labels</div><div data-block="40f55db835b6" class="opt-body">Tag a team “HR” and group the sidebar by label. Linear’s answer. Clean, and it needs a way to record labels that the team itself cannot carry.</div></div>
+        <div data-block="69543e43351b" class="opt"><div data-block="f43d7c590dfc" class="opt-name">Folders of folders</div><div data-block="59bbf4038504" class="opt-body">A team that lists other teams, purely for navigation, with no permissions passed down. Gives you the folder feeling literally — and looks like nesting, so people will expect inheritance that is not there.</div></div>
+        <div data-block="ad3e14039ec2" class="opt"><div data-block="35b1666493b3" class="opt-name">Both</div><div data-block="1f059ccd60d4" class="opt-body">If they turn out to be different jobs. Slack has sections <em>and</em> Linear has labels, and they behave differently.</div></div>
+      </div>
+      <div data-block="6638dbfaf9af" class="lean"><b>Also to decide</b>Shared or personal? Slack’s sections are private to you; Linear’s labels are shared with everyone. These are different features and one word should not cover both.</div>
+    </div>
+
+    <div data-block="f8ca17f8cfab" class="q">
+      <div data-block="94606c15557f" class="q-head"><span class="q-num">Q2</span><h3 data-block="5ccf89c15fb5">Can a team point at another team’s files?</h3></div>
+      <p data-block="126b1f29976d">HR wants one place gathering thirty hiring folders. A project wants to show a design that lives with the design team. This sounds small and it decides how heavy the whole team mechanism is.</p>
+      <div data-block="364030aba27a" class="opts">
+        <div data-block="c86ba5b444d5" class="opt"><div data-block="39853dadd9de" class="opt-name">Yes</div><div data-block="a42bfad08bc5" class="opt-body">Teams keep a list of what is in them, which has to be editable by several people at once — that is why the machinery is as involved as it is.</div></div>
+        <div data-block="9c953bb87d7e" class="opt"><div data-block="a0ed04b88f2a" class="opt-name">No</div><div data-block="2b40cc651be4" class="opt-body">Each file simply says which team it belongs to, and a team is “everything that named me”. Dramatically simpler. You lose the ability for one file to appear in two places.</div></div>
+      </div>
+      <div data-block="fde9287543eb" class="lean"><b>My lean</b>Yes, because Q1’s answer probably depends on it — a folder-of-folders <em>is</em> this feature. But it is worth knowing we are buying a lot of machinery with it.</div>
+    </div>
+
+    <div data-block="43de4859b298" class="q">
+      <div data-block="f87d9c63f6ce" class="q-head"><span class="q-num">Q3</span><h3 data-block="0404fda2a081">What happens when someone should see one project but not the whole team?</h3></div>
+      <p data-block="f30f29239088">A contractor on one onboarding project. A hiring manager on one hire but not on the rest of HR. Flat teams say: give that thing its own team. Neither of us has tested whether that is acceptable in practice or merely survivable.</p>
+      <div data-block="7c0113441d47" class="opts">
+        <div data-block="be1636f64c4d" class="opt"><div data-block="349aca555d1b" class="opt-name">Own team</div><div data-block="7e628121ceeb" class="opt-body">Correct, and it means creating teams constantly. Makes Q1 urgent.</div></div>
+        <div data-block="196e5b1280b3" class="opt"><div data-block="47b244d88c06" class="opt-name">Nested teams</div><div data-block="9f448e287ef8" class="opt-body">Linear shipped sub-teams, so the demand is real. It brings back the permission questions flatness was chosen to avoid.</div></div>
+      </div>
+      <div data-block="e57afbfb47d6" class="lean"><b>Suggested test</b>Walk the contractor scenario end to end before committing. It is the one case that decides whether flat holds.</div>
+    </div>
+
+    <div data-block="d6e01cb35df5" class="q">
+      <div data-block="e06d23b4a18a" class="q-head"><span class="q-num">Q4</span><h3 data-block="e56316b86e2b">Is it fine that everyone can see who is on a team?</h3></div>
+      <p data-block="7fd3cf57620e">Measured, not assumed: in an open team, the full member list is readable by anyone on the workspace. Calling a channel a team changes how that lands — “who is in this channel” is mild, “who is on this team” is org structure. Private teams are unaffected.</p>
+      <div data-block="9381c28323d6" class="opts">
+        <div data-block="494e9da2b091" class="opt"><div data-block="d327bf81df20" class="opt-name">Accept it</div><div data-block="64eb54afbff8" class="opt-body">Open teams are open, and say so clearly in the product.</div></div>
+        <div data-block="09a168242eac" class="opt"><div data-block="ef5dd3e23ce8" class="opt-name">Hide rosters</div><div data-block="eb2f47beae85" class="opt-body">Needs a relay change, and it is at odds with being able to explore teams you have not joined.</div></div>
+      </div>
+    </div>
+
+    <div data-block="f266d2ec6a0d" class="q">
+      <div data-block="b54ddb5cfba0" class="q-head"><span class="q-num">Q5</span><h3 data-block="17c6a0ea15e2">What happens to the topics that exist in Peek today?</h3></div>
+      <p data-block="0004b7f8b590">Right now a Peek topic <em>is</em> a team — one topic, one conversation, one set of people. Under this model a topic becomes a file inside a team, and a team holds several topics.</p>
+      <div data-block="52ae19da30ef" class="opts">
+        <div data-block="664c7689bf03" class="opt"><div data-block="279947da84ec" class="opt-name">Convert</div><div data-block="ad8a2b7da558" class="opt-body">Every existing topic becomes its own team with one topic inside it. Honest, and it is the largest piece of work in the whole plan.</div></div>
+        <div data-block="c94195eb65b4" class="opt"><div data-block="2c41c77a1e90" class="opt-name">Leave them</div><div data-block="d65ae39fcc86" class="opt-body">Old topics keep working as they are; new structure applies going forward. Two models coexist for a long time.</div></div>
+      </div>
+    </div>
+
+    <div data-block="22331c6f98c9" class="q">
+      <div data-block="37511d38eed0" class="q-head"><span class="q-num">Q6</span><h3 data-block="3507d06f920c">How is “these things belong together” written down?</h3></div>
+      <p data-block="d19388f5169b">This one question sits under labels, under folders-of-folders, and under the parked “same thing as” idea. All three are a named group of files, where the files may belong to other people. Answering it once answers all three.</p>
+      <div data-block="1b9917013e1d" class="opts">
+        <div data-block="d21ca9be8471" class="opt"><div data-block="32492872c71e" class="opt-name">A record</div><div data-block="bc4dff708dd4" class="opt-body">A separate thing that lists its members. Already recommended, with the rule that it can group your file but cannot change how your file looks to you unless you allow it.</div></div>
+        <div data-block="00ff6926c09e" class="opt"><div data-block="5ce470badce0" class="opt-name">A tag</div><div data-block="7019c0ba75c9" class="opt-body">Each file says which groups it is in. Simpler, and impossible for anything a person cannot edit — which includes chat topics today.</div></div>
+      </div>
+      <div data-block="ca1fc0791761" class="lean"><b>Status</b>Written up with options and a recommendation already. It became more important once labels turned out to need the same answer.</div>
+    </div>
+  </section>
+
+  <section data-block="5ad07ac87835">
+    <h2 data-block="dbdb635a2ad4">Two things worth remembering while deciding</h2>
+    <ul data-block="195b6519bb2f" class="plain">
+      <li data-block="bfcbb51bcd67"><strong>Q1, Q2 and Q6 are probably one question.</strong> Labels, folders-of-folders and “same thing as” all reduce to: a named group of files somebody else may own. If that is true, we design it once.</li>
+      <li data-block="e0e46391ee7c"><strong>Almost nothing here is new.</strong> Teams, files, blocks, comments on blocks and cross-app rendering all run today. The plan is mostly naming what exists and adding one relationship between files — which is why it is worth doing now rather than treating it as a rewrite.</li>
+    </ul>
+  </section>
+
+  <footer data-block="0706cb86f415">
+    Summarised from the 4–5 September design conversation. Nothing here is decided in the specification yet — the RFCs still say folders and “same thing as” are one project.
+  </footer>
+</div>
+
+

@@ -1094,6 +1094,8 @@ export interface CommentsColumnProps {
   topic?: boolean
   /** Changed when ⌘K put words in the box's draft (KIN-5): the box is drawn again, holding them. */
   draftNonce?: number
+  /** Concept (CLAUD-1): where a comment is on a page Leaf draws without an editor, an Artifact's. */
+  placeOf?: (anchor: CommentAnchor) => Where
 }
 
 /** Words for the page's new comment, held as its box's draft: ⌘K's Draft a comment (KIN-5). The box shows them once drawn again. */
@@ -1115,7 +1117,7 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 }
 
 /** The comments column of a Leaf document, or a topic's conversation. */
-export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, highlight = false, draftNonce = 0 }: CommentsColumnProps) {
+export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, highlight = false, draftNonce = 0, placeOf }: CommentsColumnProps) {
   const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
   // A page only a private team reads: its boxes warn of a mention of someone outside it (PRI-12).
   const readers = useBoxReaders(doc.folder)
@@ -1220,10 +1222,10 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
     const map = new Map<string, Where>()
     for (const t of all) {
       const anchor = anchorOf(t)
-      map.set(t.id, !anchor ? null : !addressable ? { state: 'unaddressable' } : editor && version >= 0 ? commentPlace(editor, anchor) : null)
+      map.set(t.id, !anchor ? null : !addressable ? { state: 'unaddressable' } : editor && version >= 0 ? commentPlace(editor, anchor) : placeOf ? placeOf(anchor) : null)
     }
     return map
-  }, [all, editor, addressable, version])
+  }, [all, editor, addressable, version, placeOf])
   const whereOf = (t: Thread): Where => places.get(t.id) ?? null
 
   // Open threads in the order of the text; the whole document's last; deleted ones in their own section.

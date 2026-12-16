@@ -10,6 +10,7 @@ import { CommentsColumn, heldComments, holdCommentDraft } from '../comments/Comm
 import { insertBlock, useOpenPage } from '../launcher/openPage'
 import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
+import { useArtifactPage, type ArtifactConcept } from '../concept/artifacts/useArtifactPage'
 import { PageSummary } from '../document/PageSummary'
 import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../document/save'
 import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
@@ -54,6 +55,7 @@ export function FilePage({
   yours,
   onChanged,
   onNewInside,
+  artifact,
 }: {
   file: ForeignObject | null
   loading: boolean
@@ -67,6 +69,8 @@ export function FilePage({
   onChanged?: (folder: string) => void | Promise<void>
   /** Its menu's "New document inside": a new page under this one, listed in `listedIn` (LFB-8). */
   onNewInside?: (page: ForeignObject, listedIn: string) => void
+  /** Concept (CLAUD-1): draw this file as an Artifact, Claude's page saved to Leaf. */
+  artifact?: ArtifactConcept
 }) {
   // Above the document, so it holds from one document to the next (LED-3): the comments, or the Overview in their place.
   const side = useSideColumn()
@@ -94,7 +98,7 @@ export function FilePage({
     // Gone, not yours to read, or never there: the link says nothing about which, and no title (the kit's notice).
     return loading ? skeleton : <NoAccessNotice what="page" />
   }
-  if (!sharesText(file)) {
+  if (!sharesText(file) && !artifact) {
     if (reread.loading) return skeleton
     const opener = openerOf(file)
     const shown = (
@@ -108,7 +112,7 @@ export function FilePage({
     // A highlight marked from a Leaf page opens on it, beside its words (HIGH-4).
     return file.kind === 30852 && file.address ? <HighlightOnItsPage key={file.address} address={file.address} fallback={shown} /> : shown
   }
-  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} />
+  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} artifact={artifact} />
 }
 
 /** Now, in ms, moved on each minute: what "Edited 2 minutes ago" counts from. */
@@ -135,6 +139,7 @@ function DocumentView({
   yours,
   onChanged,
   onNewInside,
+  artifact,
 }: {
   opened: ForeignObject
   /** Whether the comments column is shown, and its button. */
@@ -145,6 +150,7 @@ function DocumentView({
   yours?: ReadonlySet<string>
   onChanged?: (folder: string) => void | Promise<void>
   onNewInside?: (page: ForeignObject, listedIn: string) => void
+  artifact?: ArtifactConcept
 }) {
   const { file, changedBy, merges } = useLiveDocument(opened)
   const { showToast } = useToast()
@@ -155,7 +161,7 @@ function DocumentView({
   const now = useMinute()
   const me = viewerPubkey()
   const shownAs = useShownAs()
-  const own = isDocument(file)
+  const own = isDocument(file) || !!artifact
   const writes = writableFields(file)
   // Any file archived, itself or with the closest archived file above it at any depth (interop's walk, PEEKM-2), Leaf's
   // own pages included: its fields and its comments wait for it to be unarchived (SPEC §6.5), from the ⋯ menu (LED-4).
@@ -301,13 +307,16 @@ function DocumentView({
     },
     editor,
   )
+  // Concept (CLAUD-1): an Artifact drawn in this frame, its marks kept by the concept as the relay would.
+  const art = useArtifactPage(artifact, file, (selection) => commentOn(selection))
   // A highlight open beside the page holds the column: the comments and the Overview give way to it, and showing either
   // puts it away (the approved "Open beside the page" story). Their own state stays as it was behind it.
-  const beside = !!marks.open
+  const beside = !!marks.open || !!art.panel
   const comments: Shown = {
     open: commentsColumn.open && !beside,
     onOpenChange: (open) => {
       if (open) marks.close()
+      if (open) art.close?.()
       commentsColumn.onOpenChange(open)
     },
   }
@@ -315,6 +324,7 @@ function DocumentView({
     open: overviewColumn.open && !beside,
     onOpenChange: (open) => {
       if (open) marks.close()
+      if (open) art.close?.()
       overviewColumn.onOpenChange(open)
     },
   }
@@ -331,7 +341,7 @@ function DocumentView({
   const [draft, setDraft] = useState<Anchor | null>(() => heldComments(opened.address)?.draft ?? null)
   const docBody = useRef<HTMLDivElement | null>(null)
   // A block is found only in a block document (SPEC §13.6); an empty page becomes one with its first save.
-  const addressable = !body?.value || body.format === 'blocks'
+  const addressable = !body?.value || body.format === 'blocks' || !!artifact
   // Another app's file: Leaf's address for its block, from the block shape its own app declares (LTX-6); none for an app that declares none.
   const ownerBlockLink = useOwnerBlockLinker(own ? null : file)
   const linksBlocks = own || !!ownerBlockLink
@@ -394,7 +404,7 @@ function DocumentView({
       lastEditLine(facts.lastEdit, me, nameOf, now)
     )
   const editedInMenu = narrow && own
-  const time = edited && !editedInMenu ? { label: edited, exact: facts.lastEdit ? exactly(facts.lastEdit.at) : lastEditLine(null, me, nameOf, now) } : undefined
+  const time = editedInMenu ? undefined : (art.time ?? (edited ? { label: edited, exact: facts.lastEdit ? exactly(facts.lastEdit.at) : lastEditLine(null, me, nameOf, now) } : undefined))
   async function addMembers(people: string[]): Promise<boolean> {
     const answers = await Promise.all(people.map((person) => setMember(file, person, true)))
     facts.reread()
@@ -453,7 +463,7 @@ function DocumentView({
               folders={folders}
               onChanged={onChanged}
               onNewInside={onNewInside && ((listedIn) => onNewInside(file, listedIn))}
-              heading={editedInMenu ? edited : undefined}
+              heading={editedInMenu ? (art.time?.label ?? edited) : undefined}
             />
           )}
         </Toolbar>
@@ -470,6 +480,8 @@ function DocumentView({
                 {missing === 'detached' ? 'That part of the page was removed.' : 'That link is to a part of the page, which is no longer written in parts.'}
               </Banner>
             )}
+            {/* Concept (CLAUD-1): an Artifact is its own page, its own heading included; nothing of Leaf's above it. */}
+            {art.body ?? (<>
             {/* The page's heading, as Katerina's prototype draws it, and its summary 4px under it (the short-summary story's LeafFilePage);
                 another app's file has its key 8px above the title (Katerina, 30 Oct). */}
             <div className="flex flex-col gap-2">
@@ -518,6 +530,7 @@ function DocumentView({
             />
             {marks.drawn}
             {marks.notice}
+            </>)}
           </div>
         </Panel>
       </div>
@@ -537,15 +550,16 @@ function DocumentView({
             closed={locked ? (commentLine ?? '') : undefined}
             hidden={!comments.open}
             draftNonce={draftNonce}
+            {...(art.placeOf ? { placeOf: art.placeOf } : {})}
           />
         </div>
       </div>
       {/* Its Overview, in the comments' place (ONE-5, step 5), as Ship's: drawn only while it is shown; the comments
           stay as they were behind it. */}
-      {marks.panel && (
+      {(art.panel ?? marks.panel) && (
         <>
           <Divider orientation="vertical" />
-          <div className="flex flex-none flex-col">{marks.panel}</div>
+          <div className="flex flex-none flex-col">{art.panel ?? marks.panel}</div>
         </>
       )}
       {overview.open && (

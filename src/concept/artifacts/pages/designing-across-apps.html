@@ -1,0 +1,302 @@
+<style>:root{color-scheme:light}
+body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}
+img{max-width:100%}</style><style>:root{--canvas:#F3F3F5;--card:#FFFFFF;--sunk:#E9E9EE;--ink:#16161D;--ink-2:#4C4C57;--ink-3:#83838F;--rule:#DEDEE4;--rule-2:#C2C2CC;--host:#14607A;--host-soft:#E2EFF3;--host-line:#8CBACA;--guest:#A96A0E;--guest-soft:#FBF0DE;--guest-line:#E2B978;--warn:#9E2B36;--warn-soft:#FAE8EA;--display:"Bricolage Grotesque",-apple-system,BlinkMacSystemFont,sans-serif;--body:"Source Sans 3",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--canvas:#111116;--card:#1A1A21;--sunk:#22222B;--ink:#ECECF2;--ink-2:#AFAFBC;--ink-3:#7C7C8A;--rule:#2A2A34;--rule-2:#3C3C48;--host:#5FB6D0;--host-soft:#122A33;--host-line:#2C5A6B;--guest:#DCA85B;--guest-soft:#2C2313;--guest-line:#6E5628;--warn:#E38A94;--warn-soft:#2E1519}}
+:root[data-theme="dark"]{--canvas:#111116;--card:#1A1A21;--sunk:#22222B;--ink:#ECECF2;--ink-2:#AFAFBC;--ink-3:#7C7C8A;--rule:#2A2A34;--rule-2:#3C3C48;--host:#5FB6D0;--host-soft:#122A33;--host-line:#2C5A6B;--guest:#DCA85B;--guest-soft:#2C2313;--guest-line:#6E5628;--warn:#E38A94;--warn-soft:#2E1519}
+*{box-sizing:border-box}
+body{background:var(--canvas);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.62;margin:0;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1060px;margin:0 auto;padding:0 26px 96px}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--host);margin:0 0 16px}
+header.mast{padding:60px 0 34px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(2.3rem,6vw,3.8rem);line-height:1.02;letter-spacing:-.03em;margin:0;text-wrap:balance}
+.stand{font-size:clamp(1.06rem,2.1vw,1.28rem);color:var(--ink-2);margin:20px 0 0;max-width:58ch;line-height:1.5}
+.key{display:flex;flex-wrap:wrap;gap:18px;margin-top:28px;padding:14px 18px;background:var(--card);border:1px solid var(--rule);align-items:center}
+.key b{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);font-weight:500}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--ink-2)}
+.dot{width:11px;height:11px;border-radius:2px;flex:none}
+.dot--h{background:var(--host)}
+.dot--g{background:var(--guest)}
+h2{font-family:var(--display);font-weight:600;font-size:clamp(1.5rem,3vw,2rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+.scen{margin-top:62px;padding-top:26px;border-top:2px solid var(--ink)}
+.snum{font-family:var(--mono);font-size:12px;color:var(--guest);letter-spacing:.08em;margin:0 0 10px}
+.moment{background:var(--card);border-left:3px solid var(--host-line);padding:15px 18px;margin:20px 0;font-size:16px;color:var(--ink-2)}
+.moment b{color:var(--ink);font-weight:600}
+p{margin:0 0 16px;max-width:68ch}
+.lede{font-size:18px;color:var(--ink-2);max-width:66ch}
+h3{font-family:var(--display);font-weight:600;font-size:1.12rem;margin:30px 0 10px;letter-spacing:-.01em}
+ul{margin:0 0 16px;padding-left:20px;max-width:68ch}
+li{margin:0 0 8px}
+li::marker{color:var(--ink-3)}
+.call{background:var(--host-soft);border:1px solid var(--host-line);padding:16px 18px;margin:20px 0;max-width:68ch}
+.call .l{font-family:var(--mono);font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--host);display:block;margin-bottom:7px}
+.call p{margin:0;font-size:16px}
+figure{margin:26px 0;background:var(--card);border:1px solid var(--rule);padding:24px}
+figcaption{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:16px;line-height:1.5}
+.mock{font-family:var(--body);font-size:13px}
+.row{display:flex;gap:10px;align-items:flex-start;padding:10px 0}
+.av{width:26px;height:26px;border-radius:50%;background:var(--sunk);flex:none}
+.mline{height:7px;border-radius:3px;background:var(--sunk)}
+.name{font-weight:600;font-size:12.5px;color:var(--ink)}
+.stamp{font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:2px;background:var(--guest-soft);color:var(--guest);border:1px solid var(--guest-line);white-space:nowrap}
+.stamp--h{background:var(--host-soft);color:var(--host);border-color:var(--host-line)}
+.ladder{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.rung{border:1px dashed var(--rule-2);padding:14px}
+.rung .t{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin-bottom:12px}
+.chipref{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:3px;background:var(--guest-soft);border:1px solid var(--guest-line);color:var(--guest);font-size:12.5px;font-weight:600}
+.wcard{border:1px solid var(--guest-line);border-left:3px solid var(--guest);background:var(--guest-soft);padding:11px 13px}
+.wcard .wt{font-weight:600;font-size:13px;color:var(--ink);margin-bottom:6px}
+.wcard .wm{font-family:var(--mono);font-size:10px;color:var(--guest);letter-spacing:.06em}
+.wsub{height:6px;background:var(--rule-2);border-radius:3px;margin:7px 0}
+.wlist{margin-top:9px;padding-top:9px;border-top:1px solid var(--guest-line)}
+.wli{display:flex;gap:7px;align-items:center;padding:3px 0;font-size:12px;color:var(--ink-2)}
+.tick{width:6px;height:6px;border-radius:50%;background:var(--guest);flex:none}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px}
+.st{border:1px solid var(--rule);padding:12px;background:var(--canvas)}
+.st .sl{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-bottom:9px}
+.st.bad{border-color:var(--warn);background:var(--warn-soft)}
+.st.bad .sl{color:var(--warn)}
+.ghost{height:7px;background:var(--rule);border-radius:3px;margin:5px 0}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:18px 0}
+th{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);text-align:left;padding:10px 12px;background:var(--sunk);border-bottom:1px solid var(--rule-2);font-weight:500}
+td{padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top;color:var(--ink-2)}
+td b{color:var(--ink)}
+.tw{overflow-x:auto;border:1px solid var(--rule);margin:18px 0}
+code{font-family:var(--mono);font-size:.86em;background:var(--sunk);padding:1.5px 5px}
+footer{margin-top:70px;padding-top:24px;border-top:2px solid var(--ink);color:var(--ink-3);font-size:14.5px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}</style>
+
+
+
+
+
+
+<div data-block="59880ac47086" class="wrap">
+<header data-block="c74b8cddbee1" class="mast">
+  <p data-block="104d0866d6d0" class="eyebrow">Nostr for Business · Design Guide · Draft</p>
+  <h1 data-block="4ed40c7156b5">Designing across apps</h1>
+  <p data-block="67dea470f25a" class="stand">Five situations where one piece of work lives in more than one app at once — what the person is trying to do, what breaks, and the states you have to draw.</p>
+  <div data-block="e380f7866d24" class="key">
+    <b>Throughout</b>
+    <span class="sw"><span class="dot dot--h"></span> the app you are designing</span>
+    <span class="sw"><span class="dot dot--g"></span> something that came from another app</span>
+  </div>
+</header>
+
+<p data-block="740163dad2d8" class="lede">Most design systems assume one app owns its screen. Here, a screen routinely holds objects your app did not create, cannot fully understand, and does not control the lifecycle of — while the same conversation continues somewhere else. That changes what you have to design, and mostly it changes the <em>states</em>.</p>
+
+
+<section data-block="56eefa189541" class="scen">
+  <p data-block="2a869dce7b97" class="snum">SCENARIO 01</p>
+  <h2 data-block="e2262dbe25a8">One conversation, two apps</h2>
+  <p data-block="2f5ff5ea8add" class="lede">A discussion about a project happens in the project tracker and in the chat app at the same time. It is one thread, not two.</p>
+
+  <div data-block="5191ea7ab684" class="moment">
+    <b>What actually happened.</b> Katerina was testing whether a comment posted from Ship would appear in Peek. It did, mid-conversation, and she kept going without switching back: <em>“I read our conversations and sending this now from Ship. Was thinking about testing it only and forgot how it looks in real conversation.”</em>
+  </div>
+
+  <p data-block="3efa2daa3aa1">The good news is that this needs almost no design. The person did not think about which app they were in — they thought about the conversation. <strong>That is the target: the seam should be invisible while things are going well.</strong></p>
+  <p data-block="4a272be4faf7">It stops being invisible the moment the two apps have different abilities.</p>
+
+  <figure data-block="5dbd4b3b8561">
+    <div data-block="1504b6187a7c" class="mock">
+      <div data-block="ed71bceaafa3" class="row"><div data-block="27483bd0a407" class="av"></div><div data-block="e2810c460abe" style="flex:1">
+        <div data-block="8fb4f9abaab5" style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="name">Katerina</span><span class="stamp--h stamp">written here</span></div>
+        <div data-block="8fcfd266ec1c" class="mline" style="width:88%"></div><div data-block="dce4d3aaae86" class="mline" style="width:64%;margin-top:5px"></div>
+        <div data-block="372edc64666d" style="margin-top:8px;display:flex;gap:5px"><span class="chipref">👍 2</span></div>
+      </div></div>
+      <div data-block="4c227446d663" class="row"><div data-block="58554312b822" class="av"></div><div data-block="e78e3ad08fdc" style="flex:1">
+        <div data-block="019ced69ac34" style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="name">Miky</span><span class="stamp">from another app</span></div>
+        <div data-block="daeb95a1290b" class="mline" style="width:76%"></div>
+        <div data-block="ed4f4b5d6850" style="margin-top:8px;font-family:var(--mono);font-size:11.5px;color:var(--warn)">**bold** and `code` shown raw — this app cannot render what that one wrote</div>
+      </div></div>
+    </div>
+    <figcaption data-block="c6734f847c50">The failure is not that the message is missing. It arrives, and it is subtly wrong — which is harder to notice and harder to report.</figcaption>
+  </figure>
+
+  <h3 data-block="b56f13cf6463">The design problems</h3>
+  <ul data-block="f3004c7bc5a6">
+    <li data-block="d5430f2322ea"><b>Unequal formatting.</b> One app has a rich composer, the other renders plain text. Today 41% of real messages carry formatting that one app shows and the other prints literally.</li>
+    <li data-block="7adfd5a5d437"><b>Unequal affordances.</b> Reactions exist in one app and not the other. A person reacts, and the colleague reading elsewhere never sees it — and is never told there is something they are not seeing.</li>
+    <li data-block="fd98b08620ca"><b>Unequal editing.</b> If one app can edit and the other cannot, the second shows stale text with no indication it is stale.</li>
+  </ul>
+
+  <div data-block="d29e50d3fd62" class="call"><span class="l">The call</span><p data-block="78fc92a3f733"><strong>Do not label which app a message came from.</strong> It is not what the reader needs and it makes a seam out of something that should be invisible. Label the <em>capability gap</em> instead — say “reactions aren’t shown here yet”, not “sent from Ship”. The person can act on the first and can do nothing with the second.</p></div>
+
+  <h3 data-block="8946e75c5b2e">States to draw</h3>
+  <ul data-block="556827554dd3">
+    <li data-block="d7f2baa5597b">A message containing formatting this app cannot render</li>
+    <li data-block="cc8cee92f3ee">A message with reactions this app does not display</li>
+    <li data-block="0d0d3b7db67d">A message edited elsewhere after you loaded the page</li>
+    <li data-block="34e5fcf421cf">A reply whose parent was deleted in the other app</li>
+  </ul>
+</section>
+
+
+<section data-block="34d03a7ae473" class="scen">
+  <p data-block="5d6bca3c373a" class="snum">SCENARIO 02</p>
+  <h2 data-block="3402ca51dd95">Something from another app, inside yours</h2>
+  <p data-block="0eeeaef563c0" class="lede">A project board inside a document. A chat thread inside an issue. A candidate profile inside a planning doc. It stays live, and you did not build it.</p>
+
+  <div data-block="462416737829" class="moment">
+    <b>The goal, in Miky’s words.</b> <em>“You will be able to paste project widget from Ship to Leaf document and it will be always up to date. So you can create a doc with your project board.”</em>
+  </div>
+
+  <p data-block="7d475800d565">The rule that makes this work, and it is the single most important rule in this guide: <strong>the app that owns the object declares what matters about it. The app that displays it decides how it looks.</strong></p>
+  <p data-block="4b2bf1bf547b">So you are not designing “the Ship widget”. You are designing <em>how objects from anywhere look in your app</em> — including from apps that do not exist yet. You will receive a title, some secondary values, a status, maybe an image or a list of children. You will not receive layout, and you should not want it: an owner who could specify layout would be designing your product.</p>
+
+  <figure data-block="7ee1c524a8d3">
+    <div data-block="5f7b18e16bd4" class="mock ladder">
+      <div data-block="be3e1c98dec4" class="rung">
+        <div data-block="5f60a3e77897" class="t">Inline — in a sentence</div>
+        <div data-block="2de3e6990d8b" style="color:var(--ink-2);font-size:13px;line-height:1.7">blocked on <span class="chipref">◆ Payments API</span> until Friday</div>
+      </div>
+      <div data-block="222461dd9e42" class="rung">
+        <div data-block="58e6f0331a44" class="t">Card — referenced</div>
+        <div data-block="3cdd3e9d0403" class="wcard">
+          <div data-block="e25be516546c" class="wt">Payments API</div>
+          <div data-block="b7a31a3ec837" class="wsub" style="width:80%"></div>
+          <div data-block="23f675681e1f" style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="wm">IN PROGRESS</span><span class="wm">· Ana</span></div>
+        </div>
+      </div>
+      <div data-block="763078cbca95" class="rung">
+        <div data-block="fc065a3d2c9b" class="t">Card with children</div>
+        <div data-block="dbc05a3deb53" class="wcard">
+          <div data-block="cb7099932bed" class="wt">Payments API</div>
+          <div data-block="e08bf53ad427" style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="wm">IN PROGRESS</span></div>
+          <div data-block="f53587b0d381" class="wlist">
+            <div data-block="0b24cad2f21d" class="wli"><span class="tick"></span> Handle refunds</div>
+            <div data-block="f4e5399a3126" class="wli"><span class="tick"></span> Retry on timeout</div>
+            <div data-block="eb57348dc765" class="wli"><span class="tick"></span> Rate limits</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption data-block="a457184ae784">One object, three densities. The host app picks the rung from context — not the owning app, and not the person pasting it.</figcaption>
+  </figure>
+
+  <h3 data-block="1b2963b2d877">The states, and this is where the work is</h3>
+  <p data-block="7ade598b2141">A foreign object has more failure states than anything else on your screen, because you control none of its lifecycle. Draw all six before you draw the happy path.</p>
+
+  <figure data-block="21a83136a671">
+    <div data-block="776dd3f160c6" class="mock states">
+      <div data-block="cc9a819378d1" class="st"><div data-block="36a9ccd8247e" class="sl">Loading</div><div data-block="3a0e409f18d6" class="ghost" style="width:70%"></div><div data-block="43bdc583efae" class="ghost" style="width:45%"></div></div>
+      <div data-block="b28969cc68c1" class="st"><div data-block="c442e4192f54" class="sl">Resolved</div><div data-block="f86034d21991" class="wcard" style="padding:8px 10px"><div data-block="24f18e2a72d9" class="wt" style="font-size:12px">Payments API</div><span class="wm">IN PROGRESS</span></div></div>
+      <div data-block="a0b880f20cd7" class="st"><div data-block="60300a1171aa" class="sl">Changed since load</div><div data-block="3a9ec7ac75de" class="wcard" style="padding:8px 10px"><div data-block="2dfb425ff9aa" class="wt" style="font-size:12px">Payments API</div><span class="wm">DONE · updated</span></div></div>
+      <div data-block="4ec176923cd6" class="st bad"><div data-block="1907efe75f97" class="sl">No access</div><div data-block="72db08f01e96" style="font-size:12px;color:var(--ink-2)">You can’t see this — ask the owner for access</div></div>
+      <div data-block="18efbd7f5df1" class="st bad"><div data-block="1b9b150297bd" class="sl">Deleted</div><div data-block="92dc381f6d2d" style="font-size:12px;color:var(--ink-2)">This was removed by its author</div></div>
+      <div data-block="9a009086e8d2" class="st bad"><div data-block="02d0cefcfbc9" class="sl">Unknown type</div><div data-block="5938c6d57359" style="font-size:12px;color:var(--ink-2)">From an app this one doesn’t know yet</div></div>
+    </div>
+    <figcaption data-block="0770ec01efd1">The three on the right are the ones that get skipped, and they are the ones people actually hit.</figcaption>
+  </figure>
+
+  <div data-block="df05396f46ac" class="call"><span class="l">The call</span><p data-block="276a44ee3a8f"><strong>“No access” and “empty” must never look the same.</strong> A gated read returns nothing at all — the same nothing as a thing with no content. If you draw one state for both, you have built a screen that quietly lies, and the reader has no way to tell which one they are looking at.</p></div>
+
+  <div data-block="3ab988d22407" class="call"><span class="l">The call</span><p data-block="29d46c955bab"><strong>An unknown object type must still render.</strong> Apps update on their own schedules, so you will always eventually receive something newer than your code. Show the title and a link, always — never an error, and never nothing. A blank card reads as “that app is broken” when nothing is broken.</p></div>
+</section>
+
+
+<section data-block="6cc89208cd65" class="scen">
+  <p data-block="24f128fbbf4d" class="snum">SCENARIO 03</p>
+  <h2 data-block="e4aa4c3886ea">Acting on it without leaving</h2>
+  <p data-block="311ffc5ddb87" class="lede">You are reading a document, you see a task is still open, and you close it — without going to the tracker.</p>
+
+  <p data-block="f02bef0d85d5">The owning app declares which actions it permits and what each one needs: a value from a list, a person, some text. Your app draws the control in its own language. You are not building an integration with a specific app; you are building the four or five controls that any declared action can be drawn with.</p>
+
+  <div data-block="ba0c747726bf" class="tw"><table data-block="dfbcf996b76e">
+    <thead><tr data-block="4670da83314f"><th data-block="c6d66b6b0e40">What the owner declares</th><th data-block="3c95a9c39556">What you draw</th></tr></thead>
+    <tbody>
+      <tr data-block="2ffac3e0adfc"><td data-block="b1d74c83c2eb"><b>A value from a fixed list</b> — with labels and a colour meaning</td><td data-block="cb790d0ffbd4">A select. The colours are semantic names, not hex — <b>you</b> decide what “blue” looks like here</td></tr>
+      <tr data-block="6117df151a8e"><td data-block="e7f60e717b95"><b>A person</b></td><td data-block="292af5d58365">A people picker in your app’s style</td></tr>
+      <tr data-block="34dcf4d13133"><td data-block="46791a8c662f"><b>Free text</b></td><td data-block="2d90e42608ce">A comment field</td></tr>
+      <tr data-block="64bd012d6157"><td data-block="f76687d1623c"><b>A new object</b> — with required and optional fields</td><td data-block="dad38061b5ba">A small form, inline. See scenario 04</td></tr>
+    </tbody>
+  </table></div>
+
+  <div data-block="1784c9748713" class="call"><span class="l">The call</span><p data-block="f6a485492ec3"><strong>Confirm against what happened, not against what you sent.</strong> A write can be refused after it looks accepted, so an action that flips a control optimistically and never checks will show the person a change that did not occur — until they reload. Draw the pending state, and draw the refusal with the reason in it.</p></div>
+
+  <h3 data-block="a1c61761fe33">States to draw</h3>
+  <ul data-block="18ab3947fa45">
+    <li data-block="0be532da3371">Action available · action not permitted for this person · action unknown to this app</li>
+    <li data-block="b4d1c8f99f99">Pending, and long-pending — a write goes to a relay, not to your server</li>
+    <li data-block="95d0b927a7ff">Refused, with a reason a person can act on</li>
+  </ul>
+</section>
+
+
+<section data-block="6d7cf39ce0a8" class="scen">
+  <p data-block="bf4692185547" class="snum">SCENARIO 04</p>
+  <h2 data-block="2141c0d1617a">Creating something elsewhere, from here</h2>
+  <p data-block="6df5a9064435" class="lede">A conversation reaches a decision. Someone makes it a task — without leaving the conversation, and with the context carried over.</p>
+
+  <figure data-block="5f3a460d9843">
+    <div data-block="553c2230d202" class="mock">
+      <div data-block="e3da0bc25256" class="row"><div data-block="b1582a012674" class="av"></div><div data-block="8d6f53cff40e" style="flex:1">
+        <div data-block="901824d14be7" class="name" style="margin-bottom:6px">Ana</div>
+        <div data-block="7095da7a0dee" class="mline" style="width:82%"></div><div data-block="10faa64ffc4b" class="mline" style="width:58%;margin-top:5px"></div>
+      </div></div>
+      <div data-block="0aa31949f66d" style="margin:14px 0 0;padding:14px;border:1px dashed var(--guest-line);background:var(--guest-soft)">
+        <div data-block="5642e4a14318" style="font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--guest);margin-bottom:10px">New task · in the tracker</div>
+        <div data-block="7012f941a698" style="background:var(--card);border:1px solid var(--rule);padding:8px 10px;font-size:13px;color:var(--ink)">Retry payments on timeout</div>
+        <div data-block="6ab61d5c2305" style="display:flex;gap:8px;margin-top:9px;align-items:center">
+          <span class="wm" style="color:var(--ink-3)">from this conversation</span>
+        </div>
+      </div>
+    </div>
+    <figcaption data-block="10910b1e82c4">The form is drawn by the app you are in, from fields the tracker declared. Only the required field is shown; the rest stay behind “more”.</figcaption>
+  </figure>
+
+  <h3 data-block="d7a05e4d1edd">The design problems</h3>
+  <ul data-block="beede92a2e03">
+    <li data-block="7fd23a780834"><b>Where does it go?</b> The person is in a conversation, not a project. Something has to choose the destination container, and the honest default is the one this conversation already belongs to.</li>
+    <li data-block="40b59bcb990e"><b>How much of the form?</b> The owner declares required and optional fields. Show the required ones; a full form pulled into someone else’s app is a worse version of the real thing.</li>
+    <li data-block="bbb0f07e661b"><b>What comes back?</b> After creating it, the conversation should show the object — which is scenario 02, and the same widget.</li>
+  </ul>
+
+  <div data-block="98409521a648" class="call"><span class="l">The call</span><p data-block="5ab47c5a5513"><strong>Never silently pick a destination.</strong> Creating something in another app on someone’s behalf, somewhere they did not look, is the fastest way to make a shared workspace feel untrustworthy. Show where it will go, before it goes.</p></div>
+</section>
+
+
+<section data-block="31d98b641100" class="scen">
+  <p data-block="564ae877b34e" class="snum">SCENARIO 05</p>
+  <h2 data-block="1b4e03dddb5e">Is any of this new?</h2>
+  <p data-block="616528c881a1" class="lede">You read it in one app. It should not be bold in the other one, or on your laptop after you read it on your phone.</p>
+
+  <div data-block="b2c56b7e514a" class="moment">
+    <b>What actually happened.</b> Two people in a conversation, neither able to say whether an automated message would show up as unread. The answer was only discoverable by running an experiment: <em>“Yes I think so. Just do one more test to be sure.”</em>
+  </div>
+
+  <p data-block="c3f239a5cba0">Unread is not a property of an app. It is a property of a person, and if it lives in one app’s database it is wrong the moment anything else touches the same conversation.</p>
+
+  <div data-block="81ce8e4e1b54" class="call"><span class="l">The call</span><p data-block="2a125cff0b25"><strong>Unread is not activity.</strong> Katerina drew this line and it is the right one: <em>“activity doesn’t make sense because that kind of activity is for everyone, not just you.”</em> An activity feed shows what happened. Unread shows what <em>you</em> have not seen. Designs that merge them show people things they have already read, which trains everyone to ignore the badge.</p></div>
+
+  <h3 data-block="41efd65e7934">The states nobody draws</h3>
+  <ul data-block="bc21cbe4ca48">
+    <li data-block="ec65209b18f4"><b>Read somewhere else just now</b> — the badge clears while the person is looking at it</li>
+    <li data-block="bbf7455a42b9"><b>Older than the app looks back</b> — read markers have a horizon, and beyond it an app cannot tell read from unread. It must not guess “unread”, or every quiet corner lights up at once</li>
+    <li data-block="01f3a01f3de0"><b>Read on a device that has not synced</b></li>
+  </ul>
+</section>
+
+
+<section data-block="1c141f5d1261" class="scen">
+  <p data-block="fb10c73f7424" class="snum">BACKGROUND</p>
+  <h2 data-block="33085ac4b26a">Five constraints behind all of it</h2>
+  <p data-block="cbef6e22e38a" class="lede">Everything above is a consequence of five properties of the shared substrate. You do not need to understand the protocol to design here, but these five will find you.</p>
+  <div data-block="27478262e3b5" class="tw"><table data-block="426a945ba837">
+    <thead><tr data-block="7d45f35326de"><th data-block="eb2523e3986f">Property</th><th data-block="37704f521aeb">Why it reaches your screen</th></tr></thead>
+    <tbody>
+      <tr data-block="83f111371c77"><td data-block="2c5e1a5814ec"><b>Published things are permanent</b></td><td data-block="727e43fe9e10">Edit is a new version, not a rewrite. Delete only works for the author, and only as a request — so never offer it to anyone else</td></tr>
+      <tr data-block="4f96a9c37e50"><td data-block="66c001a85f80"><b>No access reads as nothing</b></td><td data-block="d1c7bf166d25">Empty and forbidden are the same response. Three states, always</td></tr>
+      <tr data-block="5490a450724a"><td data-block="f472f5f0f891"><b>Apps update separately</b></td><td data-block="89431f985167">You will receive things newer than your code, forever. Degrade, never refuse</td></tr>
+      <tr data-block="c7579f9aa877"><td data-block="e235749bbd8a"><b>A name is not an identity</b></td><td data-block="57d3a06633c7">Names are self-set and not unique. Design for someone who has not set one</td></tr>
+      <tr data-block="91479d27a1fb"><td data-block="18dbc7c0961e"><b>Privacy is membership, not encryption</b></td><td data-block="3860208db822">Access is by who belongs. Never draw a padlock that implies more than that</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer data-block="91b6e0e60a36">
+  <p data-block="7c98a15cca36"><strong>Designing across apps</strong> — draft, and incomplete on purpose. Missing: the component and pattern library, and reference designs for the five app archetypes. The one that would prove all of this is an app built by someone outside this team — that has not happened yet, and this guide will say so until it does.</p>
+</footer>
+</div>
+
+

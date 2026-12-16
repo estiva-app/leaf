@@ -1,0 +1,45 @@
+<style>:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123441);--land:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef2);--brown:light-dark(#a8551b,#e0955c);--mag:light-dark(#d6127e,#ff5fb0);--soft:light-dark(#5b6b74,#9fb1ba)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.6 Overpass,system-ui,sans-serif}
+header{background:var(--sea);padding:40px 16px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 14px}
+h2{font-size:26px;line-height:1.15;margin:40px 0 10px;font-weight:800}
+.lede{font-size:18px;max-width:62ch;margin:0}
+.flow{display:grid;gap:10px;margin-top:28px}
+.step{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;border:2px solid var(--brown);border-radius:10px;padding:12px}
+.step b{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--brown);color:var(--land);font-weight:800}
+.step.bad{border-color:var(--mag)}
+.step.bad b{background:var(--mag)}
+.fix{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin-top:12px}
+.fix div{border-top:4px solid var(--mag);padding-top:10px}
+.fix strong{display:block;font-size:18px}
+.note{font-size:13px;color:var(--soft);margin-top:40px}</style>
+<header data-block="f989eca784a4"><div data-block="33640b773254" class="wrap">
+<h1 data-block="86ec373a7afa">Sharing a page in Leaf takes four decisions where one would do</h1>
+<p data-block="31c69197eab5" class="lede">Verdict: the share dialog works, but it asks people to choose a team, a role, a link setting and a message before anything happens. Most shares are “send this to the person I'm talking to”. Make that the default and the dialog shrinks to one field.</p>
+<div data-block="f5984f1f6080" class="flow">
+<div data-block="791b48899516" class="step"><b>1</b><div data-block="b871d3650e9f"><strong>Open Share</strong><br>The button sits in the page's menu, two clicks from the page. People look for it beside the title first.</div></div>
+<div data-block="652e4c01ceec" class="step bad"><b>2</b><div data-block="f73c7fce96f5"><strong>Pick a team</strong><br>A list of every team you are in, sorted by name. The page's own team is not first.</div></div>
+<div data-block="a9da062d4aa7" class="step bad"><b>3</b><div data-block="d7ce20a1bdd3"><strong>Pick a role</strong><br>Viewer, commenter, editor. Nobody we watched changed it from the default.</div></div>
+<div data-block="8e3a29c592ad" class="step"><b>4</b><div data-block="00dd032942df"><strong>Copy link or send</strong><br>Two buttons of equal weight; the one people want depends on where they are talking.</div></div>
+</div>
+</div></header>
+<main data-block="871f41a0791f" class="wrap">
+<h2 data-block="3ba4d6a37928">Three changes, in order</h2>
+<div data-block="42bcab84ddb9" class="fix">
+<div data-block="ec96dc37d47b"><strong>Share sits beside the title</strong>Move it out of the menu. It is the most-used action on a page that is finished.</div>
+<div data-block="bb0d3e90c68a"><strong>The page's team comes first</strong>Most shares stay inside the team the page already lives in. Put it first and preselect it.</div>
+<div data-block="aa17b145e8ae"><strong>Drop the role picker</strong>Everyone gets the page's default role; a person who needs editing asks. One fewer choice for every share.</div>
+</div>
+<h2 data-block="ed1ce976f6e4">What we saw</h2>
+<p data-block="14d5314ac75c">We keep the Members dialog for every add, so sharing should reuse it rather than grow a second list of people. The share dialog today draws its own list, and the two disagree on who is already in.</p>
+<p data-block="90e8301769e8">The share menu opens on Copy link. That is right in a chat and wrong in a meeting, where people want to send it to someone by name.</p>
+<h2 data-block="4df818c099b9">Open questions</h2>
+<ul data-block="9c52ab799880">
+<li data-block="b2185a1db3c2">Should sharing outside the team ask first, or warn after?</li>
+<li data-block="c085c67f6abb">Does a person who was sent a page follow it, or only read it once?</li>
+</ul>
+<p data-block="ee894d8b268f" class="note">Sample review written to test saving a page to Leaf; the observations are illustrative.</p>
+</main>
+
