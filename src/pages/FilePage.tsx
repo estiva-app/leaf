@@ -192,13 +192,13 @@ function DocumentView({
   const notice = archive && (!archive.with || above) && (
     <ArchivedNotice
       {...archivedNoticeOf(archive, (pubkey) => directory[pubkey]?.displayName, above)}
-      onUnarchive={own && !archive.with ? () => setArchived(false) : undefined}
+      onUnarchive={own && !artifact && !archive.with ? () => setArchived(false) : undefined}
       onOpenParent={aboveHref ? () => openAbove(aboveHref) : undefined}
     />
   )
   // Restore for anyone its own app lets delete it: Leaf's own Delete, and another app's declared Delete, write the
   // `deleted` field, so its Restore sets it back to empty (ALL-8).
-  const restorable = !!file.deleted && (own || file.actions.some((action) => !action.declaredBy && action.field === 'deleted'))
+  const restorable = !!file.deleted && ((own && !artifact) || file.actions.some((action) => !action.declaredBy && action.field === 'deleted'))
   const deletedNotice = file.deleted && (
     <DeletedNotice
       {...deletedNoticeOf(file.deleted, (pubkey) => directory[pubkey]?.displayName, me)}
@@ -454,7 +454,9 @@ function DocumentView({
           </ToolbarButton>
           {own && (
             <DocumentMenu
-              outside={shut}
+              // Leaf's Move, Archive and Delete are its documents' actions: an Artifact, which no app claims, gets
+              // Copy link only, so nothing is offered that the relay would refuse.
+              outside={shut || artifact}
               file={file}
               folders={folders}
               onChanged={onChanged}

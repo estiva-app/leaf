@@ -36,6 +36,16 @@ describe('an Artifact drawn in Leaf', () => {
     expect(area.innerHTML).not.toMatch(/cdn\.example\.com|tracker\.example\.com/)
   })
 
+  it.each([
+    ['a media list', '<style media="screen /* </style><img src=x onerror=alert(1)> */">p{color:red}</style><p>Hi</p>'],
+    ['an svg stylesheet', '<svg><style>p{color:red /* &lt;/style&gt;&lt;img src=x onerror=alert(1)&gt; */}</style></svg><p>Hi</p>'],
+  ])('a stylesheet that closes itself in a comment, in %s, stays a stylesheet: no part with a handler appears', (_, html) => {
+    const { container } = render(<ArtifactPage html={html} />)
+    const area = areaOf(container)
+    expect(area.querySelector('img, [onerror]')).toBeNull()
+    expect(area.querySelector('p')?.textContent).toBe('Hi')
+  })
+
   it('shows one line where a part needed a script, in Leaf’s words', () => {
     const { container } = render(<ArtifactPage html={REVIEW} />)
     expect(within(container).getAllByText("This part needed a script, so it wasn't kept.")).toHaveLength(1)

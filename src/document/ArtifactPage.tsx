@@ -25,29 +25,48 @@ function inTheArea(css: string): string {
     .replace(/\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, '(min-width: 0px)')
 }
 
-/** The reader's own rules: the area, wide parts scrolling inside their block, and Leaf's scheme for `light-dark()`. */
-const READER_BEFORE = ':host{display:block}.estiva-root{display:flow-root;border-radius:8px;overflow:hidden}[data-lost]{display:block}'
+/**
+ * The reader's own rules: the area, wide parts scrolling inside their block, and Leaf's scheme for `light-dark()`.
+ * The clip is on `:host`, which the page's own styles cannot name (the allowlist refuses it): `contain: paint` keeps
+ * every part of the page, positioned or moved, inside its area, so it never draws over Leaf's bar or menus.
+ */
+const READER_BEFORE =
+  ':host{display:block;position:relative;contain:paint;isolation:isolate;overflow:hidden}' +
+  '.estiva-root{display:flow-root;border-radius:8px;overflow:hidden}[data-lost]{display:block}'
 const READER_AFTER =
   `.estiva-root{color-scheme:${LEAF_SCHEME} !important}` +
   '.estiva-root table,.estiva-root pre{display:block;max-width:100%;overflow-x:auto}' +
   '.estiva-root img,.estiva-root svg,.estiva-root video{max-width:100%;height:auto}'
 
-/** The page as the reader draws it: the stored html kept to the allowlist, Leaf's rules around it, and how many parts were lost. */
-export function artifactMarkup(html: string): { markup: string; lost: number } {
+/** The page as the reader draws it: its stylesheets as text, its body kept to the allowlist, and how many parts were lost. */
+export function artifactPage(html: string): { styles: string[]; body: string; lost: number } {
   const parsed = document.createElement('template')
   parsed.innerHTML = html
   const kept = sanitizeHtml(htmlNodesFromDom(parsed.content.childNodes))
-  const styles = kept.styles.map((css) => `<style>${inTheArea(css)}</style>`).join('')
-  const markup = `<style>${READER_BEFORE}</style>${styles}<style>${READER_AFTER}</style><div class="estiva-root">${serializeHtml({ styles: [], nodes: kept.nodes })}</div>`
+  // The body through the protocol's serializer, which escapes what it writes; the stylesheets never go through markup.
+  const body = serializeHtml({ styles: [], nodes: kept.nodes })
   const drawn = document.createElement('template')
-  drawn.innerHTML = markup
-  return { markup, lost: drawn.content.querySelectorAll('[data-lost]').length }
+  drawn.innerHTML = body
+  return { styles: [READER_BEFORE, ...kept.styles.map(inTheArea), READER_AFTER], body, lost: drawn.content.querySelectorAll('[data-lost]').length }
 }
 
-/** Puts the page in its area. A part the save could not keep gets a slot, so Leaf draws its line there in Leaf's look. */
-function drawPage(area: ShadowRoot, markup: string) {
-  area.innerHTML = markup
-  area.querySelectorAll('[data-lost]').forEach((el, i) => {
+/**
+ * Puts the page in its area. Each stylesheet is a style element's text, never parsed as markup, so nothing written
+ * inside one can close it and become a part. A part the save could not keep gets a slot, so Leaf draws its line there.
+ */
+function drawPage(area: ShadowRoot, page: { styles: string[]; body: string }) {
+  const root = document.createElement('div')
+  root.className = 'estiva-root'
+  root.innerHTML = page.body
+  area.replaceChildren(
+    ...page.styles.map((css) => {
+      const style = document.createElement('style')
+      style.textContent = css
+      return style
+    }),
+    root,
+  )
+  root.querySelectorAll('[data-lost]').forEach((el, i) => {
     const slot = document.createElement('slot')
     slot.name = `lost-${i}`
     el.replaceChildren(slot)
@@ -63,9 +82,9 @@ export function ArtifactPage({ html }: { html: string }) {
     if (el) setArea(el.shadowRoot ?? el.attachShadow({ mode: 'open' }))
   }, [])
   // The page, rebuilt from the allowlist: never its own markup, and never run.
-  const page = useMemo(() => artifactMarkup(html), [html])
+  const page = useMemo(() => artifactPage(html), [html])
   useLayoutEffect(() => {
-    if (area) drawPage(area, page.markup)
+    if (area) drawPage(area, page)
   }, [area, page])
   return (
     <div ref={host} data-artifact>
