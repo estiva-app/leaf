@@ -12,7 +12,7 @@ import { answer, factsOf } from '../../pages/fixtures/relay'
 import { KATERINA } from '../../pages/fixtures/shipFiles'
 import { ArtifactIcon } from './ArtifactIcon'
 import type { ArtifactConcept } from './useArtifactPage'
-import { ARTIFACT_PROFILES, launchWeekArtifact, ownPages, threadsState, UX_TEAM, uxReviewArtifact, type ArtifactFixture } from './model'
+import { ARTIFACT_PROFILES, launchWeekArtifact, ownPages, PROTOCOL_TEAM, threadsState, UX_TEAM, uxReviewArtifact, type ArtifactFixture } from './model'
 
 /*
   Concept (CLAUD-1): Claude's pages in Leaf as Artifacts, drawn on today's Leaf: the app's frame, its Teams in the
@@ -29,9 +29,12 @@ const artifactRow = (f: ArtifactFixture) => ({ id: f.file.naddr!, label: f.file.
 /** The sidebar's teams: Artifacts listed among documents, each with its own icon (Miky, 16 Dec). */
 const TEAMS: NavTreeGroup[] = [
   { id: UX_TEAM, title: 'UX team', nodes: [page('sharing', 'Sharing: what we heard'), artifactRow(REVIEW), artifactRow(LAUNCH), page('tokens', 'Tokens')] },
-  { id: 'protocol', title: 'Protocol', nodes: [artifactRow(FIELD_GUIDE), artifactRow(ACROSS_APPS), artifactRow(WORDS), artifactRow(ACTIONS), page('spec-notes', 'SPEC notes')] },
+  { id: PROTOCOL_TEAM, title: 'Protocol', nodes: [artifactRow(FIELD_GUIDE), artifactRow(ACROSS_APPS), artifactRow(WORDS), artifactRow(ACTIONS), page('spec-notes', 'SPEC notes')] },
 ]
-const FOLDERS = [{ id: UX_TEAM, name: 'UX team', hasState: true, addresses: [REVIEW.file.address] }] as unknown as FolderSummary[]
+const FOLDERS = [
+  { id: UX_TEAM, name: 'UX team', hasState: true, addresses: [REVIEW.file.address, LAUNCH.file.address] },
+  { id: PROTOCOL_TEAM, name: 'Protocol', hasState: true, addresses: [FIELD_GUIDE, ACROSS_APPS, WORDS, ACTIONS].map((a) => a.file.address) },
+] as unknown as FolderSummary[]
 
 /** The bar's line and the page, for one of the fixtures. */
 function concept(f: ArtifactFixture, more: Partial<ArtifactConcept> = {}): ArtifactConcept {
@@ -52,7 +55,7 @@ function Frame({ children, selected, navClosed = false }: { children: React.Reac
           nav={
             <Sidebar>
               <NavItem href="#" label="Home" icon={<IconHome size={16} stroke={1.5} />} />
-              <TeamsTree groups={TEAMS} yours={new Set([UX_TEAM, 'protocol'])} failed={false} {...(selected ? { selected, openTeam: UX_TEAM } : {})} />
+              <TeamsTree groups={TEAMS} yours={new Set([UX_TEAM, PROTOCOL_TEAM])} failed={false} {...(selected ? { selected, openTeam: TEAMS.find((t) => t.nodes?.some((n) => n.id === selected))?.id ?? UX_TEAM } : {})} />
             </Sidebar>
           }
         >

@@ -29,6 +29,7 @@ function event(kind: number, pubkey: string, tags: string[][], content = '', at 
 }
 /** The team the pages are saved in. */
 export const UX_TEAM = '7a1f7c1e-4d0b-4f3c-9a55-2c8e0f6b1d42'
+export const PROTOCOL_TEAM = '3c9e2b70-5f1a-4e8d-b6c4-91d7a0e2f358'
 
 /** The names the column reads: Ana, Ravi, and Ana's Claude, a bot (NIP-24), so its face is the robot. */
 export const ARTIFACT_PROFILES = [...PROFILES, event(0, CLAUDE, [], JSON.stringify({ name: 'Claude (steered by Ana Duarte)', bot: true }))]
@@ -44,12 +45,12 @@ export interface ArtifactFixture {
 }
 
 /** An Artifact as interop would hand it over: a `30852` named `osnova.artifact`, its body `estiva-html-1`. */
-function artifactFile(d: string, title: string, summary: string, html: string): ForeignObject {
+function artifactFile(d: string, title: string, summary: string, html: string, folder = UX_TEAM): ForeignObject {
   return {
     kind: 30852,
     ref: `30852:${CLAUDE}:${d}`,
     address: `30852:${CLAUDE}:${d}`,
-    folder: UX_TEAM,
+    folder,
     naddr: `naddr1${d.replace(/-/g, '')}`,
     eventId: 'd'.repeat(64),
     meta: [],
@@ -111,7 +112,7 @@ export function uxReviewArtifact(): ArtifactFixture {
 
 /** Estiva's own Claude pages, as saved: no marks and no comments yet. */
 export function ownPages(): ArtifactFixture[] {
-  const page = (d: string, title: string, summary: string, html: string): ArtifactFixture => ({ file: artifactFile(d, title, summary, html), html, signals: [], threads: [] })
+  const page = (d: string, title: string, summary: string, html: string): ArtifactFixture => ({ file: artifactFile(d, title, summary, html, PROTOCOL_TEAM), html, signals: [], threads: [] })
   return [
     page('nostr-for-business-field-guide', 'Nostr for Business: a field guide', 'What the protocol gives a company, and what it asks of an app.', fieldGuide),
     page('designing-across-apps', 'Designing across apps', 'One object, drawn the same way in Peek, Ship and Leaf.', acrossApps),
