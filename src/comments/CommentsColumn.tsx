@@ -26,7 +26,7 @@ import {
   type DraftStore,
   type RowLine,
 } from '@estiva-app/conversation'
-import { contentFormatOf, decodeNevent, decodeNpub, findNostrUris, toRenderTree, type EditorDocument, type Embed, type Imeta, type SignedEvent } from '@estiva-app/protocol'
+import { contentFormatOf, decodeNevent, decodeNpub, findNostrUris, toRenderTree, type EditorDocument, type Embed, type Imeta, type Quote, type SignedEvent } from '@estiva-app/protocol'
 import {
   caretOnOpen,
   Chip,
@@ -427,8 +427,11 @@ function Box({
   )
 }
 
-/** Where a thread is now: its §13.6 state, from the editor's text. `unaddressable`: the document is not a block document. */
-type Where = CommentPlace | { state: 'unaddressable' } | null
+/**
+ * Where a thread is now: its §13.6 state, from the editor's text, or from a page Leaf draws without an editor (an
+ * Artifact's), which also says what its whole parts are called (`line`). `unaddressable`: not a block document.
+ */
+export type Where = (CommentPlace & { line?: string }) | { state: 'unaddressable' } | null
 
 /**
  * What a thread is on, the kit card's `about`: the words it quotes as the kit's `QuotedLine`, in the page's highlight
@@ -443,7 +446,7 @@ function aboutOf(thread: Thread, where: Where, editor: Editor | null): ReactNode
   if (where.state === 'unaddressable') return <QuotedLine label="On a part of this document Leaf cannot show" />
   const words = thread.quote ? quoteText(thread.quote) : undefined
   if (where.state === 'detached') return words ? <QuotedLine words={words} state="gone" /> : <QuotedLine label="On blocks deleted from the page" />
-  if (!words) return <QuotedLine label={wholeBlocksLine(editor, where)} />
+  if (!words) return <QuotedLine label={where.line ?? wholeBlocksLine(editor, where)} />
   return <QuotedLine words={words} state={where.state === 'reworded' ? 'reworded' : 'here'} />
 }
 
@@ -1034,10 +1037,11 @@ function QuietCaret({ quiet, onQuiet, children }: { quiet: boolean; onQuiet: () 
 }
 
 /** What a new comment will be on, as the card it posts will say it ({@link aboutOf}): the words it quotes, or Leaf's words for its blocks. */
-function draftAboutOf(draft: Anchor, editor: Editor | null): ReactNode {
+function draftAboutOf(draft: Anchor, editor: Editor | null, placeOf?: CommentsColumnProps['placeOf']): ReactNode {
   if (draft.quote) return <QuotedLine words={quoteText(draft.quote)} />
-  const place = editor ? commentPlace(editor, { id: DRAFT, ...draft }) : null
-  return <QuotedLine label={place ? wholeBlocksLine(editor, place) : 'On whole blocks'} />
+  const place: Where = editor ? commentPlace(editor, { id: DRAFT, ...draft }) : (placeOf?.(draft) ?? null)
+  if (!place || place.state === 'unaddressable') return <QuotedLine label="On whole blocks" />
+  return <QuotedLine label={place.line ?? wholeBlocksLine(editor, place)} />
 }
 
 /** Scroll `box` — a Panel's body — until `el` shows. Only that box moves. */
@@ -1094,6 +1098,17 @@ export interface CommentsColumnProps {
   topic?: boolean
   /** Changed when ⌘K put words in the box's draft (KIN-5): the box is drawn again, holding them. */
   draftNonce?: number
+  /** Where a comment is on a page Leaf draws without an editor, an Artifact's (fbf58b31). */
+  placeOf?: (anchor: { blocks: readonly string[]; quote?: Quote }) => Where
+  /** Such a page's open comments, and the draft's place, to draw on it; none while the column is hidden. */
+  onAnchors?: (comments: readonly { id: string; blocks: string[]; quote?: Quote }[]) => void
+  /**
+   * The blocks of the comment the side is on, for the page to outline: its card under the pointer, else the one
+   * opened (a phone has no hover); null when neither. Hover linking (Miky, 16 Dec: "A is probably cleaner").
+   */
+  onHoverAnchor?: (blocks: readonly string[] | null) => void
+  /** The comment whose part the pointer is over on the page: its card is lit. */
+  litThread?: string | null
 }
 
 /** Words for the page's new comment, held as its box's draft: ⌘K's Draft a comment (KIN-5). The box shows them once drawn again. */
@@ -1115,7 +1130,23 @@ export function holdCommentDraft(address: string, text: string): 'started' | 'ne
 }
 
 /** The comments column of a Leaf document, or a topic's conversation. */
-export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDraft, closed, hidden = false, topic = false, highlight = false, draftNonce = 0 }: CommentsColumnProps) {
+export function CommentsColumn({
+  doc,
+  addressable,
+  editor,
+  docBody,
+  draft,
+  onDraft,
+  closed,
+  hidden = false,
+  topic = false,
+  highlight = false,
+  draftNonce = 0,
+  placeOf,
+  onAnchors,
+  onHoverAnchor,
+  litThread = null,
+}: CommentsColumnProps) {
   const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
   // A page only a private team reads: its boxes warn of a mention of someone outside it (PRI-12).
   const readers = useBoxReaders(doc.folder)
@@ -1220,10 +1251,13 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
     const map = new Map<string, Where>()
     for (const t of all) {
       const anchor = anchorOf(t)
-      map.set(t.id, !anchor ? null : !addressable ? { state: 'unaddressable' } : editor && version >= 0 ? commentPlace(editor, anchor) : null)
+      map.set(
+        t.id,
+        !anchor ? null : !addressable ? { state: 'unaddressable' } : editor && version >= 0 ? commentPlace(editor, anchor) : placeOf ? placeOf(anchor) : null,
+      )
     }
     return map
-  }, [all, editor, addressable, version])
+  }, [all, editor, addressable, version, placeOf])
   const whereOf = (t: Thread): Where => places.get(t.id) ?? null
 
   // Open threads in the order of the text; the whole document's last; deleted ones in their own section.
@@ -1262,6 +1296,30 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
     if (draft && !hidden) anchors.push({ id: DRAFT, ...draft })
     setCommentAnchors(editor, anchors, hidden ? null : draft ? DRAFT : active)
   }, [editor, all, draft, active, addressable, hidden])
+
+  // The same for a page drawn without an editor (an Artifact's): its open comments and the draft, handed to it to draw.
+  useEffect(() => {
+    if (!onAnchors) return
+    const anchors = addressable && !hidden ? all.flatMap((t) => (t.resolved || !t.blocks ? [] : [{ id: t.id, blocks: t.blocks, ...(t.quote ? { quote: t.quote } : {}) }])) : []
+    if (draft && !hidden) anchors.push({ id: DRAFT, ...draft })
+    onAnchors(anchors)
+  }, [onAnchors, all, draft, addressable, hidden])
+
+  // Hover linking: the card under the pointer, else the one opened, tells the page which part to outline.
+  const [overCard, setOverCard] = useState<string | null>(null)
+  const linked = overCard ?? (draft || hidden ? null : active)
+  const linkedBlocks = linked ? all.find((t) => t.id === linked)?.blocks : undefined
+  const linkedKey = linkedBlocks?.join(' ') ?? ''
+  useEffect(() => {
+    onHoverAnchor?.(linkedKey ? linkedKey.split(' ') : null)
+  }, [onHoverAnchor, linkedKey])
+  // The card of the part the pointer is over on the page is lit.
+  useEffect(() => {
+    const card = litThread && columnBody ? columnBody.querySelector(`[data-conversation-item="${CSS.escape(litThread)}"]`) : null
+    if (!card) return
+    card.setAttribute('data-lit', '')
+    return () => card.removeAttribute('data-lit')
+  }, [litThread, columnBody])
 
   // A card chosen: its blocks come into view.
   useEffect(() => {
@@ -1382,6 +1440,19 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
       <ReferencesProvider value={references}>
         {/* An archived file's comments only show: their cards' status and owner too (PEEKM-8). */}
         <CardActsProvider value={closed === undefined}>
+          {/* Hover linking: a card under the pointer outlines its part on the page; the card the page points at is lit. */}
+          <div
+            className="contents [&_[data-lit]]:bg-warning-muted"
+            onPointerOver={
+              onHoverAnchor
+                ? (e) => {
+                    const id = e.target instanceof Element ? e.target.closest('[data-conversation-item]')?.getAttribute('data-conversation-item') : null
+                    setOverCard(id ?? null)
+                  }
+                : undefined
+            }
+            onPointerLeave={onHoverAnchor ? () => setOverCard(null) : undefined}
+          >
           <ConversationLayout
             threads="under"
             // Placement: the full height of the column the page puts it in, a `flex flex-col` box (Ship's way).
@@ -1432,10 +1503,11 @@ export function CommentsColumn({ doc, addressable, editor, docBody, draft, onDra
                 onSent={backToWhole}
                 autoFocus={!!draft && closed === undefined}
                 closed={closed}
-                about={draft ? { view: draftAboutOf(draft, editor), remove: { label: 'Comment on the whole document instead', onRemove: backToWhole } } : undefined}
+                about={draft ? { view: draftAboutOf(draft, editor, placeOf), remove: { label: 'Comment on the whole document instead', onRemove: backToWhole } } : undefined}
               />
             }
           />
+          </div>
         </CardActsProvider>
       </ReferencesProvider>
     </PageHere.Provider>

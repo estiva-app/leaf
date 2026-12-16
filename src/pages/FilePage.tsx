@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
-import { IconLayoutSidebarRight, IconMessage, IconMessageOff } from '@tabler/icons-react'
-import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useToast } from '@estiva-app/ui'
+import { IconLayoutSidebarRight, IconMessage, IconMessageOff, IconPointer } from '@tabler/icons-react'
+import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useShortcut, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
 import { InlineText, type InlineTextHandle } from '@estiva-app/ui/editor'
-import { CommentsColumn, heldComments, holdCommentDraft } from '../comments/CommentsColumn'
+import { CommentsColumn, heldComments, holdCommentDraft, type CommentsColumnProps, type Where } from '../comments/CommentsColumn'
 import { insertBlock, useOpenPage } from '../launcher/openPage'
 import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
@@ -20,7 +20,8 @@ import { HighlightOnItsPage } from './HighlightOnItsPage'
 import { writableFields, sharesText } from '../document/writable'
 import { outsideOf, privateRoomOf, readsLabel } from '../folders/privateRooms'
 import { isArtifact, isDocument, titleOf, typeOf } from '../folders/tree'
-import { ArtifactPage } from '../document/ArtifactPage'
+import { ArtifactPage, artifactPage, type PageComment } from '../document/ArtifactPage'
+import { partsLine, placeOnPage } from '../document/artifactAnchor'
 import { FileKey, OpenIn, OwnerRow, openerOf } from './OwnerRow'
 import { useFileByAddress } from './useFileByAddress'
 import { useOwnerBlockLinker } from './usePathAddress'
@@ -335,7 +336,8 @@ function DocumentView({
   const [draft, setDraft] = useState<Anchor | null>(() => heldComments(opened.address)?.draft ?? null)
   const docBody = useRef<HTMLDivElement | null>(null)
   // A block is found only in a block document (SPEC §13.6); an empty page becomes one with its first save.
-  const addressable = !body?.value || body.format === 'blocks'
+  // An Artifact's HTML has blocks too (§13.7), found on the page Leaf draws from it.
+  const addressable = artifact || !body?.value || body.format === 'blocks'
   // Another app's file: Leaf's address for its block, from the block shape its own app declares (LTX-6); none for an app that declares none.
   const ownerBlockLink = useOwnerBlockLinker(own ? null : file)
   const linksBlocks = own || !!ownerBlockLink
@@ -350,6 +352,25 @@ function DocumentView({
     setDraft(anchor)
     if (anchor && !comments.open) comments.onOpenChange(true)
   }
+  /*
+    An Artifact (fbf58b31, the approved stories): its comments drawn on its page, placed in the side by its blocks, and
+    hover linking between the two. Point mode, from the bar's button, picks a whole part; Esc or a pick leaves it.
+  */
+  const artifactHtml = artifact ? (body?.value ?? '') : ''
+  const [pageComments, setPageComments] = useState<readonly PageComment[]>([])
+  const [litBlocks, setLitBlocks] = useState<readonly string[] | null>(null)
+  const [litThread, setLitThread] = useState<string | null>(null)
+  const [pointing, setPointing] = useState(false)
+  useShortcut('Escape', () => setPointing(false), pointing)
+  const placeOnArtifact = useCallback(
+    (anchor: Parameters<NonNullable<CommentsColumnProps['placeOf']>>[0]): Where => {
+      const page = artifactPage(artifactHtml)
+      const at = placeOnPage(page.doc, page.blocks, anchor)
+      if (!at) return null
+      return at.place.state === 'detached' ? at.place : { ...at.place, line: partsLine(page.blocks, anchor.blocks) }
+    },
+    [artifactHtml],
+  )
   /*
     ⌘K about this page (KIN-5): it reads the editor's blocks, and turns an answer into a new comment (the box holding
     the words, unsent) or a block where the cursor was, else under the passage it cites first (Miky, KIN-5 kickoff and
@@ -435,6 +456,12 @@ function DocumentView({
       members={<Members members={facts.members} me={me} directory={directory} standing={standing} readOnly={locked || outside} onSetMine={setMine} onAdd={addMembers} />}
       actions={
         <Toolbar aria-label="Page actions" surface={false}>
+          {/* Point mode (Miky, 16 Dec: "Try 3"): comment on a whole part of an Artifact, a card, a step or a chart. */}
+          {artifact && !locked && (
+            <ToolbarButton tooltip="Point at a part" aria-label="Point at a part" pressed={pointing} onClick={() => setPointing((on) => !on)}>
+              <IconPointer size={16} stroke={1.5} />
+            </ToolbarButton>
+          )}
           <ToolbarButton
             tooltip={comments.open ? 'Hide comments' : 'Show comments'}
             aria-label={comments.open ? 'Hide comments' : 'Show comments'}
@@ -515,7 +542,15 @@ function DocumentView({
             {/* A page whose file above has no address to open keeps its line, so the way back is still named. */}
             {own && archive?.with && !aboveHref && fieldLine && <FieldLine tone="helper">{fieldLine}</FieldLine>}
             {artifact ? (
-              <ArtifactPage html={body?.value ?? ''} />
+              <ArtifactPage
+                html={artifactHtml}
+                comments={pageComments}
+                lit={litBlocks}
+                onHoverComment={setLitThread}
+                onCommentOn={!locked ? commentOn : undefined}
+                pointing={pointing}
+                onPointingChange={setPointing}
+              />
             ) : (
             <LiveDocument
               readOnly={locked || shut}
@@ -553,6 +588,7 @@ function DocumentView({
             closed={locked ? (commentLine ?? '') : undefined}
             hidden={!comments.open}
             draftNonce={draftNonce}
+            {...(artifact ? { placeOf: placeOnArtifact, onAnchors: setPageComments, onHoverAnchor: setLitBlocks, litThread } : {})}
           />
         </div>
       </div>
