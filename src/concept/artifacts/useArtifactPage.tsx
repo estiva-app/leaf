@@ -24,6 +24,8 @@ export interface ArtifactConcept {
   tint?: boolean
   /** The address of a mark opened beside the page from the start. */
   openSignal?: string
+  /** How a mark or comment on a part says which part (Miky, 16 Dec, to compare): A linked on hover, B pinned on the part. */
+  markers?: 'hover' | 'pins'
 }
 
 /**
@@ -34,7 +36,7 @@ export function useArtifactPage(
   artifact: ArtifactConcept | undefined,
   file: ForeignObject,
   onComment: (selection: ArtifactSelection) => void,
-): { time?: { label: ReactElement; exact: string }; tools?: ReactNode; body?: ReactNode; panel?: ReactNode; close?: () => void; placeOf?: (anchor: { blocks: readonly string[]; quote?: { start: string } }) => ArtifactPlace | null } {
+): { time?: { label: ReactElement; exact: string }; tools?: ReactNode; body?: ReactNode; panel?: ReactNode; close?: () => void; placeOf?: (anchor: { blocks: readonly string[]; quote?: { start: string } }) => ArtifactPlace | null; onHoverAnchor?: (anchor: { blocks: readonly string[] } | null) => void; litThread?: string | null } {
   const [signals, setSignals] = useState<PageHighlight[]>(() => artifact?.signals ?? [])
   const [now] = useState(Date.now)
   // Point mode (Miky, 16 Dec: "Try 3"): the bar's button; Esc or a pick leaves it.
@@ -48,7 +50,12 @@ export function useArtifactPage(
   const agents = useMemo(() => new Set((artifact?.signals ?? []).map((s) => s.author)), [artifact])
   // An agent's mark is faint until someone opens it, as on a Leaf document.
   const unopened = useMemo(() => new Set(signals.filter((s) => agents.has(s.author) && !opened.has(s.address)).map((s) => s.address)), [signals, agents, opened])
-  const passages = useMemo(() => (threads ?? []).filter((t) => t.blocks && !t.resolved).map((t) => ({ blocks: t.blocks!, ...(t.quote ? { quote: t.quote } : {}) })), [threads])
+  const onPage = useMemo(() => (threads ?? []).filter((t) => t.blocks && !t.resolved), [threads])
+  const passages = useMemo(() => onPage.map((t) => ({ blocks: t.blocks!, ...(t.quote ? { quote: t.quote } : {}) })), [onPage])
+  // A: the side's hover outlines a part on the page; the page's hover lights a comment in the side.
+  const [lit, setLit] = useState<{ blocks: string[] } | null>(null)
+  const [litThread, setLitThread] = useState<string | null>(null)
+  const onHoverComment = useCallback((i: number | null) => setLitThread(i === null ? null : (onPage[i]?.id ?? null)), [onPage])
   const placeOf = useCallback((anchor: { blocks: readonly string[]; quote?: { start: string } }) => placeOnPage(root, anchor), [root])
 
   const show = useCallback((s: PageHighlight) => {
@@ -101,6 +108,9 @@ export function useArtifactPage(
         onCommentOn={onComment}
         onMarkAs={markAs}
         pointing={pointing}
+        markers={artifact.markers}
+        lit={lit}
+        onHoverComment={onHoverComment}
         onPointingChange={setPointing}
         onRoot={setRoot}
       />
@@ -126,6 +136,7 @@ export function useArtifactPage(
       />
     ) : undefined,
     close: () => setOpen(null),
+    ...(artifact.markers === 'hover' ? { onHoverAnchor: (a: { blocks: readonly string[] } | null) => setLit(a ? { blocks: [...a.blocks] } : null), litThread } : {}),
     tools: (
       <ToolbarButton tooltip="Point at a part" aria-label="Point at a part" pressed={pointing} onClick={() => setPointing((on) => !on)}>
         <IconPointer size={16} stroke={1.5} />

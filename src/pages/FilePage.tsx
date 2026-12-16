@@ -552,6 +552,7 @@ function DocumentView({
             hidden={!comments.open}
             draftNonce={draftNonce}
             {...(art.placeOf ? { placeOf: art.placeOf } : {})}
+            {...(art.onHoverAnchor ? { onHoverAnchor: art.onHoverAnchor, litThread: art.litThread ?? null } : {})}
           />
         </div>
       </div>

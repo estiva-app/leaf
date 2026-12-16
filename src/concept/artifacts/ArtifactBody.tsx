@@ -118,6 +118,12 @@ function pageMarkup(html: string, scheme: 'light' | 'dark', tint: boolean): { ma
   return { markup, lost: drawn.content.querySelectorAll('[data-lost]').length }
 }
 
+/** A signal's first passage on the page, as blocks: the part a hover on its button outlines. */
+function firstPassage(signal: PageHighlight): Passage | null {
+  const p = signal.passages.find((x) => !('comment' in x))
+  return p && 'blocks' in p ? { blocks: p.blocks } : null
+}
+
 /** Puts the page in its area. A part the save could not keep gets a slot, so Leaf draws its line there in Leaf's look. */
 function drawPage(area: ShadowRoot, markup: string) {
   area.innerHTML = markup
@@ -132,10 +138,12 @@ function drawPage(area: ShadowRoot, markup: string) {
 interface Measured {
   marks: { signal: PageHighlight; drawn: Drawn | null }[]
   washes: (Drawn | null)[]
+  /** The part a hover links to (A): outlined on the page. */
+  lit: Drawn | null
 }
 
 /** Where each signal's passages and each comment's passage sit on the drawn page. */
-function measureAll(area: ShadowRoot, frame: HTMLElement, signals: readonly PageHighlight[], comments: readonly Passage[]): Measured {
+function measureAll(area: ShadowRoot, frame: HTMLElement, signals: readonly PageHighlight[], comments: readonly Passage[], lit: Passage | null): Measured {
   const origin = frame.getBoundingClientRect()
   const box = (r: DOMRect): Box => ({ top: r.top - origin.top, left: r.left - origin.left, width: r.width, height: r.height })
   const measure = (passage: Passage): Drawn | null => {
@@ -150,6 +158,7 @@ function measureAll(area: ShadowRoot, frame: HTMLElement, signals: readonly Page
   return {
     marks: signals.flatMap((s) => s.passages.flatMap((p) => ('comment' in p ? [] : [{ signal: s, drawn: measure(p) }]))),
     washes: comments.map(measure),
+    lit: lit ? measure({ blocks: lit.blocks }) : null,
   }
 }
 
@@ -202,6 +211,9 @@ export function ArtifactBody({
   onMarkAs,
   onRoot,
   pointing = false,
+  markers,
+  lit = null,
+  onHoverComment,
   onPointingChange,
 }: {
   html: string
@@ -221,12 +233,21 @@ export function ArtifactBody({
   onRoot?: (root: ShadowRoot) => void
   /** Point mode: the part under the pointer is outlined, and a click picks it as words would be. */
   pointing?: boolean
+  /** How a mark or comment on a part says which part (Miky, 16 Dec, to compare): linked on hover, or a pin on the part. */
+  markers?: 'hover' | 'pins'
+  /** A passage the side is hovering (A): its part is outlined. */
+  lit?: Passage | null
+  /** The comment whose part the pointer is over (A), by its place in `comments`. */
+  onHoverComment?: (index: number | null) => void
   onPointingChange?: (on: boolean) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [root, setRoot] = useState<ShadowRoot | null>(null)
-  const [drawn, setDrawn] = useState<Measured>({ marks: [], washes: [] })
+  const [drawn, setDrawn] = useState<Measured>({ marks: [], washes: [], lit: null })
+  // A: what a hover links. The side's hover, else a margin button's, else the part under the pointer.
+  const [litHere, setLitHere] = useState<Passage | null>(null)
+  const shownLit = markers === 'hover' ? (lit ?? litHere) : null
 
   useLayoutEffect(() => {
     const el = host.current
@@ -249,7 +270,7 @@ export function ArtifactBody({
     const el = frame.current
     const area = host.current?.shadowRoot
     if (!root || !el || !area) return
-    const remeasure = () => setDrawn(measureAll(area, el, signals, comments))
+    const remeasure = () => setDrawn(measureAll(area, el, signals, comments, shownLit))
     const next = requestAnimationFrame(remeasure)
     const seen = new ResizeObserver(remeasure)
     seen.observe(el)
@@ -258,7 +279,7 @@ export function ArtifactBody({
       cancelAnimationFrame(next)
       seen.disconnect()
     }
-  }, [root, page, signals, comments])
+  }, [root, page, signals, comments, shownLit])
 
   const { marks, washes } = drawn
   const lost = page.lost
@@ -336,6 +357,49 @@ export function ArtifactBody({
     }
   }, [root, pointing, onPointingChange])
 
+  // A: a part the side lights is brought into view when it is off screen.
+  useEffect(() => {
+    const area = host.current?.shadowRoot
+    const first = lit?.blocks[0]
+    if (!root || !area || !first || markers !== 'hover') return
+    area.querySelector(`[data-block="${CSS.escape(first)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [root, lit, markers])
+
+  // A: the pointer over a commented part outlines it and lights its comment in the side.
+  useEffect(() => {
+    const area = host.current?.shadowRoot
+    const hostEl = host.current
+    if (!root || !area || !hostEl || markers !== 'hover' || pointing) return
+    let was: number | null = null
+    const over = (index: number | null) => {
+      if (index === was) return
+      was = index
+      setLitHere(index === null ? null : comments[index] ?? null)
+      onHoverComment?.(index)
+    }
+    const move = (e: Event) => {
+      const target = e.target instanceof Element ? e.target : null
+      let found: number | null = null
+      let depth = -1
+      comments.forEach((c, i) => {
+        const el = c.blocks[0] ? area.querySelector(`[data-block="${CSS.escape(c.blocks[0])}"]`) : null
+        if (!el || !target || !el.contains(target)) return
+        // The innermost commented part wins, so a card's comment beats the section around it.
+        let d = 0
+        for (let p: Element | null = el; p; p = p.parentElement) d++
+        if (d > depth) [found, depth] = [i, d]
+      })
+      over(found)
+    }
+    const leave = () => over(null)
+    area.addEventListener('pointermove', move)
+    hostEl.addEventListener('pointerleave', leave)
+    return () => {
+      area.removeEventListener('pointermove', move)
+      hostEl.removeEventListener('pointerleave', leave)
+    }
+  }, [root, markers, pointing, comments, onHoverComment])
+
   const drawBox = (b: Box, className: string, key: string): ReactNode => (
     <div key={key} aria-hidden className={`pointer-events-none absolute ${className}`} style={{ top: b.top, left: b.left, width: b.width, height: b.height }} />
   )
@@ -358,15 +422,49 @@ export function ArtifactBody({
           <div key={`${signal.address}-${i}`}>
             {/* An agent's mark not yet opened: a dotted line under its words, no wash; opened: the wash. */}
             {drawn.words.map((b, j) => drawBox(b, faint ? 'border-b border-dotted border-border-strong' : `rounded-sm bg-warning-muted ${blend}`, `w${j}`))}
-            {drawn.block && drawBox({ top: drawn.block.top, left: -12, width: 2, height: drawn.block.height }, `rounded-full ${EDGE[signal.word ?? 'highlight']} ${faint ? 'opacity-50' : ''}`, 'edge')}
+            {markers !== 'pins' && drawn.block && drawBox({ top: drawn.block.top, left: -12, width: 2, height: drawn.block.height }, `rounded-full ${EDGE[signal.word ?? 'highlight']} ${faint ? 'opacity-50' : ''}`, 'edge')}
           </div>
         )
       })}
-      {margin.map(({ top, here }) => (
-        <div key={top} className="absolute left-full ml-2" style={{ top }}>
-          {here.length === 1 ? <One highlight={here[0]!} faint={unopened.has(here[0]!.address)} onOpen={onOpenSignal} /> : <Several highlights={here} onOpen={onOpenSignal} />}
-        </div>
-      ))}
+      {markers !== 'pins' &&
+        margin.map(({ top, here }) => (
+          // A: a margin button's hover outlines the part its first mark is on.
+          <div
+            key={top}
+            className="absolute left-full ml-2"
+            style={{ top }}
+            onPointerEnter={markers === 'hover' ? () => setLitHere(firstPassage(here[0]!)) : undefined}
+            onPointerLeave={markers === 'hover' ? () => setLitHere(null) : undefined}
+          >
+            {here.length === 1 ? <One highlight={here[0]!} faint={unopened.has(here[0]!.address)} onOpen={onOpenSignal} /> : <Several highlights={here} onOpen={onOpenSignal} />}
+          </div>
+        ))}
+      {/* B: each mark and comment pinned to its part's top right corner, in place of the margin and the edges. */}
+      {markers === 'pins' && (
+        <>
+          {washes.map(
+            (w, i) =>
+              w?.block && (
+                <div key={`pc${i}`} aria-hidden className="absolute -translate-y-1/2 translate-x-1/2" style={{ top: w.block.top, left: w.block.left + w.block.width }}>
+                  <div className="flex size-6 items-center justify-center rounded-full border border-border-default bg-bg-elevated text-text-secondary shadow-sm">
+                    <IconMessage size={14} stroke={1.5} />
+                  </div>
+                </div>
+              ),
+          )}
+          {marks.map(
+            ({ signal, drawn }, i) =>
+              drawn?.block && (
+                <div key={`pm${i}`} className="absolute -translate-y-1/2 translate-x-1/2" style={{ top: drawn.block.top, left: drawn.block.left + drawn.block.width - 28 }}>
+                  <div className="rounded-full border border-border-default bg-bg-elevated shadow-sm">
+                    <One highlight={signal} faint={unopened.has(signal.address)} onOpen={onOpenSignal} />
+                  </div>
+                </div>
+              ),
+          )}
+        </>
+      )}
+      {drawn.lit?.block && drawBox(drawn.lit.block, 'rounded-sm border-2 border-border-focus', 'lit')}
       {pointing && hover && drawBox(hover, 'rounded-sm border-2 border-border-focus', 'hover')}
       {picked?.part && drawBox(picked.part, 'rounded-sm border-2 border-border-focus', 'picked')}
       {picked && (
