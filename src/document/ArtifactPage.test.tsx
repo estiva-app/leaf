@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { render, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, render, within } from '@testing-library/react'
 import { ArtifactPage } from './ArtifactPage'
+
+// Each page goes when its test ends, so nothing it measures runs after the test's DOM is gone.
+afterEach(cleanup)
 
 /** The page's own area, as the reader draws it. */
 function areaOf(container: HTMLElement): ShadowRoot {

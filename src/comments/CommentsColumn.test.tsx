@@ -2288,3 +2288,125 @@ describe("a thread on the kit's cards", () => {
     expect(await screen.findByText('Edited 2 minutes ago')).toBeTruthy()
   })
 })
+
+/*
+  An Artifact's comments (fbf58b31): on words selected on its drawn page or on a whole part picked in Point mode, placed
+  in the side by their blocks (SPEC §13.6 on §13.7's blocks), and linked to their part on hover. jsdom draws no layout,
+  so where a part is drawn is not tested here; what is sent, where a card says it is, and what is lit are.
+*/
+describe("an Artifact's comments (fbf58b31)", () => {
+  const ART = `30852:${AUTHOR}:${PAGE_D}`
+  const HTML =
+    '<h1 data-block="h1aaaaaaaaaa">Review</h1>' +
+    '<p data-block="p1aaaaaaaaaa">Keep the button on top. Keep the button on top of the list.</p>' +
+    '<div data-block="cardsaaaaaaa"><div data-block="cardAaaaaaaa"><p data-block="pAaaaaaaaaaa">Option A, one click.</p></div>' +
+    '<div data-block="cardBaaaaaaa"><p data-block="pBaaaaaaaaaa">Option B, two clicks.</p></div></div>'
+  const artifact = (html = HTML) =>
+    ({ ref: 'r', kind: 30852, namedType: 'osnova.artifact', eventId: 'e', widget: 'card', meta: [], actions: [], viaRecommendation: false, address: ART, folder: FOLDER, slots: { title: { value: 'Review' }, [BODY_SLOT]: { value: html } } }) as unknown as ForeignObject
+  const on = (tags: string[][], content: string): SignedEvent => {
+    const c = comment(tags, content)
+    return { ...c, tags: c.tags.map((t) => (t[1] === ADDRESS ? [t[0], ART] : t[0] === 'K' || t[0] === 'k' ? [t[0], '30852'] : t)) }
+  }
+  const area = () => document.querySelector('[data-artifact]')!.shadowRoot!
+  const part = (id: string) => area().querySelector(`[data-block="${id}"]`)!
+  async function openArtifact(events: SignedEvent[], html = HTML) {
+    relay.events = events
+    render(
+      <ToastProvider>
+        <FilePage file={artifact(html)} loading={false} />
+      </ToastProvider>,
+    )
+    await waitFor(() => expect(part('p1aaaaaaaaaa')).toBeTruthy())
+  }
+  /** Selects a range on the drawn page, as a person's drag would (jsdom has no selection inside a shadow root). */
+  function select(range: Range) {
+    const picked = { rangeCount: 1, isCollapsed: false, getRangeAt: () => range }
+    ;(ShadowRoot.prototype as unknown as { getSelection: () => unknown }).getSelection = () => picked
+    act(() => void document.dispatchEvent(new Event('selectionchange')))
+  }
+  beforeAll(() => {
+    // jsdom has no animations: the strip's tooltip waits on them before it closes.
+    Element.prototype.getAnimations ??= () => []
+  })
+  afterEach(() => {
+    delete (ShadowRoot.prototype as unknown as { getSelection?: unknown }).getSelection
+  })
+
+  it('places a comment on words and one on a whole part where they are, and one whose part is gone under On deleted blocks with its words', async () => {
+    await openArtifact([
+      on([['block', 'cardBaaaaaaa']], 'This one contradicts the first'),
+      on([['block', 'p1aaaaaaaaaa'], ['quote', 'Keep the button on top', '', 'Keep the button on top. ', ' of the list.']], 'Top of the list?'),
+      on([['block', 'goneaaaaaaaa'], ['quote', 'a sentence Claude dropped']], 'Was this wrong?'),
+    ])
+    await waitFor(() => expect(items()).toHaveLength(3))
+    // In the order of the page, never "a part of this document Leaf cannot show".
+    expect(screen.queryByText('On a part of this document Leaf cannot show')).toBeNull()
+    expect(items().map((c) => c.querySelector('[data-comment-body]')?.textContent?.match(/Top of the list\?|contradicts|Was this wrong\?/)?.[0])).toEqual(['Top of the list?', 'contradicts', 'Was this wrong?'])
+    expect(within(items()[0]!).getByText('Keep the button on top')).toBeTruthy()
+    expect(within(items()[1]!).getByText('On the part')).toBeTruthy()
+    expect(under('On deleted blocks', items()[2]!.getAttribute('data-conversation-item')!)).toBe(true)
+    expect(within(items()[2]!).getByText('a sentence Claude dropped')).toBeTruthy()
+  })
+
+  it('sends a comment on words selected on the page with their blocks, the words, and their context where they repeat', async () => {
+    await openArtifact([])
+    const text = part('p1aaaaaaaaaa').firstChild as Text
+    const range = document.createRange()
+    // The second "Keep the button on top".
+    range.setStart(text, 24)
+    range.setEnd(text, 46)
+    select(range)
+    fireEvent.click(await screen.findByRole('button', { name: 'Comment' }))
+    write('Comment on these words…', 'Top of the list?')
+    sendWithEnter('Comment on these words…')
+    await waitFor(() => expect(publish).toHaveBeenCalled())
+    const e = publish.mock.calls[0]![0]
+    expect(e.kind).toBe(1111)
+    expect(e.tags).toContainEqual(['A', ART])
+    expect(e.tags).toContainEqual(['block', 'p1aaaaaaaaaa'])
+    expect(e.tags).toContainEqual(['quote', 'Keep the button on top', '', 'Keep the button on top. ', ' of the list.'])
+  })
+
+  it('sends a comment on a selection across two cards on the cards, with the words it starts and ends with', async () => {
+    await openArtifact([])
+    const range = document.createRange()
+    range.setStart(part('pAaaaaaaaaaa').firstChild!, 10)
+    range.setEnd(part('pBaaaaaaaaaa').firstChild!, 8)
+    select(range)
+    fireEvent.click(await screen.findByRole('button', { name: 'Comment' }))
+    write('Comment on these words…', 'Both?')
+    sendWithEnter('Comment on these words…')
+    await waitFor(() => expect(publish).toHaveBeenCalled())
+    const e = publish.mock.calls[0]![0]
+    expect(e.tags).toContainEqual(['block', 'cardAaaaaaaa', 'cardBaaaaaaa'])
+    expect(e.tags).toContainEqual(['quote', 'one click.', 'Option B'])
+  })
+
+  it('sends a comment on a part picked in Point mode on that part, with no words, and leaves Point mode', async () => {
+    await openArtifact([])
+    fireEvent.click(screen.getByRole('button', { name: 'Point at a part' }))
+    fireEvent.click(part('cardBaaaaaaa'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Comment' }))
+    expect(screen.getByRole('button', { name: 'Point at a part' }).getAttribute('aria-pressed')).toBe('false')
+    write('Comment on this block…', 'This one contradicts the first')
+    sendWithEnter('Comment on this block…')
+    await waitFor(() => expect(publish).toHaveBeenCalled())
+    const e = publish.mock.calls[0]![0]
+    expect(e.tags).toContainEqual(['block', 'cardBaaaaaaa'])
+    expect(e.tags.some((t: string[]) => t[0] === 'quote')).toBe(false)
+  })
+
+  it("hovering a comment brings its part into view, and the pointer over a commented part lights the part's comment", async () => {
+    await openArtifact([on([['block', 'cardBaaaaaaa']], 'This one contradicts the first')])
+    await waitFor(() => expect(items()).toHaveLength(1))
+    const shown = vi.fn()
+    part('cardBaaaaaaa').scrollIntoView = shown
+    fireEvent.pointerOver(items()[0]!.querySelector('[data-comment-body]')!)
+    await waitFor(() => expect(shown).toHaveBeenCalled())
+    fireEvent.pointerLeave(items()[0]!.parentElement!)
+    fireEvent.pointerMove(part('pBaaaaaaaaaa'))
+    await waitFor(() => expect(items()[0]!.hasAttribute('data-lit')).toBe(true))
+    fireEvent.pointerMove(part('h1aaaaaaaaaa'))
+    await waitFor(() => expect(items()[0]!.hasAttribute('data-lit')).toBe(false))
+  })
+})
