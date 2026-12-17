@@ -12,7 +12,7 @@ import type { SignalUse } from './signalUses'
 
 /** One use as the kit's link chip, opening it in Ship; its name alone when its app gives no web address. */
 function UseChip({ use }: { use: SignalUse }) {
-  // No hover card: the chip knows only the use's title, and a card would read each use again.
+  // Its hover card is drawn from these fields alone (title, Project or Issue): no read per use.
   return use.openUrl ? (
     <span className="flex">
       <LinkChip link={{ state: 'ready', linked: { id: use.address, kind: use.kind, title: use.title, href: use.openUrl, noun: use.kind === 'project' ? 'Project' : 'Issue' } }} />
