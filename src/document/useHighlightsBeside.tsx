@@ -4,7 +4,7 @@ import { useToast, type EditableTextAnswer } from '@estiva-app/ui'
 import { quoteText, type SelectionAnchor } from '@estiva-app/ui/editor'
 import { knownName, useAgentOwners, useDirectory } from '../comments/people'
 import { dOf } from '../route'
-import { HighlightPanel } from './HighlightPanel'
+import { HighlightPanel, type PageParts } from './HighlightPanel'
 import { blockWords, changeHighlight, deleteHighlight, markPassage, titleFrom } from './highlightWrites'
 import { MarkedNotice, wordOf, type JustMarked } from './MarkAs'
 import type { HighlightWord, PageHighlight } from './pageHighlights'
@@ -50,6 +50,8 @@ export interface PageForHighlights {
   readOnly: boolean
   /** Archived: no comment can be written. Someone outside a private team still comments on what it shares. */
   commentsClosed: boolean
+  /** A page drawn without an editor (an Artifact): its parts' words and places, for Mark as and the panel. */
+  parts?: PageParts
 }
 
 /**
@@ -67,8 +69,13 @@ export function useHighlightsBeside(
   open: PageHighlight | null
   close: () => void
   markAs: (anchor: SelectionAnchor, word: HighlightWord | null) => void
-  /** Drawn in the page, under its text: the marks and their margin buttons. */
+  /** Drawn in the page, under its text: the marks and their margin buttons. Nothing on a page with no editor. */
   drawn: ReactNode
+  /** The page's highlights, those an agent marked that the reader has not opened, and opening one beside the page:
+   *  what a page with no editor (an Artifact) draws itself. */
+  highlights: readonly PageHighlight[]
+  unopened: ReadonlySet<string>
+  show: (highlight: PageHighlight) => void
   /** Drawn beside the page while one is open. */
   panel: ReactNode
   /** The notice after a mark. */
@@ -103,7 +110,7 @@ export function useHighlightsBeside(
     (anchor: SelectionAnchor, word: HighlightWord | null) => {
       if (!page.address || !page.team || page.commentsClosed) return
       const pageAddress = page.address
-      const words = anchor.quote ? quoteText(anchor.quote) : editor ? blockWords(editor, anchor.blocks) : ''
+      const words = anchor.quote ? quoteText(anchor.quote) : editor ? blockWords(editor, anchor.blocks) : (page.parts?.words(anchor.blocks) ?? '')
       const title = titleFrom(words) || wordOf(word).label
       // The editor saves on blur: words typed just now are saved first, and the passage is pinned to that save.
       if (editor?.isFocused) editor.commands.blur()
@@ -121,7 +128,7 @@ export function useHighlightsBeside(
         setJustMarked({ address: result.address, id: result.id, team: result.team, word, title, ...(page.teamName ? { teamName: page.teamName } : {}) })
       })()
     },
-    [editor, page.address, page.commentsClosed, page.savedText, page.team, page.teamName, showToast],
+    [editor, page.address, page.commentsClosed, page.parts, page.savedText, page.team, page.teamName, showToast],
   )
 
   // Its title, from the notice or the panel: set again after a newer change, the later stands.
@@ -163,6 +170,7 @@ export function useHighlightsBeside(
       {...(usedIn ? { usedIn } : {})}
       readOnly={page.readOnly}
       commentsClosed={page.commentsClosed}
+      {...(page.parts ? { parts: page.parts } : {})}
       onTitle={(t) => retitle(open, t)}
       onSort={(w) => void sort(open, w)}
       onDelete={() => void remove(open)}
@@ -182,6 +190,6 @@ export function useHighlightsBeside(
       onClose={() => setJustMarked(null)}
     />
   ) : null
-  const drawn = <PageHighlights editor={editor} highlights={highlights} unopened={unopened} onOpen={show} />
-  return { open, close, markAs, drawn, panel, notice }
+  const drawn = page.parts ? null : <PageHighlights editor={editor} highlights={highlights} unopened={unopened} onOpen={show} />
+  return { open, close, markAs, drawn, panel, notice, highlights, unopened, show }
 }
