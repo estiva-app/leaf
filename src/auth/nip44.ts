@@ -6,7 +6,7 @@
  * The mute list is the only caller (TOPI-4): Leaf's topics leave out the ones you muted, as Peek's and Ship's do, and
  * Join takes a topic off it. A 401 from Estiva ID renews the session once and asks again, as `/sign` does (AUT-5).
  */
-import { Nip44Refused } from '@estiva-app/identity'
+import { Nip44Refused, signedOutOfEstivaId } from '@estiva-app/identity'
 import { ID_CONFIG } from '../config'
 import { heldToken, renew } from './estivaId'
 import { decryptOnDevice, encryptOnDevice } from './deviceKeys'
@@ -34,6 +34,8 @@ async function asked<T>(run: (token: string) => Promise<T>, op: string): Promise
     return await run(token.accessToken)
   } catch (error) {
     if (!(error instanceof Nip44Refused) || error.status !== 401) throw error
+    // Signed out of Estiva ID on this browser: a new token cannot help, and the sign-in has already ended (77d13eb4).
+    if (signedOutOfEstivaId(error)) throw error
     const renewed = await renew()
     if (!renewed) throw error
     return run(renewed)
