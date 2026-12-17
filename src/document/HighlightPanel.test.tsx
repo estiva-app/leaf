@@ -4,7 +4,7 @@
  * Delete only where the page can be changed.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { BlockId, PassageMarks } from '@estiva-app/ui/editor'
@@ -75,7 +75,7 @@ describe('HighlightPanel', () => {
     expect(screen.getByText('private notes')).toBeTruthy()
   })
 
-  it('says which projects in Ship it was added to and which issue was made from it, each opening there (HIGH-8)', () => {
+  it('lists the Ship projects it was added to and the issue made from it in a Used in section, each opening there; none, no section', () => {
     const e = page(['b1', 'We keep private notes out of the shared view.'])
     const marked = highlight([{ blocks: ['b1'], pin: PIN, quote: { start: 'private notes' } }])
     const usedIn = [
@@ -84,15 +84,22 @@ describe('HighlightPanel', () => {
       { address: `30851:${'b'.repeat(64)}:i1`, title: 'Keep the reading list short', kind: 'issue' as const, openUrl: 'https://ship.estiva.app/issue/i1' },
     ]
     render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={marked} usedIn={usedIn} />)
-    expect(screen.getByText(/Added to/).textContent).toBe('Added to Launch and Signals in Ship · made into Keep the reading list short')
-    expect(screen.getByRole('link', { name: 'Launch' }).getAttribute('href')).toBe('https://ship.estiva.app/project/launch')
-    expect(screen.getByRole('link', { name: 'Keep the reading list short' }).getAttribute('href')).toBe('https://ship.estiva.app/issue/i1')
+    const section = screen.getByRole('region', { name: 'Used in' })
+    expect(within(section).getByText('Used in')).toBeTruthy()
+    expect(within(section).getByText('3')).toBeTruthy()
+    expect(within(section).getByText('Added to')).toBeTruthy()
+    expect(within(section).getByText('Made into')).toBeTruthy()
+    expect(within(section).getByRole('link', { name: /Launch/ }).getAttribute('href')).toBe('https://ship.estiva.app/project/launch')
+    expect(within(section).getByRole('link', { name: /Keep the reading list short/ }).getAttribute('href')).toBe('https://ship.estiva.app/issue/i1')
+    // A use its app gives no web address for is named, not linked.
+    expect(within(section).getByText('Signals')).toBeTruthy()
+    expect(within(section).queryByRole('link', { name: /Signals/ })).toBeNull()
     cleanup()
-    render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={marked} usedIn={[usedIn[2]]} />)
-    expect(screen.getByText(/Made into/).textContent).toBe('Made into Keep the reading list short in Ship')
+    render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={marked} usedIn={[usedIn[2]!]} />)
+    expect(within(screen.getByRole('region', { name: 'Used in' })).queryByText('Added to')).toBeNull()
     cleanup()
     render(<HighlightPanel {...props} readOnly={false} editor={e} highlight={marked} usedIn={[]} />)
-    expect(screen.queryByText(/in Ship/)).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Used in' })).toBeNull()
   })
 
   it('says a passage reworded since it was marked was edited since', () => {
