@@ -18,7 +18,7 @@ import { deviceKeys, frameTransport, signViaEstivaId, type DeviceKeys, type Fram
 import type { SignedEvent, UnsignedEvent } from '@estiva-app/protocol'
 import { waitingOn } from '@estiva-app/platform'
 import { ID_CONFIG } from '../config'
-import { endSessionSignedOutOfEstivaId, heldToken } from './estivaId'
+import { heldToken } from './estivaId'
 
 /** Registered apps' addresses: the only pages the signer answers (SPEC §4.3). Everything else signs through Estiva ID. */
 const SIGNER_ANSWERS_HOSTS = ['leaf.estiva.app']
@@ -73,8 +73,6 @@ const keys = (): DeviceKeys =>
     // Loaded here, not at the top: the reporter reads the page and the sign-in when it loads.
     onLost: (lost) =>
       void import('../lib/errorReports').then(({ errorReporter }) => errorReporter.report(lost, 'error')).catch(() => {}),
-    // Signed out of Estiva ID on this browser: Leaf's own sign-in ends now, and its passkey screen shows (77d13eb4).
-    onSignedOut: () => endSessionSignedOutOfEstivaId(),
   }))
 
 /** The Continue card's address while no key is open on this browser; `null` otherwise. */
