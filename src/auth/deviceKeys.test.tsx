@@ -42,6 +42,8 @@ const session = vi.hoisted(() => {
   let ended: string | null = null
   const listeners = new Set<() => void>()
   return {
+    /** Renewals of the token asked of Estiva ID's `/token`. */
+    renewals: 0,
     ended: () => ended,
     end: () => {
       ended = 'session_expired'
@@ -51,12 +53,18 @@ const session = vi.hoisted(() => {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    reset: () => void (ended = null),
+    reset() {
+      ended = null
+      this.renewals = 0
+    },
   }
 })
 vi.mock('./estivaId', () => ({
   heldToken: () => ({ accessToken: 'token', pubkey: 'a1'.repeat(32) }),
-  renew: async () => null,
+  renew: async () => {
+    session.renewals += 1
+    return null
+  },
   endSessionSignedOutOfEstivaId: session.end,
   sessionEnded: session.ended,
   subscribeSessionEnded: session.subscribe,
@@ -153,6 +161,21 @@ describe('Leaf on a browser signed out of Estiva ID', () => {
     await signing
     expect(await screen.findByText(/session ended/i)).toBeTruthy()
     expect(screen.queryByText('the page')).toBeNull()
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
+  it('a decrypt the signer refuses as signed out renews nothing: the passkey screen shows and the read fails', async () => {
+    render(
+      <SessionGate>
+        <p>the page</p>
+      </SessionGate>,
+    )
+    const decrypting = nip44.decrypt('ciphertext').catch((error: unknown) => error)
+    const request = await asked('nip44_decrypt')
+    act(() => signer.deliver({ id: request.id, error: 'not_signed_in' }))
+    expect(await decrypting).toMatchObject({ status: 401 })
+    expect(await screen.findByText(/session ended/i)).toBeTruthy()
+    expect(session.renewals).toBe(0)
     expect(fetched).not.toHaveBeenCalled()
   })
 })
