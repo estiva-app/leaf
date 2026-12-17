@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, within } from '@testing-library/react'
-import { ArtifactPage } from './ArtifactPage'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { ArtifactPage, artifactParts } from './ArtifactPage'
+import { titleFrom } from './highlightWrites'
+import type { PageHighlight } from './pageHighlights'
 
 // Each page goes when its test ends, so nothing it measures runs after the test's DOM is gone.
 afterEach(cleanup)
@@ -66,5 +68,74 @@ describe('an Artifact drawn in Leaf', () => {
     const css = [...areaOf(container).querySelectorAll('style')].map((s) => s.textContent).join('\n')
     expect(css).toMatch(/\.estiva-root\s*\{\s*--ink/)
     expect(css).not.toMatch(/(^|[\s,}]):root\s*\{|(^|[\s,}])body\s*\{/)
+  })
+})
+
+/** A saved review with block ids, as Claude's save stores it: a marked paragraph, and a card of three parts. */
+const MARKED = `<h1 data-block="a00000000001">Sharing review</h1>
+<p data-block="a00000000002"><b>Share from the bar.</b> We keep sharing in the page's bar.</p>
+<div data-block="a00000000003"><h3 data-block="a00000000004">Option C</h3><p data-block="a00000000005">Share by link only.</p></div>`
+
+const PIN = 'e'.repeat(64)
+const mark = (address: string, title: string, blocks: string[], word: PageHighlight['word'] = 'decision'): PageHighlight => ({
+  address,
+  title,
+  word,
+  passages: [{ blocks, pin: PIN }],
+  author: 'f'.repeat(64),
+  createdAt: 1_765_000_000,
+  prevs: { title: address, word: address, deleted: address },
+})
+
+/** jsdom lays nothing out: each block is given its own line, top to bottom, so the margin has rows to place. */
+function layOutBlocks() {
+  const order = ['a00000000001', 'a00000000002', 'a00000000003', 'a00000000004', 'a00000000005']
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const at = order.indexOf(this.getAttribute('data-block') ?? '')
+    return at < 0 ? new DOMRect(0, 0, 600, 400) : new DOMRect(0, at * 40, 600, 30)
+  })
+}
+
+describe("Claude's marks on an Artifact (45633f3d)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('puts a button in the margin for a mark on a part still on the page, none for one whose part is gone, and opens the mark', () => {
+    vi.useFakeTimers()
+    layOutBlocks()
+    const onOpenMark = vi.fn()
+    const kept = mark('30852:k:kept', 'Share from the bar.', ['a00000000002'])
+    const gone = mark('30852:k:gone', 'A cut paragraph', ['b00000000009'], 'concern')
+    render(<ArtifactPage html={MARKED} marks={[kept, gone]} unopened={new Set([kept.address])} onOpenMark={onOpenMark} />)
+    act(() => void vi.advanceTimersByTime(50))
+    expect(screen.queryByRole('button', { name: 'Open A cut paragraph' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Share from the bar.' }))
+    expect(onOpenMark).toHaveBeenCalledWith(kept)
+  })
+
+  it('marks a whole part picked in Point mode with the word chosen from Mark as', () => {
+    const onMarkAs = vi.fn()
+    const { container } = render(<ArtifactPage html={MARKED} pointing onMarkAs={onMarkAs} />)
+    act(() => void fireEvent.click(areaOf(container).querySelector('[data-block="a00000000003"]')!))
+    act(() => void fireEvent.click(screen.getByRole('button', { name: 'Mark as' })))
+    act(() => void fireEvent.click(screen.getByRole('menuitem', { name: 'Decision' })))
+    expect(onMarkAs).toHaveBeenCalledWith({ blocks: ['a00000000003'] }, 'decision')
+  })
+
+  it('offers no Comment where nobody may comment, and Mark as where they may mark', () => {
+    const { container } = render(<ArtifactPage html={MARKED} pointing onMarkAs={vi.fn()} />)
+    act(() => void fireEvent.click(areaOf(container).querySelector('[data-block="a00000000002"]')!))
+    expect(screen.getByRole('button', { name: 'Mark as' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Comment' })).toBeNull()
+  })
+
+  it("titles a part marked whole by its first line, and says a mark's part is gone once a new version drops it", () => {
+    render(<ArtifactPage html={MARKED} />)
+    const parts = artifactParts(MARKED)
+    expect(titleFrom(parts.words(['a00000000003']))).toBe('Option C')
+    expect(parts.standing({ blocks: ['a00000000005'], pin: PIN })).toEqual({ words: 'Share by link only.', state: 'here' })
+    expect(parts.standing({ blocks: ['b00000000009'], pin: PIN }).state).toBe('gone')
   })
 })

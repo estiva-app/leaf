@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
@@ -20,7 +20,7 @@ import { HighlightOnItsPage } from './HighlightOnItsPage'
 import { writableFields, sharesText } from '../document/writable'
 import { outsideOf, privateRoomOf, readsLabel } from '../folders/privateRooms'
 import { isArtifact, isDocument, titleOf, typeOf } from '../folders/tree'
-import { ArtifactPage, artifactPage, type PageComment } from '../document/ArtifactPage'
+import { ArtifactPage, artifactPage, artifactParts, type PageComment } from '../document/ArtifactPage'
 import { partsLine, placeOnPage } from '../document/artifactAnchor'
 import { FileKey, OpenIn, OwnerRow, openerOf } from './OwnerRow'
 import { useFileByAddress } from './useFileByAddress'
@@ -294,6 +294,9 @@ function DocumentView({
   }
   // The comments column (LEAF-5): it draws in the editor, and a block's handle starts a comment in it.
   const [editor, setEditor] = useState<Editor | null>(null)
+  // An Artifact has no editor: its parts give a mark's words and place (45633f3d).
+  const artifactValue = artifact ? (body?.value ?? '') : null
+  const parts = useMemo(() => (artifactValue === null ? undefined : artifactParts(artifactValue)), [artifactValue])
   // Its highlights (HIGH-4): drawn on the text, marked from it, and one opened beside it in the comments' place.
   const marks = useHighlightsBeside(
     {
@@ -303,12 +306,16 @@ function DocumentView({
       savedText: body?.value ?? '',
       readOnly: locked || shut,
       commentsClosed: locked,
+      ...(parts ? { parts } : {}),
     },
     editor,
   )
   // A highlight open beside the page holds the column: the comments and the Overview give way to it, and showing either
   // puts it away (the approved "Open beside the page" story). Their own state stays as it was behind it.
   const beside = !!marks.open
+  // On an Artifact, the mark opened beside the page is brought into view: its first passage's blocks.
+  const openPassage = marks.open?.passages.find((p) => !('comment' in p))
+  const openMarkBlocks = openPassage && !('comment' in openPassage) ? openPassage.blocks : null
   const comments: Shown = {
     open: commentsColumn.open && !beside,
     onOpenChange: (open) => {
@@ -550,6 +557,11 @@ function DocumentView({
                 onCommentOn={!locked ? commentOn : undefined}
                 pointing={pointing}
                 onPointingChange={setPointing}
+                marks={marks.highlights}
+                unopened={marks.unopened}
+                onOpenMark={marks.show}
+                shown={openMarkBlocks}
+                onMarkAs={!locked && file.address && file.folder ? marks.markAs : undefined}
               />
             ) : (
             <LiveDocument

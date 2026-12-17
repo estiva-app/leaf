@@ -1,8 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconCodeOff, IconMessage } from '@tabler/icons-react'
-import { Card, Toolbar, ToolbarButton } from '@estiva-app/ui'
+import { IconCodeOff, IconHighlight, IconMessage } from '@tabler/icons-react'
+import { Card, Menu, Toolbar, ToolbarButton } from '@estiva-app/ui'
+import { quoteText } from '@estiva-app/ui/editor'
 import { htmlBlockDocument, htmlNodesFromDom, sanitizeHtml, serializeHtml, type BlockDocument } from '@estiva-app/protocol'
-import { anchorOfPart, anchorOfRange, pageBlocks, placeOnPage, rangeOfWords, type PageAnchor, type PageBlocks } from './artifactAnchor'
+import { anchorOfPart, anchorOfRange, drawnText, pageBlocks, placeOnPage, rangeOfWords, type PageAnchor, type PageBlocks } from './artifactAnchor'
+import type { PageParts, TextPassage } from './HighlightPanel'
+import { MarkWordRows } from './MarkAs'
+import { One, Several } from './PageHighlights'
+import { toneOf, type HighlightWord, type PageHighlight } from './pageHighlights'
 
 /*
   An Artifact's page drawn in Leaf (TYPES.md `osnova.artifact`; the approved prototype on concept/artifacts). Its stored
@@ -118,6 +123,64 @@ function blockAt(area: ParentNode, id: string): Element | null {
   return area.querySelector(`[data-block="${CSS.escape(id)}"]`)
 }
 
+/** The Artifact drawn on this screen: there is one page to a screen, so a mark's panel finds its parts there. */
+function drawnArea(): ShadowRoot | null {
+  return document.querySelector('[data-artifact]')?.shadowRoot ?? null
+}
+
+/**
+ * The page's parts as a mark's panel and Mark as read them (45633f3d): a whole part's words (§13.7's block text, so
+ * a part marked whole is titled by its first line), where a passage stands on the stored page now, as a comment's
+ * place is found (§13.6), and bringing it into view.
+ */
+export function artifactParts(html: string): PageParts {
+  const page = artifactPage(html)
+  const words = (blocks: readonly string[]) => {
+    const area = drawnArea()
+    for (const id of blocks) {
+      const part = area && blockAt(area, id)
+      if (part) return drawnText(part).text
+    }
+    return ''
+  }
+  return {
+    words,
+    standing: (passage: TextPassage) => {
+      const kept = passage.quote ? quoteText(passage.quote) : ''
+      const at = placeOnPage(page.doc, page.blocks, passage)
+      if (!at || at.place.state === 'detached') return { words: kept, state: 'gone' }
+      if (at.place.state === 'reworded') return { words: kept, state: 'reworded' }
+      return { words: kept || words(passage.blocks), state: 'here' }
+    },
+    scrollTo: (passage: TextPassage) => {
+      const area = drawnArea()
+      for (const id of passage.blocks) {
+        const part = area && blockAt(area, id)
+        if (part) return part.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
+    },
+  }
+}
+
+/** Each tone's edge, as a Leaf document draws a mark's edge in its word's colour (the kit's passage tones). */
+const EDGE: Record<ReturnType<typeof toneOf>, string> = {
+  warning: 'bg-warning-default',
+  info: 'bg-info-default',
+  error: 'bg-error-default',
+  success: 'bg-success-default',
+  neutral: 'bg-border-strong',
+}
+
+/** A mark drawn on the page: the boxes of its words, or of its whole parts, and the edge beside the run it is on. */
+interface MarkBoxes {
+  highlight: PageHighlight
+  /** The passage's blocks: what a hover on its margin button outlines. */
+  blocks: readonly string[]
+  words: Box[]
+  whole: Box[]
+  edge: Box | null
+}
+
 /** The one box around every box given. */
 function around(boxes: readonly Box[]): Box | null {
   if (boxes.length === 0) return null
@@ -162,8 +225,23 @@ export function ArtifactPage({
   onCommentOn,
   pointing = false,
   onPointingChange,
+  marks = [],
+  unopened,
+  onOpenMark,
+  shown = null,
+  onMarkAs,
 }: {
   html: string
+  /** The signals marked from the page (45633f3d), drawn as a Leaf document draws them: an edge in their word's colour,
+   *  a wash on their words, and a button in the margin where each starts. */
+  marks?: readonly PageHighlight[]
+  /** An agent's marks this reader has not opened: dotted under their words, their edge and button faint. */
+  unopened?: ReadonlySet<string>
+  onOpenMark?: (highlight: PageHighlight) => void
+  /** The blocks of the mark open beside the page: brought into view. */
+  shown?: readonly string[] | null
+  /** Mark the words selected, or a part picked in Point mode, as a signal. Absent where nobody may mark. */
+  onMarkAs?: (anchor: PageAnchor, word: HighlightWord | null) => void
   /** The open comments on its parts, washed as a Leaf document washes them. */
   comments?: readonly PageComment[]
   /** The blocks of the comment the side is on (its card under the pointer, or opened): outlined, and brought into view. */
@@ -198,12 +276,27 @@ export function ArtifactPage({
   // The pointer over a commented part: its comment, lit in the side and outlined here.
   const [hovered, setHovered] = useState<string | null>(null)
   const hoveredBlocks = hovered ? placed.find(({ comment }) => comment.id === hovered)?.comment.blocks : undefined
-  // The part outlined: the side's comment's, else the one under the pointer.
-  const outlined = lit ?? hoveredBlocks ?? null
+  // A margin button under the pointer: the part its first mark is on (Decided: hover links the side and the page).
+  const [marginLit, setMarginLit] = useState<readonly string[] | null>(null)
+  // The part outlined: the side's comment's, else a margin button's, else the one under the pointer.
+  const outlined = lit ?? marginLit ?? hoveredBlocks ?? null
+
+  // Each mark's passages where they are now, as a comment is placed; a passage whose blocks are gone is drawn nowhere.
+  const placedMarks = useMemo(
+    () =>
+      marks.flatMap((highlight) =>
+        highlight.passages.flatMap((p) => {
+          if ('comment' in p) return []
+          const at = placeOnPage(page.doc, page.blocks, p)
+          return at && at.place.state !== 'detached' ? [{ highlight, blocks: p.blocks, at }] : []
+        }),
+      ),
+    [marks, page],
+  )
 
   // Measured once drawn (the layout effect above runs first), and again when the area changes size (a narrower window
   // wraps the page's lines) or the fonts land.
-  const [boxes, setBoxes] = useState<{ washes: Box[]; lit: Box | null }>({ washes: [], lit: null })
+  const [boxes, setBoxes] = useState<{ washes: Box[]; lit: Box | null; marks: MarkBoxes[] }>({ washes: [], lit: null, marks: [] })
   useEffect(() => {
     const el = frame.current
     if (!area || !el) return
@@ -222,7 +315,15 @@ export function ArtifactPage({
         }
         return blockBoxes(comment.blocks)
       })
-      setBoxes({ washes, lit: outlined ? around(blockBoxes(outlined)) : null })
+      const markBoxes = placedMarks.map(({ highlight, blocks, at }): MarkBoxes => {
+        const parts = blockBoxes(blocks)
+        const range = at.place.state === 'resolved' && at.words ? rangeOfWords(area, at.words) : null
+        const words = range ? [...range.getClientRects()].map(box) : []
+        // A passage of whole parts is washed whole; one on words reworded since keeps only its edge (§13.6).
+        const whole = at.place.state === 'resolved' && !at.words ? parts : []
+        return { highlight, blocks, words, whole, edge: around(parts) }
+      })
+      setBoxes({ washes, lit: outlined ? around(blockBoxes(outlined)) : null, marks: markBoxes })
     }
     const next = requestAnimationFrame(measure)
     // Where there is no layout to watch (a test's DOM), the page is measured once.
@@ -239,18 +340,40 @@ export function ArtifactPage({
       seen?.disconnect()
       area.removeEventListener('scroll', measure, true)
     }
-  }, [area, page, placed, outlined])
+  }, [area, page, placed, placedMarks, outlined])
 
-  // A part the side lights is brought into view when it is off screen.
+  // A part the side lights, or the mark opened beside the page, is brought into view when it is off screen.
   const litFirst = lit?.[0]
   useEffect(() => {
     if (area && litFirst) blockAt(area, litFirst)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [area, litFirst])
+  const shownKey = shown?.join(' ') ?? ''
+  useEffect(() => {
+    if (!area || !shownKey) return
+    for (const id of shownKey.split(' ')) {
+      const part = blockAt(area, id)
+      if (part) return part.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }
+  }, [area, shownKey])
 
-  // The strip over a selection, as a Leaf document's: Comment (Mark as joins it with Claude's marks, 45633f3d).
+  // The margin: one button where a mark starts, or the count where several start on one line, as on a Leaf document.
+  const margin = useMemo(() => {
+    const at = new Map<number, { top: number; here: PageHighlight[]; blocks: readonly string[] }>()
+    for (const { highlight, blocks, edge } of boxes.marks) {
+      if (!edge) continue
+      const top = Math.round(edge.top)
+      const row = at.get(top) ?? { top, here: [], blocks }
+      if (!row.here.includes(highlight)) row.here.push(highlight)
+      at.set(top, row)
+    }
+    return [...at.values()]
+  }, [boxes.marks])
+  const strip = !!(onCommentOn || onMarkAs)
+
+  // The strip over a selection, as a Leaf document's: Comment and Mark as, each where the reader may.
   const [picked, setPicked] = useState<{ anchor: PageAnchor; top: number; left: number; part?: Box } | null>(null)
   useEffect(() => {
-    if (!area || !onCommentOn) return
+    if (!area || !strip) return
     const changed = () => {
       const range = selectedRange(area)
       const origin = frame.current?.getBoundingClientRect()
@@ -263,7 +386,7 @@ export function ArtifactPage({
     }
     document.addEventListener('selectionchange', changed)
     return () => document.removeEventListener('selectionchange', changed)
-  }, [area, page, onCommentOn])
+  }, [area, page, strip])
 
   // Point mode: the innermost part under the pointer is outlined; a click picks it and brings up the same strip.
   const [hover, setHover] = useState<Box | null>(null)
@@ -283,7 +406,7 @@ export function ArtifactPage({
       else setPicked((was) => (was?.part ? null : was))
     }
     area.addEventListener('pointerdown', down, true)
-    if (!pointing || !onCommentOn) return () => area.removeEventListener('pointerdown', down, true)
+    if (!pointing || !strip) return () => area.removeEventListener('pointerdown', down, true)
     const move = (e: Event) => {
       const part = partAt(e)
       setHover(part ? boxOf(part) : null)
@@ -309,7 +432,7 @@ export function ArtifactPage({
       area.removeEventListener('click', click, true)
       hostEl.removeEventListener('pointerleave', leave)
     }
-  }, [area, pointing, onCommentOn, onPointingChange])
+  }, [area, pointing, strip, onPointingChange])
 
   // The pointer over a commented part outlines it and lights its comment in the side; the innermost part wins.
   useEffect(() => {
@@ -360,23 +483,68 @@ export function ArtifactPage({
         ))}
       </div>
       {boxes.washes.map((b, i) => drawBox(b, 'rounded-sm bg-warning-muted mix-blend-multiply', `wash-${i}`))}
+      {boxes.marks.map(({ highlight, words, whole, edge }, i) => {
+        // An agent's mark this reader has not opened: dotted under its words, no wash, its edge faint (as a document).
+        const faint = !!unopened?.has(highlight.address)
+        const key = `${highlight.address}-${i}`
+        return (
+          <div key={key} data-mark={highlight.address} data-mark-unopened={faint || undefined}>
+            {words.map((b, j) => drawBox(b, faint ? 'border-b border-dotted border-border-strong' : 'rounded-sm bg-warning-muted mix-blend-multiply', `w${j}`))}
+            {!faint && whole.map((b, j) => drawBox(b, 'rounded-sm bg-warning-muted mix-blend-multiply', `p${j}`))}
+            {edge && drawBox({ top: edge.top, left: -12, width: 2, height: edge.height }, `rounded-full ${EDGE[toneOf(highlight.word)]}${faint ? ' opacity-50' : ''}`, 'edge')}
+          </div>
+        )
+      })}
+      {onOpenMark &&
+        margin.map(({ top, here, blocks }) => (
+          // A margin button under the pointer outlines the part its first mark is on.
+          <div
+            key={top}
+            className="absolute left-full ml-2"
+            style={{ top }}
+            data-mark-margin
+            onPointerEnter={() => setMarginLit(blocks)}
+            onPointerLeave={() => setMarginLit(null)}
+          >
+            {here.length === 1 ? <One highlight={here[0]!} faint={!!unopened?.has(here[0]!.address)} onOpen={onOpenMark} /> : <Several highlights={here} onOpen={onOpenMark} />}
+          </div>
+        ))}
       {shownLit && drawBox(shownLit, outline, 'lit')}
       {pointing && hover && drawBox(hover, outline, 'hover')}
       {picked?.part && drawBox(picked.part, outline, 'picked')}
-      {picked && onCommentOn && (
+      {picked && strip && (
         // Pressing the strip must not take the selection away before its button reads it.
         <div className="absolute z-10 -translate-x-1/2" style={{ top: Math.max(0, picked.top), left: picked.left }} onMouseDown={(e) => e.preventDefault()}>
           <Toolbar aria-label="Selection">
-            <ToolbarButton
-              tooltip="Comment"
-              aria-label="Comment"
-              onClick={() => {
-                onCommentOn(picked.anchor)
-                setPicked(null)
-              }}
-            >
-              <IconMessage size={16} stroke={1.5} />
-            </ToolbarButton>
+            {onCommentOn && (
+              <ToolbarButton
+                tooltip="Comment"
+                aria-label="Comment"
+                onClick={() => {
+                  onCommentOn(picked.anchor)
+                  setPicked(null)
+                }}
+              >
+                <IconMessage size={16} stroke={1.5} />
+              </ToolbarButton>
+            )}
+            {onMarkAs && (
+              <Menu
+                className="w-56"
+                trigger={
+                  <ToolbarButton tooltip="Mark as" aria-label="Mark as">
+                    <IconHighlight size={16} stroke={1.5} />
+                  </ToolbarButton>
+                }
+              >
+                <MarkWordRows
+                  onPick={(word) => {
+                    onMarkAs(picked.anchor, word)
+                    setPicked(null)
+                  }}
+                />
+              </Menu>
+            )}
           </Toolbar>
         </div>
       )}

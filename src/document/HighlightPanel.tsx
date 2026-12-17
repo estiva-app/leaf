@@ -59,7 +59,23 @@ function UsedInShip({ uses }: { uses: readonly SignalUse[] }) {
 const CHIP: Record<ReturnType<typeof toneOf>, ChipType> = { neutral: 'neutral', info: 'info', warning: 'warning', success: 'success', error: 'error' }
 
 /** A passage of the page's text, not one on a comment. */
-type TextPassage = Extract<Passage, { blocks: string[] }>
+export type TextPassage = Extract<Passage, { blocks: string[] }>
+
+/** Where a passage stands in the page now, and the words it is shown by. */
+export interface Standing {
+  words: string
+  state: 'here' | 'reworded' | 'gone'
+}
+
+/**
+ * A page drawn without an editor (an Artifact, 45633f3d): how a mark's panel and Mark as read its parts. The words of
+ * a whole part, where a passage stands now, and bringing it into view.
+ */
+export interface PageParts {
+  words: (blocks: readonly string[]) => string
+  standing: (passage: TextPassage) => Standing
+  scrollTo: (passage: TextPassage) => void
+}
 
 /** The words a passage holds in the text now: its blocks' text, joined, a line break read as a space between words. */
 function wordsNow(editor: Editor, blocks: readonly string[]): string {
@@ -78,8 +94,9 @@ function wordsNow(editor: Editor, blocks: readonly string[]): string {
  * Where a passage stands in the page now, as its words are shown: still there, reworded since it was marked, or cut
  * from the page. A passage of whole blocks has no words kept, so it is shown by its blocks' words while any is there.
  */
-function standing(editor: Editor | null, passage: TextPassage): { words: string; state: 'here' | 'reworded' | 'gone' } {
+function standing(editor: Editor | null, passage: TextPassage, parts?: PageParts): Standing {
   const kept = passage.quote ? quoteText(passage.quote) : ''
+  if (parts) return parts.standing(passage)
   if (!editor || editor.isDestroyed) return { words: kept, state: 'here' }
   const place = passagePlace(editor, passage)
   if (place.state === 'detached') return { words: kept, state: 'gone' }
@@ -88,7 +105,8 @@ function standing(editor: Editor | null, passage: TextPassage): { words: string;
 }
 
 /** Bring a passage's first block still in the text into view. */
-function scrollTo(editor: Editor | null, passage: TextPassage): void {
+function scrollTo(editor: Editor | null, passage: TextPassage, parts?: PageParts): void {
+  if (parts) return parts.scrollTo(passage)
   if (!editor || editor.isDestroyed) return
   for (const id of passage.blocks) {
     const block = editor.view.dom.querySelector(`[data-block-id="${CSS.escape(id)}"]`)
@@ -113,6 +131,7 @@ export function HighlightPanel({
   usedIn,
   readOnly,
   commentsClosed = readOnly,
+  parts,
   onTitle,
   onSort,
   onDelete,
@@ -128,6 +147,8 @@ export function HighlightPanel({
   readOnly: boolean
   /** No comment can be written on it (an archived page). Someone outside a private team comments on what it shares. */
   commentsClosed?: boolean
+  /** A page with no editor (an Artifact): where its passages stand and how one is brought into view. */
+  parts?: PageParts
   onTitle: (title: string) => Promise<EditableTextAnswer>
   onSort: (word: HighlightWord) => void
   onDelete: () => void
@@ -139,7 +160,7 @@ export function HighlightPanel({
   const passage = passages[Math.min(at, passages.length - 1)]
   // When it was marked is said against the moment the panel opened, as the comments column says its times.
   const [openedAt] = useState(() => Date.now())
-  const now = passage ? standing(editor, passage) : null
+  const now = passage ? standing(editor, passage, parts) : null
   // The comments column wants the page's body to scroll a chosen comment into; a highlight's comments are on no text.
   const [noBody] = useState<RefObject<HTMLDivElement | null>>(() => ({ current: null }))
   return (
@@ -199,7 +220,7 @@ export function HighlightPanel({
                     onClick={() => {
                       const next = (at + 1) % passages.length
                       setAt(next)
-                      scrollTo(editor, passages[next]!)
+                      scrollTo(editor, passages[next]!, parts)
                     }}
                   >
                     Next

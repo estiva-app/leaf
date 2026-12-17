@@ -75,7 +75,7 @@ export function PageHighlights({
 }
 
 /** One highlight's button: its word's icon, in its colour, at half strength while unopened; hover says the word. */
-function One({ highlight, faint, onOpen }: { highlight: PageHighlight; faint: boolean; onOpen: (highlight: PageHighlight) => void }) {
+export function One({ highlight, faint, onOpen }: { highlight: PageHighlight; faint: boolean; onOpen: (highlight: PageHighlight) => void }) {
   const word = wordOf(highlight.word)
   return (
     <IconButton variant="muted" tooltip={word.label} aria-label={`Open ${highlight.title || word.label}`} onClick={() => onOpen(highlight)}>
@@ -85,7 +85,7 @@ function One({ highlight, faint, onOpen }: { highlight: PageHighlight; faint: bo
 }
 
 /** Several highlights starting in one block: the highlight icon and how many; its menu names each, with its word's icon. */
-function Several({ highlights, onOpen }: { highlights: readonly PageHighlight[]; onOpen: (highlight: PageHighlight) => void }) {
+export function Several({ highlights, onOpen }: { highlights: readonly PageHighlight[]; onOpen: (highlight: PageHighlight) => void }) {
   return (
     <Menu
       className="w-72"
