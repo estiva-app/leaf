@@ -120,20 +120,6 @@ function endSession(given: ShellReason): void {
   for (const listener of endedListeners) listener()
 }
 
-/**
- * The signer on the device says the person is not signed in to Estiva ID on this
- * browser, or holds another person's key (77d13eb4). SPEC §4.3: the app treats
- * its own sign-in as ended, and the passkey screen takes the page's place, with
- * what was typed held. Never a renewal first: Leaf's token renews fine (its
- * refresh token lives with the sign-in on the server, not the browser's
- * cookie), so renewing and asking again only meets the same answer. Before
- * this, Leaf drew "Could not load — the sign-in had ended" (Sentry LEAF-Q:
- * Miky, 17 Dec, after Edge dropped Estiva ID's cookie overnight).
- */
-export function endSessionSignedOutOfEstivaId(): void {
-  endSession('session_expired')
-}
-
 export function sessionEnded(): ShellReason | null {
   return ended
 }
