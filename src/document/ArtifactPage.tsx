@@ -6,7 +6,7 @@ import { htmlBlockDocument, htmlNodesFromDom, sanitizeHtml, serializeHtml, type 
 import { anchorOfPart, anchorOfRange, drawnText, pageBlocks, placeOnPage, rangeOfWords, type PageAnchor, type PageBlocks } from './artifactAnchor'
 import type { PageParts, TextPassage } from './HighlightPanel'
 import { MarkWordRows } from './MarkAs'
-import { One, Several } from './PageHighlights'
+import { MarginMarks } from './PageHighlights'
 import { toneOf, type HighlightWord, type PageHighlight } from './pageHighlights'
 
 /*
@@ -184,6 +184,7 @@ interface MarkBoxes {
 /** None, the same every render: a new empty list each time would measure the page again on every frame. */
 const NO_COMMENTS: readonly PageComment[] = []
 const NO_MARKS: readonly PageHighlight[] = []
+const NONE_UNOPENED: ReadonlySet<string> = new Set()
 
 /** The one box around every box given. */
 function around(boxes: readonly Box[]): Box | null {
@@ -515,7 +516,7 @@ export function ArtifactPage({
             onPointerEnter={() => setMarginLit(blocks)}
             onPointerLeave={() => setMarginLit(null)}
           >
-            {here.length === 1 ? <One highlight={here[0]!} faint={!!unopened?.has(here[0]!.address)} onOpen={onOpenMark} /> : <Several highlights={here} onOpen={onOpenMark} />}
+            <MarginMarks here={here} unopened={unopened ?? NONE_UNOPENED} onOpen={onOpenMark} />
           </div>
         ))}
       {shownLit && drawBox(shownLit, outline, 'lit')}

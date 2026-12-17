@@ -68,14 +68,22 @@ export function PageHighlights({
     return [...at].map(([blockId, here]) => ({
       key: blockId,
       blockId,
-      node: here.length === 1 ? <One highlight={here[0]!} faint={unopened.has(here[0]!.address)} onOpen={onOpen} /> : <Several highlights={here} onOpen={onOpen} />,
+      node: <MarginMarks here={here} unopened={unopened} onOpen={onOpen} />,
     }))
   }, [highlights, present, unopened, onOpen])
   return <BlockMargin editor={editor} items={items} />
 }
 
+/**
+ * The margin's button for the highlights starting on one line of a page: one highlight's own button, or the count of
+ * several with a menu naming each. A Leaf document and an Artifact draw the same.
+ */
+export function MarginMarks({ here, unopened, onOpen }: { here: readonly PageHighlight[]; unopened: ReadonlySet<string>; onOpen: (highlight: PageHighlight) => void }) {
+  return here.length === 1 ? <One highlight={here[0]!} faint={unopened.has(here[0]!.address)} onOpen={onOpen} /> : <Several highlights={here} onOpen={onOpen} />
+}
+
 /** One highlight's button: its word's icon, in its colour, at half strength while unopened; hover says the word. */
-export function One({ highlight, faint, onOpen }: { highlight: PageHighlight; faint: boolean; onOpen: (highlight: PageHighlight) => void }) {
+function One({ highlight, faint, onOpen }: { highlight: PageHighlight; faint: boolean; onOpen: (highlight: PageHighlight) => void }) {
   const word = wordOf(highlight.word)
   return (
     <IconButton variant="muted" tooltip={word.label} aria-label={`Open ${highlight.title || word.label}`} onClick={() => onOpen(highlight)}>
@@ -85,7 +93,7 @@ export function One({ highlight, faint, onOpen }: { highlight: PageHighlight; fa
 }
 
 /** Several highlights starting in one block: the highlight icon and how many; its menu names each, with its word's icon. */
-export function Several({ highlights, onOpen }: { highlights: readonly PageHighlight[]; onOpen: (highlight: PageHighlight) => void }) {
+function Several({ highlights, onOpen }: { highlights: readonly PageHighlight[]; onOpen: (highlight: PageHighlight) => void }) {
   return (
     <Menu
       className="w-72"

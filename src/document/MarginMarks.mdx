@@ -1,0 +1,42 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import * as Stories from './MarginMarks.stories'
+
+<Meta of={Stories} />
+
+# MarginMarks
+
+The margin's button for the signals that start on one line of a page: one
+signal's own button, its word's icon in its colour, or the count of several
+with a menu naming each. An agent's mark the reader has not opened is at half
+strength until opened.
+
+**Seen in**: *Document/MarginMarks*: **One**, **Unopened**, **Several**; in
+the margin of a Leaf document and of an Artifact.
+
+## When
+
+- Beside a page's text, where a signal marked from it starts, so the reader
+  can open it beside the page.
+
+## When not
+
+- In a list of signals (Ship's Add signal, search): those draw a row, not a
+  margin button.
+
+No alternative: a page's signals open from nowhere else on the page.
+
+## How
+
+```tsx
+import { MarginMarks } from './PageHighlights'
+
+<MarginMarks here={startingHere} unopened={unopened} onOpen={show} />
+```
+
+`here` holds the signals that start on the line, `unopened` the addresses of
+an agent's marks this reader has not opened.
+
+## What it owns
+
+- **One button or the count**, and the menu that names each of several.
+- Nothing else: where the margin sits, and what opening does, are the page's.
