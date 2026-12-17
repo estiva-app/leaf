@@ -37,15 +37,43 @@ vi.mock('@estiva-app/identity', async (importOriginal) => ({
   }),
 }))
 vi.mock('../config', () => ({ ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'leaf' }, APP_TITLE: 'Leaf' }))
+/** Leaf's sign-in on this page: ended or not, as `estivaId.ts` keeps it. */
+const session = vi.hoisted(() => {
+  let ended: string | null = null
+  const listeners = new Set<() => void>()
+  return {
+    /** Renewals of the token asked of Estiva ID's `/token`. */
+    renewals: 0,
+    ended: () => ended,
+    end: () => {
+      ended = 'session_expired'
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    reset() {
+      ended = null
+      this.renewals = 0
+    },
+  }
+})
 vi.mock('./estivaId', () => ({
   heldToken: () => ({ accessToken: 'token', pubkey: 'a1'.repeat(32) }),
-  renew: async () => null,
+  renew: async () => {
+    session.renewals += 1
+    return null
+  },
+  endSessionSignedOutOfEstivaId: session.end,
+  sessionEnded: session.ended,
+  subscribeSessionEnded: session.subscribe,
 }))
 vi.mock('./boot', () => ({ enterFromShell: () => Promise.resolve() }))
 vi.mock('../lib/heardFailures', () => ({ heardFailure: () => {} }))
 vi.mock('../lib/errorReports', () => ({ errorReporter: { report: () => {} } }))
 
-import { KeyGate } from './SessionGate'
+import { KeyGate, SessionGate } from './SessionGate'
 import { nip44 } from './nip44'
 import { signOnDevice } from './deviceKeys'
 
@@ -73,6 +101,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   assign.mockClear()
   fetched.mockClear()
+  session.reset()
 })
 
 /** The last request of `method` the signer received. */
@@ -112,6 +141,41 @@ describe('Leaf signing and decrypting on the device', () => {
     })
     signer.deliver({ id: request.id, result: JSON.stringify({ ...unsigned, id: 'e'.repeat(64), sig: 'f'.repeat(128) }) })
     expect((await signing).pubkey).toBe(ME)
+    expect(fetched).not.toHaveBeenCalled()
+  })
+})
+
+describe('Leaf on a browser signed out of Estiva ID', () => {
+  it('shows the passkey screen in place of the page when the signer says so, asking Estiva ID for nothing', async () => {
+    // 77d13eb4: Edge dropped Estiva ID's cookie overnight, and Leaf said "Could not load — the sign-in had ended".
+    render(
+      <SessionGate>
+        <p>the page</p>
+      </SessionGate>,
+    )
+    expect(screen.getByText('the page')).toBeTruthy()
+    const unsigned = { kind: 27235, pubkey: ME, created_at: 1765400000, tags: [], content: '' }
+    const signing = signOnDevice(unsigned, 'token', ME).catch((error: unknown) => error)
+    const request = await asked('sign_event')
+    act(() => signer.deliver({ id: request.id, error: 'not_signed_in' }))
+    await signing
+    expect(await screen.findByText(/session ended/i)).toBeTruthy()
+    expect(screen.queryByText('the page')).toBeNull()
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
+  it('a decrypt the signer refuses as signed out renews nothing: the passkey screen shows and the read fails', async () => {
+    render(
+      <SessionGate>
+        <p>the page</p>
+      </SessionGate>,
+    )
+    const decrypting = nip44.decrypt('ciphertext').catch((error: unknown) => error)
+    const request = await asked('nip44_decrypt')
+    act(() => signer.deliver({ id: request.id, error: 'not_signed_in' }))
+    expect(await decrypting).toMatchObject({ status: 401 })
+    expect(await screen.findByText(/session ended/i)).toBeTruthy()
+    expect(session.renewals).toBe(0)
     expect(fetched).not.toHaveBeenCalled()
   })
 })
