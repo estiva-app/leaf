@@ -1,7 +1,7 @@
 import { useState, type ReactNode, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { IconTrash, IconX } from '@tabler/icons-react'
-import { Button, Chip, Divider, EditableText, IconButton, Link, Menu, Panel, QuotedLine, type ChipType, type EditableTextAnswer } from '@estiva-app/ui'
+import { Button, Chip, Divider, EditableText, IconButton, LinkChip, Menu, Panel, Property, QuotedLine, SectionHeader, type ChipType, type EditableTextAnswer } from '@estiva-app/ui'
 import { passagePlace, quoteText } from '@estiva-app/ui/editor'
 import type { Passage } from '@estiva-app/protocol'
 import { CommentsColumn } from '../comments/CommentsColumn'
@@ -10,48 +10,45 @@ import { whenOf } from '../home/recent'
 import { toneOf, type HighlightWord, type PageHighlight } from './pageHighlights'
 import type { SignalUse } from './signalUses'
 
-/** Names joined as a sentence says them: "A", "A and B", "A, B and C". */
-function joined(parts: ReactNode[]): ReactNode[] {
-  return parts.flatMap((part, i) => (i === 0 ? [part] : [i === parts.length - 1 ? ' and ' : ', ', part]))
-}
-
-/** One use as a link to it in Ship, or its name alone when its app gives no web address. */
-function UseLink({ use }: { use: SignalUse }) {
+/** One use as the kit's link chip, opening it in Ship; its name alone when its app gives no web address. */
+function UseChip({ use }: { use: SignalUse }) {
+  // No hover card: the chip knows only the use's title, and a card would read each use again.
   return use.openUrl ? (
-    <Link href={use.openUrl} target="_blank" rel="noreferrer" variant="quiet">
-      {use.title}
-    </Link>
+    <span className="flex">
+      <LinkChip link={{ state: 'ready', linked: { id: use.address, kind: use.kind, title: use.title, href: use.openUrl, noun: use.kind === 'project' ? 'Project' : 'Issue' } }} />
+    </span>
   ) : (
-    <>{use.title}</>
+    <span className="text-body-2 text-text-primary">{use.title}</span>
   )
 }
 
 /**
- * Where a signal was used in Ship (HIGH-8; Miky, 8 and 11 Dec): "Added to <projects> in Ship · made into <issues>",
- * naming only what the reader can read, under who marked it.
+ * Where a signal is used (HIGH-8; its own section since Miky, 17 Dec, 2e2d7f73): a Used in section with the Ship
+ * projects it was added to and the issues made from it, each a chip opening it there, naming only what the reader can
+ * read. With none, no section: a reader who cannot read the project is not told it is used nowhere.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-app-that-uses-a-signal-lists-it-on-its-own-file-and-the-add-counts-for-that-files-readers.md
  */
-function UsedInShip({ uses }: { uses: readonly SignalUse[] }) {
-  const projects = uses.filter((u) => u.kind === 'project')
-  const issues = uses.filter((u) => u.kind === 'issue')
+function UsedIn({ uses }: { uses: readonly SignalUse[] }) {
+  const rows = [
+    ['Added to', uses.filter((u) => u.kind === 'project')],
+    ['Made into', uses.filter((u) => u.kind === 'issue')],
+  ] as const
   return (
-    <span className="text-caption text-text-muted" data-signal-uses>
-      {projects.length > 0 && (
-        <>
-          {'Added to '}
-          {joined(projects.map((u) => <UseLink key={u.address} use={u} />))}
-          {' in Ship'}
-        </>
+    <section className="flex flex-col gap-2" aria-label="Used in" data-signal-uses>
+      {/* The heading's own 8px outdented, so its word stands on the text's edge. */}
+      <SectionHeader title="Used in" count={uses.length} hover="none" className="-mx-2" />
+      {rows.map(([label, list]) =>
+        list.length ? (
+          <Property key={label} label={label} className="items-start">
+            <span className="flex min-w-0 flex-col gap-1">
+              {list.map((u) => (
+                <UseChip key={u.address} use={u} />
+              ))}
+            </span>
+          </Property>
+        ) : null,
       )}
-      {projects.length > 0 && issues.length > 0 && ' · '}
-      {issues.length > 0 && (
-        <>
-          {projects.length > 0 ? 'made into ' : 'Made into '}
-          {joined(issues.map((u) => <UseLink key={u.address} use={u} />))}
-          {projects.length > 0 ? '' : ' in Ship'}
-        </>
-      )}
-    </span>
+    </section>
   )
 }
 
@@ -192,7 +189,6 @@ export function HighlightPanel({
                 Marked by {markedBy} · {whenOf(highlight.createdAt * 1000, openedAt)}
               </span>
             )}
-            {usedIn && usedIn.length > 0 && <UsedInShip uses={usedIn} />}
           </div>
           {!highlight.word && !readOnly && (
             <span className="flex">
@@ -230,6 +226,7 @@ export function HighlightPanel({
             </span>
           </section>
         )}
+        {usedIn && usedIn.length > 0 && <UsedIn uses={usedIn} />}
       </Panel>
       <Divider />
       <CommentsColumn
