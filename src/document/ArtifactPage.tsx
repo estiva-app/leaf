@@ -181,6 +181,10 @@ interface MarkBoxes {
   edge: Box | null
 }
 
+/** None, the same every render: a new empty list each time would measure the page again on every frame. */
+const NO_COMMENTS: readonly PageComment[] = []
+const NO_MARKS: readonly PageHighlight[] = []
+
 /** The one box around every box given. */
 function around(boxes: readonly Box[]): Box | null {
   if (boxes.length === 0) return null
@@ -219,13 +223,13 @@ function selectedRange(area: ShadowRoot): Range | null {
 /** An Artifact's page, read-only, in its own look inside Leaf's reading column, with its comments drawn over it. */
 export function ArtifactPage({
   html,
-  comments = [],
+  comments = NO_COMMENTS,
   lit = null,
   onHoverComment,
   onCommentOn,
   pointing = false,
   onPointingChange,
-  marks = [],
+  marks = NO_MARKS,
   unopened,
   onOpenMark,
   shown = null,
@@ -278,8 +282,6 @@ export function ArtifactPage({
   const hoveredBlocks = hovered ? placed.find(({ comment }) => comment.id === hovered)?.comment.blocks : undefined
   // A margin button under the pointer: the part its first mark is on (Decided: hover links the side and the page).
   const [marginLit, setMarginLit] = useState<readonly string[] | null>(null)
-  // The part outlined: the side's comment's, else a margin button's, else the one under the pointer.
-  const outlined = lit ?? marginLit ?? hoveredBlocks ?? null
 
   // Each mark's passages where they are now, as a comment is placed; a passage whose blocks are gone is drawn nowhere.
   const placedMarks = useMemo(
@@ -293,6 +295,10 @@ export function ArtifactPage({
       ),
     [marks, page],
   )
+  // A margin button whose mark went under the pointer (deleted live, or its part dropped) outlines nothing any more.
+  const marginShown = marginLit && placedMarks.some((m) => m.blocks === marginLit) ? marginLit : null
+  // The part outlined: the side's comment's, else a margin button's, else the one under the pointer.
+  const outlined = lit ?? marginShown ?? hoveredBlocks ?? null
 
   // Measured once drawn (the layout effect above runs first), and again when the area changes size (a narrower window
   // wraps the page's lines) or the fonts land.
@@ -372,9 +378,12 @@ export function ArtifactPage({
 
   // The strip over a selection, as a Leaf document's: Comment and Mark as, each where the reader may.
   const [picked, setPicked] = useState<{ anchor: PageAnchor; top: number; left: number; part?: Box } | null>(null)
+  // While Mark as's menu is open, the words it marks stay picked, whatever the selection does as the menu takes focus.
+  const marking = useRef(false)
   useEffect(() => {
     if (!area || !strip) return
     const changed = () => {
+      if (marking.current) return
       const range = selectedRange(area)
       const origin = frame.current?.getBoundingClientRect()
       const anchor = range && origin ? anchorOfRange(range, page.doc) : null
@@ -531,6 +540,9 @@ export function ArtifactPage({
             {onMarkAs && (
               <Menu
                 className="w-56"
+                onOpenChange={(open) => {
+                  marking.current = open
+                }}
                 trigger={
                   <ToolbarButton tooltip="Mark as" aria-label="Mark as">
                     <IconHighlight size={16} stroke={1.5} />
