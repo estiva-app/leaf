@@ -101,6 +101,17 @@ export function noteRead(file: Pick<ForeignObject, 'address' | 'prevs' | 'eventI
   if (text) one.texts.set(file.slots[BODY_SLOT]?.value ?? '', text)
 }
 
+/** The change holding `text`, as this tab last read or wrote it: what a save of words typed over it follows. */
+export function textChangeOf(address: string, text: string): string | undefined {
+  return held.get(address)?.texts.get(text)
+}
+
+/** Hold the change `text` was saved by, read in an earlier tab (`keptText.ts`): the relay says whether a newer one follows it. */
+export function noteTextChange(address: string, text: string, change: string): void {
+  const { texts } = heldOf(address)
+  if (!texts.has(text)) texts.set(text, change)
+}
+
 /**
  * The save a passage marked now is pinned to (SPEC §6.1, `sources`): a save of this tab's still under way once it
  * lands, else the change that saved `text`, as this tab last

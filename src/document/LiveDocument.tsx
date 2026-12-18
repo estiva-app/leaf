@@ -26,6 +26,7 @@ import { REFERENCE_COPY, referenceSections, subscribeReferences } from './refere
 import type { ChangedBy } from './useLiveDocument'
 import { sessionEnded } from '../auth/estivaId'
 import { heldText, registerHeld, releaseHeld } from '../auth/heldTyping'
+import { keptTexts } from './keptText'
 import { FileCard } from '../comments/CommentFiles'
 import { MAX_LINKS_ASKED } from '@estiva-app/interop'
 import { linkReferenceOf, links } from '../comments/links'
@@ -43,8 +44,8 @@ const CODEC: DocumentCodec = {
   write: (doc) => publishableFromEditor(doc as EditorDocument),
 }
 
-/** Where text typed as the sign-in ends is held until the passkey tap (AUT-5). */
-const HOLD: HeldTyping = { text: heldText, release: releaseHeld, register: registerHeld, ended: () => sessionEnded() !== null }
+/** Where text typed as the sign-in ends is held until the passkey tap (AUT-5), and text the page closed on, until it is saved (LFB-31). */
+const HOLD: HeldTyping = { text: heldText, release: releaseHeld, register: registerHeld, ended: () => sessionEnded() !== null, kept: keptTexts(CODEC) }
 
 /** `[`: this Folder's files first, then what the relay finds by title (SUM-7). */
 const REFERENCES = { sections: referenceSections, subscribe: subscribeReferences, ariaLabel: REFERENCE_COPY.ariaLabel, sectionLabel: REFERENCE_COPY.files }
@@ -91,7 +92,7 @@ export function LiveDocument({
   upload?: (file: File) => Promise<Imeta>
   /** Read only, as an archived file's text is (SPEC §6.5): nothing is typed or saved. Its page leaves out `onCommentOn` too (PEEKM-8). */
   readOnly?: boolean
-  /** Where its unsaved text is held when the sign-in ends while it is open (AUT-5): the document's address. */
+  /** Where its unsaved text is held when the sign-in ends, or its tab closes, while it is open: `keptText.ts`'s `textHoldKey` of its address. */
   holdKey?: string
   format: ContentFormat
   /** Who saved the text last, when it was not you. */

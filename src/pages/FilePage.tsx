@@ -11,6 +11,7 @@ import { insertBlock, useOpenPage } from '../launcher/openPage'
 import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
 import { PageSummary } from '../document/PageSummary'
+import { textHoldKey } from '../document/keptText'
 import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../document/save'
 import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
@@ -567,7 +568,7 @@ function DocumentView({
             <LiveDocument
               readOnly={locked || shut}
               value={body?.value ?? ''}
-              holdKey={opened.address ? `document:${opened.address}` : undefined}
+              holdKey={opened.address ? textHoldKey(opened.address) : undefined}
               format={body?.format ?? 'marker'}
               changedBy={changedBy}
               merges={merges}

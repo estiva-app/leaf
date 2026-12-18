@@ -37,6 +37,7 @@ import { useWorkspace } from './folders/useWorkspace'
 import { createDocument, listDocument, takesNewDocuments } from './folders/workspace'
 import { isRowOnly } from './relay/rowOnly'
 import { useReferencePage } from './document/referencePicker'
+import { sendKeptTexts } from './document/keptText'
 import { profileOf } from './document/save'
 import { useRecent } from './home/useRecent'
 import { FilePage } from './pages/FilePage'
@@ -118,6 +119,8 @@ function Frame() {
     let live = true
     // The tab's manifests, read beside the tree's listing: an opened page's resolve is answered from them (APP-3).
     void declaredManifests().catch(() => null)
+    // Words a tab closed on before they were saved, when Leaf was last open here (LFB-31).
+    void sendKeptTexts()
     void whoAmI().then((who) => {
       if (live && who) setMe((was) => ({ ...was, ...who }))
     })

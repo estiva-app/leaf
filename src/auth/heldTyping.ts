@@ -61,6 +61,35 @@ function storage(): Storage | null {
 /** Set by an ending, so the places it unmounts keep what it held (see {@link useHeldTyping}). */
 let ending = false
 
+/** Set by a sign-out from this tab: the page it then leaves keeps nothing. */
+let signedOut = false
+
+/**
+ * Keep `text` under `key` now, sign-in ended or not: a page's words as its tab closes (`document/keptText.ts`). Read,
+ * released and wiped as what an ending holds is.
+ */
+export function keepText(key: string, text: string): void {
+  if (!person || signedOut) return
+  try {
+    storage()?.setItem(storageKey(person, key), JSON.stringify({ text, at: Date.now() }))
+  } catch {
+    // A full quota or blocked storage: the words are as lost as they were before.
+  }
+}
+
+/** The keys held for the person signed in now that begin with `prefix`. */
+export function heldKeys(prefix: string): string[] {
+  const mine = `${PREFIX}:${person}:`
+  try {
+    return person ? Object.keys(storage() ?? {}).flatMap((key) => (key.startsWith(mine + prefix) ? [key.slice(mine.length)] : [])) : []
+  } catch {
+    return []
+  }
+}
+
+/** Whether the place `key` names is open in this tab. */
+export const isHoldOpen = (key: string): boolean => readers.has(key)
+
 /** The sign-in ended: keep every open place's unsaved text on the device. */
 export function holdTyping(): void {
   ending = true
@@ -115,6 +144,7 @@ export function releaseHeld(key: string): void {
 
 /** Signing out: nothing typed stays on the device. */
 export function forgetHeldTyping(): void {
+  signedOut = true
   const store = storage()
   if (!store) return
   try {

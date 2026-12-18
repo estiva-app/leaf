@@ -61,13 +61,19 @@ const hearingBusy: FetchLike = async (url, init) => {
   // read's download is the relay's answer arriving, not Leaf's own work. A busy answer's retry is its own request.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
   const waited = waitingOn('relay')
+  // A write on its way when the tab closes still reaches the relay (LFB-31). A browser allows 64 KB of these at once and
+  // fails one past it, so a bigger write goes as before.
+  const bytes = String(url).endsWith('/events') && typeof init?.body === 'string' ? new Blob([init.body]).size : 0
+  const outlives = bytes > 0 && outliving + bytes <= OUTLIVES_MAX_BYTES
+  if (outlives) outliving += bytes
   let response: Response
   let text: string
   try {
-    response = await fetch(url, init)
+    response = await fetch(url, outlives ? { ...init, keepalive: true } : init)
     text = await response.text()
   } finally {
     waited()
+    if (outlives) outliving -= bytes
   }
   if (response.status === 502 || response.status === 503) heardBusy()
   else if (response.ok) heardAnswer()
@@ -75,6 +81,9 @@ const hearingBusy: FetchLike = async (url, init) => {
   return new Response(NO_BODY.has(response.status) ? null : text, { status: response.status, statusText: response.statusText, headers: response.headers })
 }
 const NO_BODY = new Set([204, 205, 304])
+/** Bytes of writes on their way that outlive the tab, and the most at once: under the browser's 64 KB. */
+let outliving = 0
+const OUTLIVES_MAX_BYTES = 60_000
 let held: Held | null = null
 
 /** How long a read waits out the person's per-minute limit before it fails as any other read does: three of the relay's minutes. */

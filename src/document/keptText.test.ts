@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+/**
+ * Words a tab closed on before they were saved are saved the next time Leaf opens on this device, from any page
+ * (LFB-31). Each test closes one tab and opens another: every module is loaded afresh, and only what the browser keeps
+ * is left. The relay is real up to its HTTP answer, and what is checked is the change it receives.
+ */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { BLOCK_DOCUMENT_FORMAT, KIND, buildDocument, publishableFromEditor, toEditorDocument, type BlockDocument, type EditorDocument, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
+import { buildManifest } from '../manifest'
+import { relayAnswer, timesAnswer } from '../test/listRead'
+
+const ME = 'a'.repeat(64)
+const session = vi.hoisted(() => ({ signs: 0 }))
+vi.mock('../config', () => ({
+  ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' },
+  APP_TITLE: 'Leaf',
+  RELAY_URL: 'https://estiva.estiva.app',
+}))
+vi.mock('../auth/estivaId', () => ({
+  heldToken: () => ({ accessToken: 'at', pubkey: 'a'.repeat(64), expiresAt: Date.now() + 3_600_000 }),
+  renew: vi.fn(),
+  sessionEnded: () => null,
+}))
+// Signed here, not on the device: only what is sent and the relay's answer are under test.
+vi.mock('../auth/deviceKeys', () => ({
+  bindLegacySign: () => {},
+  signOnDevice: async (event: UnsignedEvent) => ({ ...event, id: `5${String(++session.signs).padStart(63, '0')}`, sig: 's'.repeat(128) }),
+}))
+
+const FOLDER = '05ed05b2-0687-4be9-a096-7ab21d79fad4'
+const PAGE = '00000000-0000-4000-8000-000000000041'
+const ADDRESS = `${KIND.DOCUMENT}:${ME}:${PAGE}`
+const text = (...blocks: [string, string][]) =>
+  JSON.stringify({ type: 'doc', content: blocks.map(([id, words]) => ({ type: 'paragraph', id, content: [{ type: 'text', text: words }] })) })
+const tag = (event: { tags: string[][] }, name: string) => event.tags.find((t) => t[0] === name)?.[1]
+/** A saved text as the editor holds it. */
+const asTyped = (value: string) => JSON.stringify(toEditorDocument(JSON.parse(value) as BlockDocument))
+const codec = { read: (value: string) => JSON.parse(value), write: (doc: unknown) => publishableFromEditor(doc as EditorDocument) }
+
+let next = 0
+let events: SignedEvent[] = []
+let sent: SignedEvent[] = []
+const signed = (event: UnsignedEvent): SignedEvent => ({ ...event, id: String(++next).padStart(64, '0'), sig: '' }) as SignedEvent
+/** A change already on the relay. */
+function change(field: string, value: string, prev?: string): SignedEvent {
+  const event = signed({
+    kind: 1851,
+    pubkey: ME,
+    created_at: 1_760_000_100 + next,
+    tags: [['a', ADDRESS], ['O', PAGE], ['field', field], ['value', value], ['h', FOLDER], ...(field === 'description' ? [['content-format', BLOCK_DOCUMENT_FORMAT]] : []), ...(prev ? [['prev', prev]] : [])],
+    content: '',
+  })
+  events.push(event)
+  return event
+}
+const newestText = () => events.filter((e) => e.kind === 1851 && tag(e, 'field') === 'description').at(-1)
+
+beforeEach(() => {
+  localStorage.clear()
+  window.history.replaceState(null, '', '/')
+  next = 0
+  sent = []
+  events = [signed(buildDocument(ME, 1_760_000_000_000, { fileId: PAGE, title: 'Plan', channelUuid: FOLDER })), signed(buildManifest(ME, 1_700_000_000_000))]
+  // The relay keeps the text in order: a change that does not follow the newest is refused, naming it (SPEC §6.2).
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { method: string; body?: string }) => {
+    if (init.method === 'GET') return new Response(JSON.stringify({ file_list: { fields: ['newest', 'times'] } }), { status: 200 })
+    if (url.endsWith('/events')) {
+      const event = JSON.parse(init.body!) as SignedEvent
+      sent.push(event)
+      const current = newestText()?.id ?? events[0].id
+      if (tag(event, 'prev') !== current) return new Response(JSON.stringify({ accepted: false, message: `conflict: description follows ${current}` }), { status: 200 })
+      events.push(event)
+      return new Response(JSON.stringify({ accepted: true, event_id: event.id, message: '' }), { status: 200 })
+    }
+    const filters = JSON.parse(init.body ?? '[]') as Record<string, unknown>[]
+    const body = filters.every((f) => f.fields === 'times') ? { times: timesAnswer(events, filters) } : { events: relayAnswer(events, filters) }
+    return new Response(JSON.stringify(body), { status: 200 })
+  }))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+/** A tab opened anew by `person`. */
+async function tab(person = ME) {
+  vi.resetModules()
+  const held = await import('../auth/heldTyping')
+  held.holdTypingFor(person)
+  return { held, ...(await import('./keptText')), ...(await import('./save')) }
+}
+
+/** A tab that opened the page, where `typed` was written over `from`, and closed before it was saved. */
+async function closedOn(typed: string, from: string) {
+  const { addrToNaddr } = await import('@estiva-app/protocol')
+  const first = await tab()
+  expect(await first.readDocument(addrToNaddr(ADDRESS))).not.toBeNull()
+  first.keptTexts(codec).keep(first.textHoldKey(ADDRESS), { doc: asTyped(typed), from })
+}
+
+it('are saved as Leaf opens, after the change they were typed over, and are then gone from the device', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
+  expect(sent).toEqual([])
+  await (await tab()).sendKeptTexts()
+  expect(sent.map((e) => [e.kind, tag(e, 'a'), tag(e, 'field'), tag(e, 'prev')])).toEqual([[1851, ADDRESS, 'description', before.id]])
+  expect(tag(sent[0], 'value')).toContain('First line and more')
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+it('keep what somebody else wrote on the page meanwhile', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
+  change('description', text(['p1', 'First line'], ['p2', 'Written by them']), before.id)
+  await (await tab()).sendKeptTexts()
+  const now = tag(newestText()!, 'value')
+  expect(now).toContain('First line and more')
+  expect(now).toContain('Written by them')
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+it('stay on the device, and replace nothing, when somebody else changed the same block', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  await closedOn(text(['p1', 'Mine']), tag(before, 'value')!)
+  change('description', text(['p1', 'Theirs']), before.id)
+  await (await tab()).sendKeptTexts()
+  expect(tag(newestText()!, 'value')).toContain('Theirs')
+  expect(tag(newestText()!, 'value')).not.toContain('Mine')
+  expect(Object.keys(localStorage)).toHaveLength(1)
+})
+
+it('are not sent twice when the save had reached the relay after all', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const typed = text(['p1', 'First line and more'])
+  await closedOn(typed, tag(before, 'value')!)
+  change('description', codec.write(JSON.parse(asTyped(typed))).value, before.id)
+  await (await tab()).sendKeptTexts()
+  expect(sent).toEqual([])
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+it('are not sent to a page archived since, and stay for when it is unarchived', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
+  change('archived', 'true')
+  await (await tab()).sendKeptTexts()
+  expect(sent).toEqual([])
+  expect(Object.keys(localStorage)).toHaveLength(1)
+})
+
+it('are left to the page’s own editor when Leaf opens on that page', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
+  window.history.replaceState(null, '', `/document/plan-${PAGE}`)
+  const opened = await tab()
+  await opened.sendKeptTexts()
+  expect(sent).toEqual([])
+  expect(opened.keptTexts(codec).read(opened.textHoldKey(ADDRESS))?.from).toBe(tag(before, 'value'))
+})
+
+it('are never saved as somebody else who signs in next on this device', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
+  await (await tab('c'.repeat(64))).sendKeptTexts()
+  expect(sent).toEqual([])
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+it('do not come back onto the device as the page leaves for a sign-out', async () => {
+  const { held, keptTexts, textHoldKey } = await tab()
+  held.forgetHeldTyping()
+  keptTexts(codec).keep(textHoldKey(ADDRESS), { doc: asTyped(text(['p1', 'Secret'])), from: '' })
+  expect(Object.keys(localStorage)).toEqual([])
+})
