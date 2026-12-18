@@ -6,7 +6,8 @@ import * as Stories from './FileCard.stories'
 # FileCard
 
 One file as the package's **AttachmentCard**, its bytes fetched as the reader:
-a picture is its thumbnail and opens full size, anything else is its row.
+a picture is its thumbnail, or with `wide` the width of the page, and opens
+full size; anything else is its row.
 
 **Seen in**: *Comments/FileCard*: **Picture**, **In A Page**, **File**; a
 comment's files, and a picture in a page's text (an issue's, a project's or a
@@ -16,8 +17,9 @@ Leaf page's).
 
 - A comment's files: one per file, in the package's **ConversationCard**'s and **ReplyCard**'s `files`, which lay them out under the words.
 - An attachment block in a page's text: `LiveDocument` draws one, with
-  `download={false}`, as Ship's description editor does (it saves on blur,
-  and the Download button takes focus).
+  `wide`, so a picture is read where it sits, and `download={false}`, as
+  Ship's description editor does (it saves on blur, and the Download button
+  takes focus).
 
 ## When not
 
@@ -32,12 +34,12 @@ Leaf page's).
 import { FileCard } from '../comments/CommentFiles'
 
 <FileCard file={imeta} />
-<FileCard file={imeta} download={false} />
+<FileCard file={imeta} download={false} wide />
 ```
 
 ## What it owns
 
-- **Which URL is which**: the relay's thumbnail in the card, the original only
-  when a picture is opened.
+- **Which URL is which**: the relay's thumbnail in the card, the original
+  when a picture is opened, or near the screen when it is `wide`.
 - **The reader's fetch**: `blobObjectUrl`, so a file they cannot read draws as
   the card that says so.

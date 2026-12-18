@@ -1512,6 +1512,16 @@ describe('attaching a file to a comment (COMM-6)', () => {
     expect(e.tags.filter((t) => t[0] === 'imeta').map((t) => t.find((part) => part.startsWith('x ')))).toEqual([`x ${PDF.x}`, `x ${PNG.x}`])
   })
 
+  it('draws a comment’s picture from its thumbnail, and never reads the original until it is opened', async () => {
+    const thumb = PNG.url.replace('.png', '.thumb.jpg')
+    const shown = comment([['imeta', `url ${PNG.url}`, 'm image/png', `x ${PNG.x}`, 'size 7909', 'dim 1600x900', `thumb ${thumb}`, 'filename shot.png']], 'The shot')
+    blobs.read.mockClear()
+    await open([shown])
+    await waitFor(() => expect(entry(shown.id)?.querySelector('[data-attachment="image"] img')).toBeTruthy())
+    expect(blobs.read).toHaveBeenCalledWith(thumb)
+    expect(blobs.read).not.toHaveBeenCalledWith(PNG.url)
+  })
+
   it('takes one of two files off while editing your comment, and the edit names only the one kept, by imeta', async () => {
     const imeta = (f: typeof PNG) => ['imeta', `url ${f.url}`, `m ${f.m}`, `x ${f.x}`, `size ${f.size}`, `filename ${f.filename}`]
     const own: SignedEvent = { ...comment([imeta(PDF), imeta(PNG)], 'The plan'), pubkey: ME }
