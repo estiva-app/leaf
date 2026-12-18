@@ -1,6 +1,6 @@
 import { isArchived, type Archive, type FileLook, type ForeignObject, type ReadTopic, type TopicsRead } from '@estiva-app/interop'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { heldTopics, listedInTab, loadTopics } from '../document/fileTopics'
+import { heldTopics, listedInTab, loadTopics, readTopicsAgain } from '../document/fileTopics'
 import { answeredAgain } from '../relay/readsWaiting'
 import { dOf } from '../route'
 import { listedThatLeafOpens, readListedFiles, topicTitleOf } from './sidebarTopics'
@@ -115,7 +115,7 @@ export function useTopicPage(
     if (readAgain === 'failed') {
       setReadAgain(undefined)
       readOnceMore()
-    } else void heldTopics.reload(loadTopics)
+    } else readTopicsAgain()
   }
 
   if (!topic) {

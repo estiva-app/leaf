@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { assumeTeamsOpenForTests, forgetInside } from '../insideLinks'
 import { waiting } from '../relay/readsWaiting'
-import { HQ, ME, MIKY, archive, file, markSpace, muteList, nip44, relay, said, sign, topic } from '../topics/fixtures/topicsRelay'
+import { bridge, HQ, ME, MIKY, archive, file, markSpace, muteList, nip44, relay, said, sign, topic } from '../topics/fixtures/topicsRelay'
 
 /* TOPI-4: Explore initiatives as a person sees it — its tabs, search and rows — and Join as the relay receives it. */
 
@@ -233,4 +233,15 @@ it('says "Wait a moment…" over the list still loading while a read waits for t
   expect(screen.getByText('Wait a moment…')).toBeTruthy()
   rerender(draw('failed'))
   expect(screen.queryByText('Wait a moment…')).toBeNull()
+})
+
+it('goes back to loading as soon as Try again is pressed on a list that did not load (LFB-23)', async () => {
+  const reads = vi.spyOn(bridge, 'queryAll').mockRejectedValue(new Error('Failed to fetch'))
+  onTestFinished(() => reads.mockRestore())
+  open()
+  const again = await screen.findByRole('button', { name: 'Try again' })
+  // The relay has not answered yet.
+  reads.mockImplementation(() => new Promise(() => {}))
+  fireEvent.click(again)
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })

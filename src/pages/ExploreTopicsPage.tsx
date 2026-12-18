@@ -2,13 +2,12 @@ import type { FolderSummary } from '@estiva-app/interop'
 import { ExploreList, exploreWords, KindIcon, useToast, type AvatarGroupMember, type ExploreRow, type ExploreTab } from '@estiva-app/ui'
 import { useEffect, useMemo, useState } from 'react'
 import { useDirectory } from '../comments/people'
-import { heldTopics, loadTopics } from '../document/fileTopics'
+import { heldTopics, loadTopics, readTopicsAgain } from '../document/fileTopics'
 import { whenOf } from '../home/recent'
 import { topicsByTab, type TopicRowData, type TopicsTab } from '../topics/exploreTopics'
 import { joinTopic } from '../topics/joinTopic'
 import { topicTitleOf, yourTopics } from '../topics/sidebarTopics'
 import { useHeldTopics, useMuted, useTopicActivity, useTopicMembers } from '../topics/topicReads'
-import { answeredAgain } from '../relay/readsWaiting'
 import { useReportFailure } from '@/lib/failureReports'
 import { openedInPlace } from '@/route'
 import { WaitingLine } from './WaitingLine'
@@ -173,10 +172,7 @@ export function ExploreTopicsPage({ folders }: { folders: readonly FolderSummary
         if (next !== tab) openedInPlace()
         setTab(next)
       }}
-      onRetry={() => {
-        answeredAgain()
-        void heldTopics.reload(loadTopics)
-      }}
+      onRetry={readTopicsAgain}
       onJoin={(address) => void onJoin(address)}
       joining={joining}
       faceOf={faceOf}

@@ -344,6 +344,26 @@ describe("a topic's page in Leaf", () => {
     await nameInBar('Made since')
   })
 
+  it('goes back to loading as soon as Try again is pressed on an initiative whose first read failed', async () => {
+    down = true
+    show(topic('Widgets', []))
+    expect(await screen.findByText('This initiative didn’t load.')).toBeTruthy()
+    down = false
+    let answerNow = () => {}
+    hold = new Promise<void>((resolve) => {
+      answerNow = resolve
+    })
+    const answered = () => {
+      hold = undefined
+      answerNow()
+    }
+    onTestFinished(answered)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.queryByText('This initiative didn’t load.')).toBeNull()
+    answered()
+    await nameInBar('Widgets')
+  })
+
   it('draws the page without a Peek link when the newest conversation app publishes a link that does not parse', async () => {
     held.push(
       sign({
