@@ -1,9 +1,11 @@
 import type { FolderSummary } from '@estiva-app/interop'
+import type { ComponentProps } from 'react'
 import { parseMutedBlob } from '@estiva-app/conversation'
 import { ToastProvider, TooltipProvider } from '@estiva-app/ui'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { assumeTeamsOpenForTests, forgetInside } from '../insideLinks'
+import { waiting } from '../relay/readsWaiting'
 import { HQ, ME, MIKY, archive, file, markSpace, muteList, nip44, relay, said, sign, topic } from '../topics/fixtures/topicsRelay'
 
 /* TOPI-4: Explore initiatives as a person sees it — its tabs, search and rows — and Join as the relay receives it. */
@@ -13,7 +15,7 @@ vi.mock('../relay/bridge', async () => (await import('../topics/fixtures/topicsR
 vi.mock('../auth/nip44', async () => ({ nip44: (await import('../topics/fixtures/topicsRelay')).nip44 }))
 vi.mock('../relay/manifests', async () => ({ resolveQuery: (await import('../topics/fixtures/topicsRelay')).bridge.query, projections: undefined }))
 
-const { ExploreTopicsPage } = await import('./ExploreTopicsPage')
+const { ExploreTopicsPage, ExploreTopicsView } = await import('./ExploreTopicsPage')
 const { resetTopicReadsForTests } = await import('../topics/topicReads')
 const { resetMutedForTests } = await import('../topics/muted')
 const { resetTopicChoicesForTests } = await import('../document/fileTopics')
@@ -220,4 +222,15 @@ describe('What Join says, on Explore initiatives', () => {
     fireEvent.click(within(rowOf('Quiet')).getByRole('button', { name: 'Join' }))
     expect((await screen.findAllByText('You joined Quiet. Notifications: Everything.')).length).toBeGreaterThan(0)
   })
+})
+
+it('says "Wait a moment…" over the list still loading while a read waits for the relay, and not once it is drawn (LFB-23)', () => {
+  const draw = (lists: ComponentProps<typeof ExploreTopicsView>['lists']) => <TooltipProvider><ExploreTopicsView lists={lists} tab="all" onTab={() => {}} onRetry={() => {}} onJoin={() => {}} /></TooltipProvider>
+  const { rerender } = render(draw('loading'))
+  expect(screen.queryByText('Wait a moment…')).toBeNull()
+  act(() => waiting(1))
+  onTestFinished(() => waiting(-1))
+  expect(screen.getByText('Wait a moment…')).toBeTruthy()
+  rerender(draw('failed'))
+  expect(screen.queryByText('Wait a moment…')).toBeNull()
 })

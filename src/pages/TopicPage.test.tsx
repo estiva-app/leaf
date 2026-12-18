@@ -4,7 +4,7 @@ import { BLOCK_DOCUMENT_FORMAT, BODY_SLOT, planListInTopic } from '@estiva-app/i
 import { buildMembershipChange } from '@estiva-app/conversation'
 import { addrToNaddr, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 import { ToastProvider, TooltipProvider } from '@estiva-app/ui'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { drawOnce } from '../test/drawOnce'
 import { relayAnswer } from '../test/listRead'
@@ -26,7 +26,10 @@ function relay(filters: Filter[]): SignedEvent[] {
 }
 /* When set, the relay refuses every read: a busy relay or a dropped socket. */
 let down = false
+/* When set, a read is answered only once it settles: a page still loading. */
+let hold: Promise<void> | undefined
 const answer = async (filters: Filter[]) => {
+  await hold
   if (down) throw new Error('rate-limited: slow down')
   return relay(filters)
 }
@@ -296,6 +299,30 @@ describe("a topic's page in Leaf", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith(`https://peek.estiva.app/topic/bugs-${d}`))
     // Nothing of it is drawn on its way to Peek: no list, nor the line an empty one says.
     expect(screen.queryByText('None yet. An initiative can be only a conversation.')).toBeNull()
+  })
+
+  it('says "Wait a moment…" over its loading rows while a read waits for the relay, and not once it is drawn', async () => {
+    const { waiting } = await import('../relay/readsWaiting')
+    let answerNow = () => {}
+    hold = new Promise<void>((resolve) => {
+      answerNow = resolve
+    })
+    show(topic('Widgets', []))
+    expect(screen.queryByText('Wait a moment…')).toBeNull()
+    act(() => waiting(1))
+    const answered = () => {
+      hold = undefined
+      answerNow()
+    }
+    onTestFinished(() => {
+      waiting(-1)
+      answered()
+    })
+    expect(screen.getByText('Wait a moment…')).toBeTruthy()
+    answered()
+    await nameInBar('Widgets')
+    // Another read of the tab still waits; this page has what it shows.
+    await waitFor(() => expect(screen.queryByText('Wait a moment…')).toBeNull())
   })
 
   it("says the topic didn't load, not that it can't be opened, when the read for a topic made since fails", async () => {
