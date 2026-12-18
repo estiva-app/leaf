@@ -10,9 +10,11 @@ import {
   resolveForeignObject,
   resolveManifest,
   TEXT_FIELD,
+  type QueryFn,
   type ResolvedAction,
 } from '@estiva-app/interop'
 import type { CreatableKindRead, LauncherApplied, LauncherApply } from '@estiva-app/launcher'
+import { failureReasonOf } from '@estiva-app/platform'
 import { KIND, pointerToAddress, referenceToPointer, type AddressPointer, type UnsignedEvent } from '@estiva-app/protocol'
 import { relayStates } from '../document/fileMenu'
 import { readFolders } from '../folders/workspace'
@@ -98,6 +100,23 @@ export async function creatableUnder(parentKind: number, limit = 50): Promise<Cr
 const fail = (reason: string): LauncherApplied => ({ ok: false, reason })
 
 /**
+ * {@link query} that remembers whether a read failed because the workspace did not answer. A creation reads before it
+ * writes, and interop answers some failed reads as "nothing there": during a relay restart the person was told the app
+ * is not set up, or that they may not be in the team (LFB-17).
+ */
+function noticingNoAnswer(): { read: QueryFn; failRead: (reason: string) => LauncherApplied } {
+  let unanswered = false
+  const read: QueryFn = (filters) =>
+    query(filters).catch((error: unknown) => {
+      const why = failureReasonOf(error)
+      if (why === 'not-reached' || why === 'relay-busy') unanswered = true
+      throw error
+    })
+  read.times = query.times
+  return { read, failRead: (reason) => fail(unanswered ? 'Leaf could not reach the workspace. Try again.' : reason) }
+}
+
+/**
  * Make what a declared creation makes, under the file or team the person chose (`naddr`), signed by them in Leaf: the
  * file, then the team command a listed one is followed by, and for an issue its text as its first change (SPEC §6.1,
  * §7.3). Anything but a creation is refused: Leaf's ⌘K offers none.
@@ -118,17 +137,18 @@ async function applyNow(args: LauncherApply): Promise<LauncherApplied> {
     return fail('That project or team could not be found. Pick it again.')
   }
   const address = pointerToAddress(pointer)
+  const { read, failRead } = noticingNoAnswer()
 
   // The declaring manifest: the parent's own, or another app's that offers the action on it (MAN-8). interop answers
   // with a borrowed one only where resolving the parent would have offered the action from it.
-  const resolved = await resolveActingManifest(pointer, args.declaredBy, query, manifests).catch(() => null)
-  if (!resolved) return fail(args.declaredBy ? 'That app no longer offers this action here.' : 'The app that makes this is not set up in this workspace, so nothing was made.')
+  const resolved = await resolveActingManifest(pointer, args.declaredBy, read, manifests).catch(() => null)
+  if (!resolved) return failRead(args.declaredBy ? 'That app no longer offers this action here.' : 'The app that makes this is not set up in this workspace, so nothing was made.')
   const declared = resolved.manifest.actions?.find((action) => action.id === args.actionId)
   if (!declared || declared.input?.type !== 'object' || !declared.input.properties) return fail('Leaf does not do this.')
   if (!leafMaySign(declared.emits.kind)) return fail('Leaf cannot make this.')
 
-  const [root] = await query([{ kinds: [pointer.kind], authors: [pointer.pubkey], '#d': [pointer.identifier], limit: 1 }]).catch(() => [])
-  if (!root) return fail('That is not readable from here — you may not be in its team.')
+  const [root] = await read([{ kinds: [pointer.kind], authors: [pointer.pubkey], '#d': [pointer.identifier], limit: 1 }]).catch(() => [])
+  if (!root) return failRead('That is not readable from here — you may not be in its team.')
   const folder = folderOf(root)
   if (!folder) return fail('That has no team, so there is nowhere to make it.')
 
@@ -173,13 +193,13 @@ async function applyNow(args: LauncherApply): Promise<LauncherApplied> {
   let textManifest = resolved.manifest
   let textAction = textOf(textManifest)
   if (text && !textAction) {
-    const owner = await resolveManifest({ kind, pubkey, identifier: newId, relays: [] }, query, manifests).catch(() => null)
+    const owner = await resolveManifest({ kind, pubkey, identifier: newId, relays: [] }, read, manifests).catch(() => null)
     if (owner && owner.address === resolved.address) {
       textManifest = owner.manifest
       textAction = textOf(textManifest)
     }
   }
-  if (text && !textAction) return fail('Its app does not take this text from Leaf yet, so nothing was made.')
+  if (text && !textAction) return failRead('Its app does not take this text from Leaf yet, so nothing was made.')
   const built = buildActionEvents({ ...common, value: rest, createdAtMs: Date.now() })
   if (typeof built === 'string') return fail(built)
   const [record, ...commands] = built as UnsignedEvent[]

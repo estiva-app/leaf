@@ -80,6 +80,8 @@ const published: UnsignedEvent[] = []
 /* Kinds the relay refuses, as Estiva ID refuses a kind the app may not sign. */
 let refused: number[] = []
 let teamHasState = false
+/* The relay restarting: every read ends as the browser's own "Failed to fetch". */
+let away = false
 let impostor = false
 const IMPOSTOR = 'e'.repeat(64)
 const OTHER_TEAM = '22222222-2222-4222-8222-222222222222'
@@ -98,6 +100,7 @@ vi.mock('../relay/bridge', () => {
     },
     publish: async (event: UnsignedEvent) => answer(event),
     query: async (filters: { kinds?: number[]; '#d'?: string[] }[]) => {
+      if (away) throw new TypeError('Failed to fetch')
       const [filter] = filters
       const kind = filter.kinds?.[0]
       if (kind === 30850) {
@@ -124,6 +127,7 @@ afterEach(() => {
   published.length = 0
   refused = []
   teamHasState = false
+  away = false
   impostor = false
   kindOwner = `31990:${SHIP}:estiva-ship`
 })
@@ -251,6 +255,14 @@ describe("Leaf's ⌘K makes Ship's files by Ship's declared actions (KIN-11)", (
     const result = await applyAction({ naddr: addrToNaddr(PROJECT, []), actionId: 'add-issue', value: { title: 'Refused' } })
 
     expect(result.ok).toBe(false)
+    expect(published).toEqual([])
+  })
+
+  it('says the workspace could not be reached, not that the person is outside the team, while the relay restarts', async () => {
+    away = true
+    const result = await applyAction({ naddr: addrToNaddr(PROJECT, []), actionId: 'add-issue', value: { title: 'During a restart' } })
+
+    expect(result).toEqual({ ok: false, reason: 'Leaf could not reach the workspace. Try again.' })
     expect(published).toEqual([])
   })
 
