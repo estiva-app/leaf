@@ -104,14 +104,15 @@ async function summaryBox(): Promise<EditorBox> {
   had ended, so a busy test's second save landed in the next test's record (LFB-26).
 */
 function enter(box: EditorBox) {
-  act(() => box.editor.view.focus())
+  // The element's own focus, not `view.focus()`, which skips a read-only editor: leaving one must still try to save.
+  act(() => box.focus())
 }
 function write(box: EditorBox, text: string) {
   enter(box)
   act(() => void box.editor.chain().selectAll().insertContent(text).run())
 }
 function leave(box: EditorBox) {
-  act(() => box.editor.view.dom.blur())
+  act(() => box.blur())
 }
 
 /* jsdom implements neither `getClientRects` nor `getBoundingClientRect` on text nodes, and ProseMirror calls them on every change. */
