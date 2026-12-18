@@ -8,6 +8,8 @@ const signedIn = vi.hoisted(() => vi.fn((): string | null => 'c4'.repeat(32)))
 vi.mock('../relay/bridge', () => ({ query: vi.fn(async () => []), publish: vi.fn(), viewerPubkey: signedIn, relaySigner: () => null }))
 // What the page's links read: nothing, unless a test hands one its file.
 const references = vi.hoisted(() => vi.fn((): Record<string, unknown> => ({})))
+// The relay's media, read by its URL: `relay/blobs.test.ts` covers the fetch itself.
+vi.mock('../relay/blobs', async (actual) => ({ ...(await actual<typeof import('../relay/blobs')>()), blobObjectUrl: async (url: string) => `blob:${url}` }))
 vi.mock('./references', async (actual) => ({ ...(await actual<typeof import('./references')>()), useEditorReferences: references }))
 
 import { ToastProvider } from '@estiva-app/ui'
@@ -291,6 +293,14 @@ describe('a picture in the text', () => {
     leave(box)
     await waitFor(() => expect(reopen).toHaveBeenCalledTimes(1))
     expect(attachments(reopen.mock.calls[0][0].content)).toMatchObject([{ attrs: { x: SHOT.x } }])
+  })
+
+  it('draws at the page’s width, from the picture itself, not as the small thumbnail of a comment (LFB-30)', async () => {
+    const attrs = { ...SHOT, thumb: 'https://relay.example/a279.thumb.jpg', dim: '1600x900' }
+    render(<LiveDocument value={JSON.stringify({ type: 'doc', content: [{ type: 'attachment', id: 'b1', attrs }] })} format="blocks" changedBy={KATERINA} onCommit={vi.fn()} onLeftUnsaved={vi.fn()} />)
+    const box = await ready()
+    await waitFor(() => expect(box.querySelector('img')?.getAttribute('src')).toBe(`blob:${SHOT.url}`))
+    expect(box.querySelector('img')?.getAttribute('width')).toBe('1600')
   })
 
   /* `/upload` and Enter, then the file chosen in the picker the row opens. */

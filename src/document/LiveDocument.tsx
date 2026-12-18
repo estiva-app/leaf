@@ -55,12 +55,12 @@ const LINK_CHIPS = { referenceOf: linkReferenceOf, ask: links.ask, limit: MAX_LI
 /** Markdown pasted as plain text lands as the blocks it spells, tables and links on words included, read as the agent reads a description (LEAF-10). */
 const readMarkdown = (text: string) => toEditorDocument(descriptionTextToBlockDocument(text), { links: true })
 
-/** A file in the text — a picture is one — as the kit's card, as Ship's description draws it: a picture opens full size (115c8229). */
+/** A file in the text — a picture is one — as the kit's card: a picture at the page's whole width (LFB-30, Katerina 14 Dec), opening full size on a press (115c8229). */
 function PageFile({ attrs }: AttachmentViewProps) {
   // The attributes are whoever saved last's: a block the protocol will not name as a file is not drawn as one (§13.3).
   const file = imetaFromAttrs(attrs)
   if (!file) return <span>{typeof attrs.filename === 'string' ? attrs.filename : 'attachment'}</span>
-  return <FileCard file={file} download={false} />
+  return <FileCard file={file} download={false} wide />
 }
 
 /**
