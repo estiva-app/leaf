@@ -97,19 +97,22 @@ async function summaryBox(): Promise<EditorBox> {
   await waitFor(() => expect(box.editor?.isInitialized).toBe(true))
   return box
 }
-/* jsdom cannot type into a contenteditable, nor fires focus when the editor focuses itself: done here as a browser would. */
+/*
+  jsdom cannot type into a contenteditable: the text goes in through the editor. Focus and blur go to the editor's own
+  element, at once, as a browser's do. The editor's `focus()` and `blur()` commands act in an animation frame, a real
+  16 ms later: a test that also fired its own blur saved twice, and on a busy machine the frame came after the test
+  had ended, so a busy test's second save landed in the next test's record (LFB-26).
+*/
+function enter(box: EditorBox) {
+  // The element's own focus, not `view.focus()`, which skips a read-only editor: leaving one must still try to save.
+  act(() => box.focus())
+}
 function write(box: EditorBox, text: string) {
-  act(() => {
-    box.editor.commands.focus('end')
-    fireEvent.focus(box)
-  })
+  enter(box)
   act(() => void box.editor.chain().selectAll().insertContent(text).run())
 }
 function leave(box: EditorBox) {
-  act(() => {
-    box.editor.commands.blur()
-    fireEvent.blur(box)
-  })
+  act(() => box.blur())
 }
 
 /* jsdom implements neither `getClientRects` nor `getBoundingClientRect` on text nodes, and ProseMirror calls them on every change. */
@@ -123,8 +126,11 @@ beforeAll(() => {
   }
 })
 
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // A page left saves the text it still holds, as the busy-server case's does: that save is its test's own. The stubbed
+  // relay answers within one turn, so one turn lands it before this record is cleared, not in the next test's (LFB-26).
+  await act(async () => void (await new Promise((resolve) => setImmediate(resolve))))
   published.length = 0
   answers = []
   changes = []
@@ -441,10 +447,7 @@ describe("a page's summary, under its title", () => {
   it('clears the summary when you empty it: the change carries an empty value', async () => {
     render(<ToastProvider><FilePage file={doc('Notes from the Friday call.')} loading={false} /></ToastProvider>)
     const box = await summaryBox()
-    act(() => {
-      box.editor.commands.focus('end')
-      fireEvent.focus(box)
-    })
+    enter(box)
     act(() => void box.editor.chain().selectAll().deleteSelection().run())
     leave(box)
     await waitFor(() => expect(published).toHaveLength(1))
@@ -461,10 +464,7 @@ describe("a page's summary, under its title", () => {
     // The editor is drawn again once the whole text is in: look it up each time.
     await waitFor(async () => expect((await summaryBox()).editor.getText()).toBe(long))
     const box = await summaryBox()
-    act(() => {
-      box.editor.commands.focus('end')
-      fireEvent.focus(box)
-    })
+    enter(box)
     leave(box)
     write(box, `${long} More.`)
     leave(box)
