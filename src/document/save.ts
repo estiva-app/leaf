@@ -15,7 +15,26 @@ import {
   type ForeignObject,
   type WriteChangeResult,
 } from '@estiva-app/interop'
-import { KIND, addrToNaddr, addressToPointer, attachmentsInDocument, changeTypeTags, imetaTag, mergeTexts, parseProfile, textAsksOf, toNostrSeconds, type PublishResult, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
+import {
+  BLOCK_DOCUMENT_FORMAT,
+  KIND,
+  addrToNaddr,
+  addressToPointer,
+  attachmentsInDocument,
+  changeTypeTags,
+  documentForEditing,
+  imetaTag,
+  mergeTexts,
+  parseProfile,
+  publishableFromEditor,
+  serializeBlockDocument,
+  textAsksOf,
+  toEditorDocument,
+  toNostrSeconds,
+  type PublishResult,
+  type SignedEvent,
+  type UnsignedEvent,
+} from '@estiva-app/protocol'
 import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, personOfFrom, type FileText, type PersonOf } from '@estiva-app/conversation'
 import type { DocumentAsks } from '@estiva-app/ui/editor'
 import { changeWriter, publish, query as relayQuery, viewerPubkey } from '../relay/bridge'
@@ -178,12 +197,10 @@ async function afterUnheard(
     const merge = mergeTexts({ value: sent.value, ...(sent.format ? { format: sent.format } : {}) }, landedText, typed)
     if (!merge.asks) {
       one.texts.set(landedText.value, sent.id)
-      unheard.delete(address)
       const asText = (one: { value: string; format?: string }) => ({ content: one.value, ...(one.format ? { format: one.format } : {}) })
       return { text: asText(merge.merged), editedFrom: asText(landedText), earlier: { ...sent, earlier: undefined } }
     }
   }
-  unheard.delete(address)
   return { text, editedFrom }
 }
 
@@ -494,6 +511,24 @@ function answered(result: WriteChangeResult): SaveResult {
 
 const CHANGED_MEANWHILE = 'Someone changed it while you were editing. Copy your text, then reload.'
 
+type TextValue = { value: string; format?: string }
+
+/**
+ * Both texts of a page saved before blocks, which has no block two people can be asked about: theirs, then each block
+ * of yours that neither they nor the text you started from holds. `null` where there is nothing of yours to add.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/merging-two-changes-to-one-text-never-loses-words.md
+ */
+function bothTexts(base: TextValue, theirs: TextValue, mine: TextValue): string | null {
+  // All read the way the editor reads them, so a block nobody changed is the same in each.
+  const blocksOf = ({ value, format }: TextValue) =>
+    documentForEditing(publishableFromEditor(toEditorDocument(documentForEditing(value, format === BLOCK_DOCUMENT_FORMAT ? 'blocks' : 'marker'), { links: true })).value, 'blocks')
+  const words = (block: unknown) => JSON.stringify(block, (key, value: unknown) => (key === 'id' ? undefined : value))
+  const now = blocksOf(theirs)
+  const known = new Set([...now.content, ...blocksOf(base).content].map(words))
+  const added = blocksOf(mine).content.filter((block) => !known.has(words(block)))
+  return added.length ? serializeBlockDocument({ ...now, content: [...now.content, ...added] }) : null
+}
+
 /**
  * A file's text, saved after the change holding the text it was edited from (ALO-6). A text that someone changed
  * since is merged onto theirs; a block both changed asks with the kit's ask, nothing saved (protocol's `textAsksOf`,
@@ -526,9 +561,17 @@ async function saveTextInOrder(
   one.texts.set(theirs.value, result.theirs.id)
   const mine = { value: text.content, ...(text.format ? { format: text.format } : {}) }
   const asks = textAsksOf(base, theirs, mine, result.asks)
-  // A text saved before blocks has none to choose between: yours stays where you typed it, never swapped for theirs.
-  if (asks.blocks.length === 0) return { ok: false, reason: CHANGED_MEANWHILE }
-  return { ok: false, reason: 'asks', asks }
+  if (asks.blocks.length > 0) return { ok: false, reason: 'asks', asks }
+  const both = bothTexts(base, theirs, mine)
+  const added = both === null ? null : await writeInOrder(pubkey, file, TEXT_FIELD, both, result.theirs.id, BLOCK_DOCUMENT_FORMAT, undefined, undefined, (id) => textSent(file.address, { id, ...asTyped }))
+  // Someone saved again meanwhile: yours stays where you typed it, and the next save tries again.
+  if (added && !added.ok) return 'refused' in added ? answered(added) : { ok: false, reason: CHANGED_MEANWHILE }
+  if (added) {
+    one.texts.set(('event' in added ? textOf(added.event)?.value : undefined) ?? both!, added.id)
+    one.mine = added.id
+  }
+  for (const listener of merged) listener(file.address)
+  return { ok: true }
 }
 
 /**
@@ -657,6 +700,8 @@ export async function saveText(
     if (held.get(address)) held.get(address)!.mine = undefined
   }
   const result = await writing
+  // Known until a save is answered: one that failed on the way is tried again from what had landed.
+  if (address && (result.ok || result.asks)) unheard.delete(address)
   if (!result.ok || !pubkey || !address || !folder) return result.ok ? { ok: true, refused: [] } : result
   const named = peopleNamedInText(saved)
   // A person's agent named is its person (CLAU-7): the keys are read for whom they stand, only when somebody may be added.

@@ -243,15 +243,44 @@ it('of a tab opened after this one are left to that tab, and given back here onc
   await vi.waitFor(() => expect(store.read(key)?.doc ?? '').toContain('First line and mo'))
 })
 
-it('typed on a page saved before blocks stay on the device when somebody else changed that page', async () => {
+it('typed on a page saved before blocks are added after what somebody else wrote there meanwhile', async () => {
   const before = change('description', 'First line')
   before.tags = before.tags.filter(([name]) => name !== 'content-format')
-  await closedOn(text(['p1', 'First line and mine']), 'First line')
-  change('description', text(['p2', 'First line and theirs']), before.id)
+  await closedOn(text(['p1', 'First line'], ['p2', 'Mine']), 'First line')
+  change('description', text(['p3', 'First line'], ['p4', 'Theirs']), before.id)
   await (await tab()).sendKeptTexts()
-  expect(tag(newestText()!, 'value')).toContain('theirs')
-  expect(Object.keys(localStorage)).toHaveLength(1)
-  expect(Object.values(localStorage).join()).toContain('First line and mine')
+  const now = JSON.parse(tag(newestText()!, 'value')!) as { content: { content: { text: string }[] }[] }
+  expect(now.content.map((block) => block.content[0].text)).toEqual(['First line', 'Theirs', 'Mine'])
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+it('deleted by someone stay deleted when the first try to save what was typed after them fails', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const from = tag(before, 'value')!
+  const relay = globalThis.fetch
+  let answers: 'all' | 'none' | 'lost' = 'none'
+  vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
+    if (answers === 'lost' && url.endsWith('/events')) return new Response(JSON.stringify({ accepted: false, message: 'error: try again' }), { status: 200 })
+    const answer = await relay(url, init)
+    return answers === 'none' && url.endsWith('/events') ? new Promise<Response>(() => {}) : answer
+  })
+  await closedOn(text(['p1', 'First line'], ['p2', 'One']), from)
+  void (await tab()).sendKeptTexts()
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  change('description', text(['p1', 'First line']), newestText()!.id)
+  // Opened again: the same text with more typed after it, saved twice in one tab.
+  const { addrToNaddr } = await import('@estiva-app/protocol')
+  const here = await tab()
+  const file = (await here.readDocument(addrToNaddr(ADDRESS)))!
+  here.keptTexts(codec).read(here.textHoldKey(ADDRESS))
+  const typed = { content: text(['p1', 'First line'], ['p2', 'One'], ['p3', 'Two']), format: BLOCK_DOCUMENT_FORMAT }
+  const typedOver = { content: from, format: BLOCK_DOCUMENT_FORMAT }
+  answers = 'lost'
+  expect((await here.saveText(file, typed, typedOver)).ok).toBe(false)
+  answers = 'all'
+  expect((await here.saveText(file, typed, typedOver)).ok).toBe(true)
+  expect(tag(newestText()!, 'value')).toContain('Two')
+  expect(tag(newestText()!, 'value')).not.toContain('One')
 })
 
 it('deleted by someone stay deleted after two saves in a row landed with nobody there to hear it', async () => {
