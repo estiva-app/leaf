@@ -13,7 +13,7 @@
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-files-path-is-the-same-on-every-apps-host.md
  */
 import { blockUrlOf, eventIdFromRef, identifierFromRef, matchObjectUrl, urlPatternsOf, type ForeignObject } from '@estiva-app/interop'
-import { encodeNaddr, KIND } from '@estiva-app/protocol'
+import { decodeNaddr, encodeNaddr, KIND } from '@estiva-app/protocol'
 import { query } from './relay/bridge'
 import { declaredManifests } from './relay/manifests'
 import { isOtherAppsWord } from './route'
@@ -116,6 +116,15 @@ export async function documentAddressOf(d: string): Promise<string | null> {
   const found = await query([{ kinds: [KIND.DOCUMENT], '#d': [d], limit: 2 }])
   const authors = new Set(found.map((event) => event.pubkey))
   return authors.size === 1 ? `${KIND.DOCUMENT}:${[...authors][0]}:${d}` : null
+}
+
+/** The `d` an `/o/` link names; null for one that does not read as an address. */
+export function dOfNaddr(naddr: string): string | null {
+  try {
+    return decodeNaddr(naddr).identifier
+  } catch {
+    return null
+  }
 }
 
 /** The `naddr` of an address `<kind>:<pubkey>:<d>`: what `/o/` knows a file by. */
