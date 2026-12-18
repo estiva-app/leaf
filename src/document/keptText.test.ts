@@ -254,12 +254,14 @@ it('typed on a page saved before blocks are added after what somebody else wrote
   expect(Object.keys(localStorage)).toEqual([])
 })
 
-it('deleted by someone stay deleted when the first try to save what was typed after them fails', async () => {
+it('deleted by someone stay deleted when the first tries to save what was typed after them fail', async () => {
   const before = change('description', text(['p1', 'First line']))
   const from = tag(before, 'value')!
   const relay = globalThis.fetch
-  let answers: 'all' | 'none' | 'lost' = 'none'
+  let answers: 'all' | 'none' | 'lost' | 'unread' = 'none'
   vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
+    // Whether the last save landed cannot be asked.
+    if (answers === 'unread' && init.body?.includes('"ids"')) return new Response('no', { status: 400 })
     if (answers === 'lost' && url.endsWith('/events')) return new Response(JSON.stringify({ accepted: false, message: 'error: try again' }), { status: 200 })
     const answer = await relay(url, init)
     return answers === 'none' && url.endsWith('/events') ? new Promise<Response>(() => {}) : answer
@@ -275,6 +277,9 @@ it('deleted by someone stay deleted when the first try to save what was typed af
   here.keptTexts(codec).read(here.textHoldKey(ADDRESS))
   const typed = { content: text(['p1', 'First line'], ['p2', 'One'], ['p3', 'Two']), format: BLOCK_DOCUMENT_FORMAT }
   const typedOver = { content: from, format: BLOCK_DOCUMENT_FORMAT }
+  answers = 'unread'
+  expect((await here.saveText(file, typed, typedOver)).ok).toBe(false)
+  expect(sent).toHaveLength(1)
   answers = 'lost'
   expect((await here.saveText(file, typed, typedOver)).ok).toBe(false)
   answers = 'all'
