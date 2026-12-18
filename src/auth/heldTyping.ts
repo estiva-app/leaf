@@ -61,6 +61,53 @@ function storage(): Storage | null {
 /** Set by an ending, so the places it unmounts keep what it held (see {@link useHeldTyping}). */
 let ending = false
 
+/** When a tab last signed out, so another tab can tell a sign-out from a refused renewal: both clear the token. */
+export const SIGNED_OUT_KEY = 'leaf.estiva-id.signed-out'
+
+/** When this page loaded: a sign-out after it is this page's. */
+const loadedAt = Date.now()
+
+/**
+ * Whether a tab signed out since this page loaded, this one included. Not "in the last few seconds":
+ * a frozen background tab hears the token go long after, and its typing must not
+ * be held past a sign-out.
+ */
+export function signedOutSinceLoad(): boolean {
+  try {
+    return Number(localStorage.getItem(SIGNED_OUT_KEY) ?? 0) >= loadedAt
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Keep `text` under `key` now, sign-in ended or not: a page's words as its tab closes (`document/keptText.ts`). Read,
+ * released and wiped as what an ending holds is. Whether it is kept: not past a sign-out in any tab, nor with a full quota or blocked storage.
+ */
+export function keepText(key: string, text: string): boolean {
+  const store = storage()
+  if (!person || !store || signedOutSinceLoad()) return false
+  try {
+    store.setItem(storageKey(person, key), JSON.stringify({ text, at: Date.now() }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The keys held for the person signed in now that begin with `prefix`. */
+export function heldKeys(prefix: string): string[] {
+  const mine = `${PREFIX}:${person}:`
+  try {
+    return person ? Object.keys(storage() ?? {}).flatMap((key) => (key.startsWith(mine + prefix) ? [key.slice(mine.length)] : [])) : []
+  } catch {
+    return []
+  }
+}
+
+/** Whether the place `key` names is open in this tab. */
+export const isHoldOpen = (key: string): boolean => readers.has(key)
+
 /** The sign-in ended: keep every open place's unsaved text on the device. */
 export function holdTyping(): void {
   ending = true

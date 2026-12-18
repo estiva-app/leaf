@@ -11,6 +11,7 @@ import { insertBlock, useOpenPage } from '../launcher/openPage'
 import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
 import { PageSummary } from '../document/PageSummary'
+import { textHoldKey } from '../document/keptText'
 import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../document/save'
 import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
@@ -247,7 +248,8 @@ function DocumentView({
   useEffect(() => {
     named.current = title
   }, [title])
-  const leftUnsaved = useCallback(() => showToast({ label: `Your last changes to ${named.current} were not saved.`, type: 'error', failure: 'not-saved' }), [showToast])
+  // The words are kept on this device (`keptText.ts`): the page opens with them, and saves them then.
+  const leftUnsaved = useCallback(() => showToast({ label: `Couldn't save ${named.current}. Open it again to retry.`, type: 'error', failure: 'not-saved' }), [showToast])
   async function rename(value: string): Promise<boolean> {
     const next = value.trim()
     if (!next || next === title) return true
@@ -567,7 +569,7 @@ function DocumentView({
             <LiveDocument
               readOnly={locked || shut}
               value={body?.value ?? ''}
-              holdKey={opened.address ? `document:${opened.address}` : undefined}
+              holdKey={opened.address ? textHoldKey(opened.address) : undefined}
               format={body?.format ?? 'marker'}
               changedBy={changedBy}
               merges={merges}
