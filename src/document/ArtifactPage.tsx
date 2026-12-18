@@ -156,7 +156,9 @@ export function artifactParts(html: string): PageParts {
       const area = drawnArea()
       for (const id of passage.blocks) {
         const part = area && blockAt(area, id)
-        if (part) return part.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        if (!part) continue
+        part.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        return
       }
     },
   }
@@ -359,7 +361,10 @@ export function ArtifactPage({
     if (!area || !shownKey) return
     for (const id of shownKey.split(' ')) {
       const part = blockAt(area, id)
-      if (part) return part.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      if (!part) continue
+      // Not returned: newer browsers answer a scroll with a Promise, which React would call as this effect's clean-up.
+      part.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      return
     }
   }, [area, shownKey])
 
