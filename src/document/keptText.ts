@@ -130,9 +130,12 @@ async function sendKept(key: string): Promise<void> {
   const file = await readDocument(addrToNaddr(address))
   // The page is not this person's to read any more: what Leaf holds of it goes too.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
-  if (!file && !(await stillReadable(address))) return releaseHeld(key)
+  if (!file?.eventId) {
+    if (!(await stillReadable(address))) releaseHeld(key)
+    return
+  }
   // Opened, saved or typed in again while it was read.
-  if (!file || file.archived || file.deleted || !sharesText(file) || shownHere(address) || replaced()) return
+  if (file.archived || file.deleted || !sharesText(file) || shownHere(address) || replaced()) return
   let saved = (file.slots[BODY_SLOT]?.value ?? '') === kept.value
   if (!saved) {
     noteKept(address, kept)
