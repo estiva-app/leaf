@@ -1,4 +1,11 @@
 import { failureReasonOf, retryDelayMs } from '@estiva-app/platform'
+import { RelayBusyError } from '@estiva-app/protocol'
+
+/** The signer on the device did not answer: the relay was never asked (PEEKS-26). */
+const signerNoAnswer = (error: unknown): boolean => error instanceof Error && error.name === 'SignerNoAnswer'
+
+/** Whether a failed read says nothing of who may read: what is on screen stays. A network error may hide a refusal. */
+export const keepsWhatWasRead = (error: unknown): boolean => error instanceof RelayBusyError || signerNoAnswer(error)
 
 /**
  * Whether a failed read is asked again on its own: it failed on the way (the network dropped, a server did not
@@ -6,7 +13,7 @@ import { failureReasonOf, retryDelayMs } from '@estiva-app/platform'
  * and under someone-you-remove-loses-access-at-once its files go at once rather than wait for a retry (c8260d1f).
  */
 export function readsAgain(error: unknown): boolean {
-  if (error instanceof Error && error.name === 'SignerNoAnswer') return true
+  if (signerNoAnswer(error)) return true
   const reason = failureReasonOf(error)
   return reason === 'not-reached' || reason === 'relay-busy' || reason === 'told-to-wait' || reason === 'id-told-to-wait'
 }

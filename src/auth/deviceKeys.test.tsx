@@ -18,6 +18,8 @@ const ME = 'a1'.repeat(32)
 const signer = vi.hoisted(() => ({
   sent: [] as Request[],
   deliver: (() => {}) as (reply: Reply) => void,
+  /** A laptop that just woke: the signer's page is there and answers nothing. */
+  silent: false,
 }))
 
 vi.mock('@estiva-app/identity', async (importOriginal) => ({
@@ -26,13 +28,14 @@ vi.mock('@estiva-app/identity', async (importOriginal) => ({
     send: (request: Request) => {
       signer.sent.push(request)
       // Who is signed in is answered whether or not the key is open.
-      if (request.method === 'get_public_key')
+      if (request.method === 'get_public_key' && !signer.silent)
         queueMicrotask(() => signer.deliver({ id: request.id, result: 'a1'.repeat(32) }))
     },
     listen: (onReply: (reply: Reply) => void) => {
       signer.deliver = onReply
       return () => {}
     },
+    reload: async () => {},
     close: () => {},
   }),
 }))
@@ -71,11 +74,15 @@ vi.mock('./estivaId', () => ({
 }))
 vi.mock('./boot', () => ({ enterFromShell: () => Promise.resolve() }))
 vi.mock('../lib/heardFailures', () => ({ heardFailure: () => {} }))
-vi.mock('../lib/errorReports', () => ({ errorReporter: { report: () => {} } }))
+/** What the app reported, by message. */
+const reported = vi.hoisted(() => [] as string[])
+vi.mock('../lib/errorReports', () => ({ errorReporter: { report: (error: Error) => reported.push(error.message) } }))
 
 import { KeyGate, SessionGate } from './SessionGate'
 import { nip44 } from './nip44'
 import { signOnDevice } from './deviceKeys'
+import { FilePage } from '../pages/FilePage'
+import { ToastProvider } from '@estiva-app/ui'
 
 const CHROME = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/161.0 Safari/537.36'
 const SAFARI =
@@ -220,5 +227,50 @@ describe('Leaf on a browser whose key is not open yet', () => {
     expect(frame.getAttribute('allow')).toBe('publickey-credentials-get')
     expect(assign).not.toHaveBeenCalled()
     await act(async () => signer.deliver({ id: request.id, result: 'plain' }))
+  })
+})
+
+describe('Leaf when the signer on the device says nothing', () => {
+  it('says to wait over a page still loading while the signer is asked again, and stops once it gave up', async () => {
+    vi.useFakeTimers()
+    signer.silent = true
+    try {
+      render(<ToastProvider><FilePage file={null} loading /></ToastProvider>)
+      const failed = nip44.decrypt('ciphertext').catch((error: unknown) => error)
+      expect(screen.queryByText('Wait a moment…')).toBeNull()
+      // 30 s at most before it counts as silent: less on a page it never answered on, as when this test runs alone.
+      let waited = 0
+      while (!screen.queryByText('Wait a moment…') && waited++ < 30) await act(() => vi.advanceTimersByTimeAsync(1_000))
+      expect(screen.getByText('Wait a moment…')).toBeTruthy()
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
+      expect(await failed).toMatchObject({ name: 'SignerNoAnswer' })
+      expect(screen.queryByText('Wait a moment…')).toBeNull()
+    } finally {
+      signer.silent = false
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails the read for Try again, asks Estiva ID for nothing, keeps you signed in, and reports it once', async () => {
+    vi.useFakeTimers()
+    signer.silent = true
+    try {
+      render(
+        <SessionGate>
+          <p>the page</p>
+        </SessionGate>,
+      )
+      for (let read = 0; read < 2; read++) {
+        const failed = nip44.decrypt('ciphertext').catch((error: unknown) => error)
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(await failed).toMatchObject({ name: 'SignerNoAnswer' })
+      }
+      expect(screen.getByText('the page')).toBeTruthy()
+      expect(fetched).not.toHaveBeenCalled()
+      expect(reported).toEqual(['device signer did not answer'])
+    } finally {
+      signer.silent = false
+      vi.useRealTimers()
+    }
   })
 })

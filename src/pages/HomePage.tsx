@@ -1,7 +1,9 @@
 import type { RelayState } from '@estiva-app/protocol'
-import { Card, Chip, cn, EmptyState, KindIcon, Panel, SectionHeader, SkeletonList, thingKindOf, WithTooltip } from '@estiva-app/ui'
+import { Banner, Card, Chip, cn, EmptyState, KindIcon, Panel, SectionHeader, SkeletonList, thingKindOf, WithTooltip } from '@estiva-app/ui'
 import { IconFilePlus } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { WAITING_LINE } from '@estiva-app/conversation'
+import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
 import { relayLabel } from '../config'
 import { exactly, whenOf } from '../home/recent'
 import type { HomeRow, Recent } from '../home/useRecent'
@@ -55,6 +57,7 @@ export function HomePage({ relay, state, name, recent = null, onNew, now }: Home
   const [opened] = useState(() => Date.now())
   // A card's link takes its word from the manifests, drawn again once they are read (LIN-5).
   const { words } = useLinkWords()
+  const waiting = useSyncExternalStore(onReadsWaiting, readsWaiting)
   useReportFailure(state === 'failed' ? 'not-reached' : recent === 'failed' || recent === 'retrying' ? 'not-loaded' : undefined)
   if (!relay || state === 'off') {
     const line = !relay
@@ -83,6 +86,7 @@ export function HomePage({ relay, state, name, recent = null, onNew, now }: Home
   return (
     <div className="flex min-h-0 flex-1 [contain:size]">
       <div className="flex min-w-0 flex-1 flex-col">
+        {recent === null && waiting && <Banner tone="info">{WAITING_LINE}</Banner>}
         <Panel title="Home" bodyClassName="px-6 py-5">
           {/* The page's whole width, 24px in and 20px down, as Ship's and Peek's lists (Katerina, 23 November: "not compact, fix Leaf"). */}
           <div className="flex w-full flex-col gap-2">

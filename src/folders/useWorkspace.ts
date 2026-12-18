@@ -1,7 +1,6 @@
 import { isArchived, type FolderContents, type FolderSummary, type ForeignObject, type QueryFn } from '@estiva-app/interop'
-import { RelayBusyError } from '@estiva-app/protocol'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createReadAgain } from '../relay/readAgain'
+import { createReadAgain, keepsWhatWasRead } from '../relay/readAgain'
 import { isDocument } from './tree'
 import { loadQuery, readChildren, readFolder, readFolders } from './workspace'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
@@ -76,7 +75,7 @@ export function useWorkspace(): Workspace {
     const turn = (latest.current.get(folder.id) ?? 0) + 1
     latest.current.set(folder.id, turn)
     let next: WorkspaceFolder
-    let busy = false
+    let keeps = false
     try {
       // The archived files are kept aside, not drawn: Topics would otherwise read each again, every change of it, only
       // to leave it out (LTN-2: three finished projects, 6 MB of every one of Miky's opens).
@@ -86,7 +85,7 @@ export function useWorkspace(): Workspace {
       next = { folder, contents: { ...all, files: all.files.filter((f) => !isArchived(f)) }, archived: all.files.filter(isArchived) }
       again.answered(`folder:${folder.id}`)
     } catch (error) {
-      busy = error instanceof RelayBusyError
+      keeps = keepsWhatWasRead(error)
       if (latest.current.get(folder.id) !== turn) return
       const willRetry = again.failed(`folder:${folder.id}`, error, () => retry.current.readInto(folder))
       next = { folder, contents: null, failed: true, ...(willRetry ? { retrying: true } : {}) }
@@ -94,11 +93,12 @@ export function useWorkspace(): Workspace {
     if (latest.current.get(folder.id) !== turn) return
     /*
       A relay still busy after its quiet retries does not blank a Folder already read: the tree keeps its files
-      (APP-9). Any other failure drops them, since a refusal can mean this person was just removed from the Folder.
+      (APP-9), and a signer that did not answer never asked the relay (PEEKS-26). Any other failure drops them, since a
+      refusal can mean this person was just removed from the Folder.
       why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
     */
     setFolders(
-      (now) => now?.map((f) => (f.folder.id !== folder.id ? f : busy && f.contents ? { ...f, failed: true, retrying: next.retrying } : next)) ?? null,
+      (now) => now?.map((f) => (f.folder.id !== folder.id ? f : keeps && f.contents ? { ...f, failed: true, retrying: next.retrying } : next)) ?? null,
     )
   }, [again])
 
@@ -116,7 +116,7 @@ export function useWorkspace(): Workspace {
     } catch (error) {
       const willRetry = again.failed('listing', error, () => retry.current.reload())
       // Busy once the tree is drawn: keep it, as a Folder's re-read does (APP-9). Only a first read says it failed.
-      if (!(error instanceof RelayBusyError && listed.current)) {
+      if (!(keepsWhatWasRead(error) && listed.current)) {
         setFailed(true)
         setRetrying(willRetry)
       }
