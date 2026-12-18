@@ -132,6 +132,26 @@ describe("Ship's address for an issue, on Leaf's host", () => {
     await waitFor(() => expect(window.location.pathname).toBe(`/issue/${slug}-${D}`))
   })
 
+  it.each([`/issue/${D}`, `/o/${issue.naddr}`])('keeps the same text open, and what is being typed in it, when the bar takes the slug (LFB-31): %s', async (opened) => {
+    window.history.replaceState(null, '', opened)
+    const drawn = new Set<Element>()
+    const isText = '[role="textbox"][aria-label="Document"]'
+    const watch = new MutationObserver((changes) => {
+      for (const node of changes.flatMap((change) => [...change.addedNodes])) {
+        if (!(node instanceof Element)) continue
+        for (const box of [node, ...node.querySelectorAll('*')]) if (box.matches(isText)) drawn.add(box)
+      }
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    onTestFinished(() => watch.disconnect())
+    render(<App />)
+    await waitFor(() => expect(window.location.pathname).toBe(`/issue/${slug}-${D}`))
+    const open = await screen.findByRole('textbox', { name: 'Document' })
+    // A second one would be the page drawn again: typing goes nowhere from then on.
+    expect(drawn.size).toBe(1)
+    expect(drawn.has(open)).toBe(true)
+  })
+
   it('opens an issue at its /o/ address, the one every app answers, and the bar takes its short link', async () => {
     window.history.replaceState(null, '', `/o/${issue.naddr}`)
     render(<App />)

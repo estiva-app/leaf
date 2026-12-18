@@ -1,4 +1,4 @@
-import type { ForeignObject } from '@estiva-app/interop'
+import { identifierFromRef, type ForeignObject } from '@estiva-app/interop'
 import {
   AppProvider,
   AppShell,
@@ -26,7 +26,7 @@ function signOutHere(): void {
 import { useReopenHeld } from './auth/heldTyping'
 import { APP_TITLE, ID_CONFIG, RELAY_URL } from './config'
 import { heldUnder, NewDocumentDialog, type NewDocumentUnder } from './folders/NewDocumentDialog'
-import { naddrOf } from './fileAddress'
+import { dOfNaddr, naddrOf } from './fileAddress'
 import { fileKey, findArchivedAt, findDocument, findFile, findFileAt, groupsOf, isDocument, titleOf } from './folders/tree'
 import { mayStartIn, privateRoomOf } from './folders/privateRooms'
 import { useTeamsRosters } from './folders/teamsYouAreIn'
@@ -83,11 +83,15 @@ const NEW_DOCUMENT_HOLD = 'new-document'
 /**
  * Which page is open, as the page boundary's key: the kind of page and the
  * object it shows, never the address (a rename changes the slug, and must not
- * draw the open document again).
+ * draw the open document again). A file's `/o/` link and its app's path take the
+ * readable address once its title is read, while words may already be typed in it:
+ * all three are one page (LFB-31).
  */
 function pageKey(route: Route): string {
-  const which = 'd' in route ? route.d : 'naddr' in route ? route.naddr : 'ref' in route ? route.ref : ''
-  return `${route.page}:${which}`
+  if (route.page === 'file') return `file:${dOfNaddr(route.naddr) ?? route.naddr}`
+  if (route.page === 'path') return `file:${identifierFromRef(route.ref) ?? route.ref}`
+  if (route.page === 'document') return `file:${route.d}`
+  return `${route.page}:${'d' in route ? route.d : ''}`
 }
 
 /** The frame: the package's AppShell in its inset manner, the Folders tree in the sidebar, and the page open. */
