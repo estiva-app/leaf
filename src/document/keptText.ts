@@ -67,14 +67,40 @@ if (typeof window !== 'undefined') {
 }
 
 let openTabs: ReadonlySet<string> = new Set()
-/** Read which tabs are open, before the page draws: an editor opens without waiting. */
+/** The open tabs this one waits on: the browser hands it a tab's lock once that tab closes. */
+const waiting = new Set<string>()
+/**
+ * Read which tabs are open: before the page draws, when another tab keeps a text, and when one closes. An editor opens
+ * without waiting, so the list is there before it asks.
+ */
 export async function noteOpenTabs(): Promise<void> {
   try {
     const { held = [] } = await navigator.locks.query()
     openTabs = new Set(held.map((lock) => lock.name ?? ''))
+    for (const name of openTabs) {
+      if (!name.startsWith(lockOf('')) || name === lockOf(TAB) || waiting.has(name)) continue
+      waiting.add(name)
+      void navigator.locks
+        .request(name, () => {})
+        .catch(() => {})
+        .then(() => {
+          waiting.delete(name)
+          return noteOpenTabs()
+        })
+    }
   } catch {
     // A browser with no locks: every kept text reads as a closed tab's.
   }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.newValue === null || !event.key) return
+    const key = heldKeys(KEPT).find((one) => event.key!.endsWith(one))
+    if (!key) return
+    // It was open a moment ago; the read says whether it still is.
+    openTabs = new Set([...openTabs, lockOf(tabIn(key))])
+    void noteOpenTabs()
+  })
 }
 /** The texts tabs now closed kept, by their keys. */
 const leftKeys = () => heldKeys(KEPT).filter((key) => tabIn(key) !== TAB && !openTabs.has(lockOf(tabIn(key))))
@@ -182,8 +208,8 @@ async function sendKept(key: string): Promise<void> {
     noteKept(address, kept)
     const from = { content: kept.from, ...(kept.from.startsWith('{"type":"doc"') ? { format: BLOCK_DOCUMENT_FORMAT } : {}) }
     const result = await saveText(file, { content: kept.value, ...(kept.format ? { format: kept.format } : {}) }, from)
-    // Nothing asks: an earlier save of it had landed, and the page has moved on since.
-    saved = result.ok || result.asks?.blocks.length === 0
+    // An earlier save of it had landed, and the page has moved on since.
+    saved = result.ok || result.landed === true
   }
   if (saved && !replaced()) releaseHeld(key)
 }

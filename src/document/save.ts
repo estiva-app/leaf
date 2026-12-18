@@ -123,7 +123,15 @@ export interface SentText {
   from: string
   value: string
   format?: string
+  /** An earlier save typed over the same text that landed: this one went out on top of it. */
+  earlier?: SentText
 }
+
+const typedAs = (text: FileText & { content: string }, editedFrom: FileText): Omit<SentText, 'id'> => ({
+  from: typeof editedFrom.content === 'string' ? editedFrom.content : '',
+  value: text.content,
+  ...(text.format ? { format: text.format } : {}),
+})
 
 /** Hear each text as it is signed, before it goes out: the tab may close before the answer (`keptText.ts`). */
 let textSent: (address: string, sent: SentText) => void = () => {}
@@ -147,12 +155,15 @@ async function afterUnheard(
   address: string,
   text: FileText & { content: string },
   editedFrom: FileText,
-): Promise<{ text: FileText & { content: string }; editedFrom: FileText } | { now: string }> {
-  const sent = unheard.get(address)
-  if (!sent || sent.from !== editedFrom.content) return { text, editedFrom }
-  const landed = (await query([{ ids: [sent.id] }])).find((event) => event.id === sent.id)
+): Promise<{ text: FileText & { content: string }; editedFrom: FileText; earlier?: SentText } | { now: string }> {
+  const last = unheard.get(address)
+  if (!last || last.from !== editedFrom.content) return { text, editedFrom }
+  const out = [last, ...(last.earlier ? [last.earlier] : [])]
+  const events = await query([{ ids: out.map((one) => one.id) }])
+  const sent = out.find((one) => events.some((event) => event.id === one.id))
+  const landed = events.find((event) => event.id === sent?.id)
   const landedText = landed && textOf(landed)
-  if (landedText) {
+  if (sent && landedText) {
     const one = heldOf(address)
     if (text.content === sent.value) {
       const current = (await openFile(query, pointerOf(address), { text: true }))?.fields[TEXT_FIELD]?.event
@@ -169,7 +180,7 @@ async function afterUnheard(
       one.texts.set(landedText.value, sent.id)
       unheard.delete(address)
       const asText = (one: { value: string; format?: string }) => ({ content: one.value, ...(one.format ? { format: one.format } : {}) })
-      return { text: asText(merge.merged), editedFrom: asText(landedText) }
+      return { text: asText(merge.merged), editedFrom: asText(landedText), earlier: { ...sent, earlier: undefined } }
     }
   }
   unheard.delete(address)
@@ -481,6 +492,8 @@ function answered(result: WriteChangeResult): SaveResult {
   return { ok: false, reason: notSaved(result) }
 }
 
+const CHANGED_MEANWHILE = 'Someone changed it while you were editing. Copy your text, then reload.'
+
 /**
  * A file's text, saved after the change holding the text it was edited from (ALO-6). A text that someone changed
  * since is merged onto theirs; a block both changed asks with the kit's ask, nothing saved (protocol's `textAsksOf`,
@@ -491,14 +504,15 @@ async function saveTextInOrder(
   file: Writable & { address: string; folder: string },
   text: FileText & { content: string },
   editedFrom: FileText,
+  asTyped = typedAs(text, editedFrom),
 ): Promise<SaveResult> {
   const one = heldOf(file.address)
   const from = typeof editedFrom.content === 'string' ? editedFrom.content : undefined
   const prev = from === undefined ? undefined : one.texts.get(from)
-  if (!prev) return { ok: false, reason: 'Someone changed it while you were editing. Copy your text, then reload.' }
+  if (!prev) return { ok: false, reason: CHANGED_MEANWHILE }
   const base = { value: from ?? '', ...(editedFrom.format ? { format: editedFrom.format } : {}) }
   const result = await writeInOrder(pubkey, file, TEXT_FIELD, text.content, prev, text.format, undefined, undefined, (id) =>
-    textSent(file.address, { id, from: base.value, value: text.content, ...(text.format ? { format: text.format } : {}) }),
+    textSent(file.address, { id, ...asTyped }),
   )
   if (result.ok) {
     // What the relay now holds: mine, or mine merged onto theirs — the text the editor is handed back next.
@@ -511,7 +525,10 @@ async function saveTextInOrder(
   const theirs = textOf(result.theirs) ?? { value: '' }
   one.texts.set(theirs.value, result.theirs.id)
   const mine = { value: text.content, ...(text.format ? { format: text.format } : {}) }
-  return { ok: false, reason: 'asks', asks: textAsksOf(base, theirs, mine, result.asks) }
+  const asks = textAsksOf(base, theirs, mine, result.asks)
+  // A text saved before blocks has none to choose between: yours stays where you typed it, never swapped for theirs.
+  if (asks.blocks.length === 0) return { ok: false, reason: CHANGED_MEANWHILE }
+  return { ok: false, reason: 'asks', asks }
 }
 
 /**
@@ -610,25 +627,28 @@ export async function saveText(
   typed: FileText & { content: string },
   typedOver: FileText,
   unadded: readonly string[] = [],
-): Promise<{ ok: true; refused: string[] } | { ok: false; reason: string; asks?: DocumentAsks }> {
+): Promise<{ ok: true; refused: string[] } | { ok: false; reason: string; asks?: DocumentAsks; landed?: true }> {
   const pubkey = viewerPubkey()
   const { address, folder } = file
   let saved = typed
   let editedFrom = typedOver
+  // What is sent is remembered as it was typed, which is how it is kept, whatever it was put onto.
+  let asTyped = typedAs(typed, typedOver)
   if (address && unheard.has(address)) {
     try {
       const after = await afterUnheard(address, typed, typedOver)
       // Nothing to save and nothing to choose: the editor takes the text as it is now.
-      if ('now' in after) return { ok: false, reason: 'asks', asks: { value: after.now, theirs: after.now, mine: typed.content, blocks: [] } }
+      if ('now' in after) return { ok: false, reason: 'asks', landed: true, asks: { value: after.now, theirs: after.now, mine: typed.content, blocks: [] } }
       saved = after.text
       editedFrom = after.editedFrom
+      if (after.earlier) asTyped = { ...asTyped, earlier: after.earlier }
     } catch (error) {
       // Whether it landed is not known, so it is not sent again yet.
       console.warn('[relay] save refused', error)
       return { ok: false, reason: 'Could not save. Try again in a moment. Your text is still here.' }
     }
   }
-  const writing = pubkey && address && folder && isFileKind(address) ? saveTextInOrder(pubkey, { ...file, address, folder }, saved, editedFrom) : saveField(file, 'description', saved.content, saved.format, editedFrom)
+  const writing = pubkey && address && folder && isFileKind(address) ? saveTextInOrder(pubkey, { ...file, address, folder }, saved, editedFrom, asTyped) : saveField(file, 'description', saved.content, saved.format, editedFrom)
   if (address) {
     const landed = writing.catch(() => null).then(() => {
       if (textWrites.get(address) === landed) textWrites.delete(address)

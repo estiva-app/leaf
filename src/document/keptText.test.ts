@@ -95,6 +95,23 @@ async function closedOn(typed: string, from: string) {
   first.keptTexts(codec).keep(first.textHoldKey(ADDRESS), { doc: asTyped(typed), from })
 }
 
+/** The browser's locks: one holder at a time for each name, the next in line once it lets go. */
+function browserLocks() {
+  const open = new Map<string, Promise<void>>()
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    locks: {
+      request: async (name: string, held: () => Promise<void> | void) => {
+        while (open.has(name)) await open.get(name)
+        const done = Promise.resolve(held()).then(() => void open.delete(name))
+        open.set(name, done)
+        await done
+      },
+      query: async () => ({ held: [...open.keys()].map((name) => ({ name })) }),
+    },
+  })
+}
+
 it('are saved as Leaf opens, after the change they were typed over, and are then gone from the device', async () => {
   const before = change('description', text(['p1', 'First line']))
   await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
@@ -198,18 +215,7 @@ it('are left to the page’s own editor when Leaf opens on that page', async () 
 
 it('are left alone while the tab they are typed in is still open', async () => {
   const before = change('description', text(['p1', 'First line']))
-  const open = new Set<string>()
-  vi.stubGlobal('navigator', {
-    ...navigator,
-    locks: {
-      request: async (name: string, held: () => Promise<void>) => {
-        open.add(name)
-        await held()
-        open.delete(name)
-      },
-      query: async () => ({ held: [...open].map((name) => ({ name })) }),
-    },
-  })
+  browserLocks()
   await closedOn(text(['p1', 'First line and mo']), tag(before, 'value')!)
   const other = await tab()
   await other.sendKeptTexts()
@@ -219,6 +225,63 @@ it('are left alone while the tab they are typed in is still open', async () => {
   await Promise.resolve()
   await (await tab()).sendKeptTexts()
   expect(tag(newestText()!, 'value')).toContain('First line and mo')
+})
+
+it('of a tab opened after this one are left to that tab, and given back here once it closes', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const from = tag(before, 'value')!
+  browserLocks()
+  const here = await tab()
+  await here.noteOpenTabs()
+  const store = here.keptTexts(codec)
+  const key = here.textHoldKey(ADDRESS)
+  await closedOn(text(['p1', 'First line and mo']), from)
+  // The browser tells every other tab what one of them kept.
+  window.dispatchEvent(new StorageEvent('storage', { key: Object.keys(localStorage)[0], newValue: 'kept' }))
+  expect(store.read(key)).toBeUndefined()
+  window.dispatchEvent(new Event('pagehide'))
+  await vi.waitFor(() => expect(store.read(key)?.doc ?? '').toContain('First line and mo'))
+})
+
+it('typed on a page saved before blocks stay on the device when somebody else changed that page', async () => {
+  const before = change('description', 'First line')
+  before.tags = before.tags.filter(([name]) => name !== 'content-format')
+  await closedOn(text(['p1', 'First line and mine']), 'First line')
+  change('description', text(['p2', 'First line and theirs']), before.id)
+  await (await tab()).sendKeptTexts()
+  expect(tag(newestText()!, 'value')).toContain('theirs')
+  expect(Object.keys(localStorage)).toHaveLength(1)
+  expect(Object.values(localStorage).join()).toContain('First line and mine')
+})
+
+it('deleted by someone stay deleted after two saves in a row landed with nobody there to hear it', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const from = tag(before, 'value')!
+  const relay = globalThis.fetch
+  let heard = true
+  vi.stubGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
+    const answer = await relay(url, init)
+    if (!heard && url.endsWith('/events')) return new Promise<Response>(() => {})
+    return answer
+  })
+  await closedOn(text(['p1', 'First line'], ['p2', 'One']), from)
+  heard = false
+  void (await tab()).sendKeptTexts()
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  // That tab closed too, with more typed over the same text.
+  const key = Object.keys(localStorage)[0]
+  const entry = JSON.parse(localStorage.getItem(key)!) as { text: string }
+  const more = text(['p1', 'First line'], ['p2', 'One'], ['p3', 'Two'])
+  localStorage.setItem(key, JSON.stringify({ ...entry, text: JSON.stringify({ ...JSON.parse(entry.text), value: more, doc: asTyped(more) }) }))
+  void (await tab()).sendKeptTexts()
+  await vi.waitFor(() => expect(sent).toHaveLength(2))
+  expect(tag(newestText()!, 'value')).toContain('Two')
+  heard = true
+  change('description', text(['p1', 'First line']), newestText()!.id)
+  await (await tab()).sendKeptTexts()
+  expect(sent).toHaveLength(2)
+  expect(tag(newestText()!, 'value')).not.toContain('Two')
+  expect(Object.keys(localStorage)).toEqual([])
 })
 
 it('stay kept when their page is left unsaved and opened again in the same tab, and that tab then closes', async () => {
