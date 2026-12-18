@@ -706,6 +706,21 @@ describe('Delete from a page’s ⋯ menu (LED-4)', () => {
     expect((await screen.findAllByText(says)).length).toBeGreaterThan(0)
   })
 
+  it('Delete page confirmed while the relay gives no answer says so at once, deletes nothing, and leaves the question open', async () => {
+    render(<ToastProvider><FilePage file={doc()} loading={false} /></ToastProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const confirm = await screen.findByRole('button', { name: 'Delete page' })
+    relayAway = true
+    onTestFinished(() => {
+      relayAway = false
+    })
+    fireEvent.click(confirm)
+    expect((await screen.findAllByText('The page could not be read, so nothing was deleted. Try again.')).length).toBeGreaterThan(0)
+    expect(published).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Delete page' })).toBeTruthy()
+  })
+
   // The kit's third answer, in its and Peek's words (Katerina, 4 November): Leaf's sentence with no button goes.
   it('offers Archive instead, which opens the archive question in the delete question’s place and writes nothing', async () => {
     render(<ToastProvider><FilePage file={doc()} loading={false} /></ToastProvider>)

@@ -233,6 +233,29 @@ it('a read refused once the relay is back, after no answer, fails at once with w
   expect(readsWaiting()).toBe(false)
 })
 
+it('a relay that restarts, answers busy, then drops a read once more is waited for again', async () => {
+  // Back after 19 s and busy while it warms up: the half minute of the first outage is over when the last one comes.
+  const start = Date.now()
+  const busy = () => new Response(JSON.stringify({ error: 'error: relay busy' }), { status: 503 })
+  let dropped = false
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    const at = Date.now() - start
+    if (at < 19_000) return noAnswer()
+    if (at < 35_000) return busy()
+    if (!dropped) {
+      dropped = true
+      return noAnswer()
+    }
+    return answered()
+  }))
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(75_000)
+  expect(dropped).toBe(true)
+  expect(seen.value).toEqual([NOTE])
+  expect(readsWaiting()).toBe(false)
+})
+
 it('reads that got no answer at different moments ask again together, as one request', async () => {
   const LIKE = { ...NOTE, id: 'd'.repeat(64), kind: 7 }
   let asked = 0

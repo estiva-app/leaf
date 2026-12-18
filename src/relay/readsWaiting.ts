@@ -85,6 +85,7 @@ export function answeredAgain(): void {
 /**
  * `what`, given up on as soon as a read gets no answer: for a pressed control that draws nothing while it reads, which
  * would look broken through half a minute of waiting. It rejects; what it was reading goes on, and is dropped.
+ * Any read of the tab counts, not only this one's: they ask the same relay, and a press can be made again.
  */
 export function unlessNoAnswer<T>(what: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {

@@ -25,6 +25,7 @@ import { openerOf } from '../pages/OwnerRow'
 import { useFileByAddress } from '../pages/useFileByAddress'
 import { documentPath, dOf, navigate, pagePath, usePathname } from '../route'
 import { topicOpener } from '../topics/topicLinks'
+import { unlessNoAnswer } from '../relay/readsWaiting'
 import type { ForeignObject } from '@estiva-app/interop'
 import { applyAction, creatableUnder, leafMaySign } from './creations'
 import { blocksOfPart, cursorBlockAtOpen, openPageActions, showPart } from './openPage'
@@ -92,7 +93,9 @@ export function openFile(address: string, title: string): void {
   const here = thingKindOf(kind) === 'topic' ? topicOpener({ address, slots: { title: { value: title } } as ForeignObject['slots'] }) : undefined
   if (here) return navigate(here)
   const naddr = naddrOf(address)
-  void readDocument(naddr)
+  // The box has closed and nothing shows while it reads: a relay that gives no answer is waited for on the page it
+  // opens, which says so, never here (LFB-23).
+  void unlessNoAnswer(readDocument(naddr))
     .catch(() => null)
     .then((file) => {
       const away = file ? openerOf(file) : undefined

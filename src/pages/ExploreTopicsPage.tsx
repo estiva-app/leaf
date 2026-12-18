@@ -10,6 +10,7 @@ import { topicsByTab, type TopicRowData, type TopicsTab } from '../topics/explor
 import { joinTopic } from '../topics/joinTopic'
 import { topicTitleOf, yourTopics } from '../topics/sidebarTopics'
 import { useHeldTopics, useMuted, useTopicActivity, useTopicMembers } from '../topics/topicReads'
+import { answeredAgain } from '../relay/readsWaiting'
 import { useReportFailure } from '@/lib/failureReports'
 import { openedInPlace } from '@/route'
 
@@ -174,7 +175,10 @@ export function ExploreTopicsPage({ folders }: { folders: readonly FolderSummary
         if (next !== tab) openedInPlace()
         setTab(next)
       }}
-      onRetry={() => void heldTopics.reload(loadTopics)}
+      onRetry={() => {
+        answeredAgain()
+        void heldTopics.reload(loadTopics)
+      }}
       onJoin={(address) => void onJoin(address)}
       joining={joining}
       faceOf={faceOf}

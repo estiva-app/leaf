@@ -308,7 +308,12 @@ describe("a topic's page in Leaf", () => {
     expect(await screen.findByText('This initiative didn’t load.')).toBeTruthy()
     expect(screen.queryByText("You can't open this initiative")).toBeNull()
     down = false
+    // The half minute the failed read waited out is spent: what Try again reads has one of its own (LFB-23).
+    const { heardNoAnswer } = await import('../relay/readsWaiting')
+    const now = Date.now()
+    for (const ago of [27_000, 18_000, 9_000, 1_000]) heardNoAnswer(now - ago, now - ago)
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(heardNoAnswer(now, now).giveUpAt).toBe(now + 30_000)
     await nameInBar('Made since')
   })
 

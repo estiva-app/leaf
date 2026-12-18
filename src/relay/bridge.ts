@@ -142,6 +142,12 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
           await new Promise((resolve) => setTimeout(resolve, wait))
           continue
         }
+        // It answered, if only to say wait or no: the next ask that gets no answer meets a new outage.
+        answeredAgain()
+        if (awayGiveUpAt !== undefined) {
+          awayGiveUpAt = undefined
+          waiting(-1)
+        }
         // A server still busy after the client's quiet retries (about seven seconds) is asked again later, for up to a
         // minute, so the page says "Wait a moment…" and then draws, never "You can't open this page" (37b768b1). One
         // moment for the whole tab, as the minute's `clearAt` is, so the reads waiting go out together and merge, and
