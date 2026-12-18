@@ -1,9 +1,11 @@
+import { WAITING_LINE } from '@estiva-app/conversation'
 import type { FolderSummary } from '@estiva-app/interop'
-import { ExploreList, exploreWords, KindIcon, useToast, type AvatarGroupMember, type ExploreRow, type ExploreTab } from '@estiva-app/ui'
-import { useEffect, useMemo, useState } from 'react'
+import { Banner, ExploreList, exploreWords, KindIcon, useToast, type AvatarGroupMember, type ExploreRow, type ExploreTab } from '@estiva-app/ui'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useDirectory } from '../comments/people'
 import { heldTopics, loadTopics } from '../document/fileTopics'
 import { whenOf } from '../home/recent'
+import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
 import { topicsByTab, type TopicRowData, type TopicsTab } from '../topics/exploreTopics'
 import { joinTopic } from '../topics/joinTopic'
 import { topicTitleOf, yourTopics } from '../topics/sidebarTopics'
@@ -68,6 +70,7 @@ export function ExploreTopicsView({
 }) {
   // Drawn afresh each time it opens, so "now" is when it opened, as Home's.
   const [opened] = useState(() => Date.now())
+  const waiting = useSyncExternalStore(onReadsWaiting, readsWaiting)
   useReportFailure(lists === 'failed' ? 'not-loaded' : undefined)
   const rows = useMemo(
     () => (typeof lists === 'string' ? lists : (Object.fromEntries(Object.entries(lists).map(([id, topics]) => [id, topics.map((topic) => rowOf(topic, opened, faceOf))])) as Record<ExploreTab, ExploreRow[]>)),
@@ -76,6 +79,7 @@ export function ExploreTopicsView({
   return (
     <div className="flex min-h-0 flex-1 [contain:size]">
       <div className="flex min-w-0 flex-1 flex-col">
+        {lists === 'loading' && waiting && <Banner tone="info">{WAITING_LINE}</Banner>}
         {/* The page's whole width, 24px in and 20px down, as Ship's and Peek's lists (Katerina, 23 November: "not compact, fix Leaf"). */}
         <ExploreList
           lists={rows}
