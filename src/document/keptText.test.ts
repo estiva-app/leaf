@@ -196,6 +196,46 @@ it('are left to the page’s own editor when Leaf opens on that page', async () 
   expect(opened.keptTexts(codec).read(opened.textHoldKey(ADDRESS))?.from).toBe(tag(before, 'value'))
 })
 
+it('are left alone while the tab they are typed in is still open', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const open = new Set<string>()
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    locks: {
+      request: async (name: string, held: () => Promise<void>) => {
+        open.add(name)
+        await held()
+        open.delete(name)
+      },
+      query: async () => ({ held: [...open].map((name) => ({ name })) }),
+    },
+  })
+  await closedOn(text(['p1', 'First line and mo']), tag(before, 'value')!)
+  const other = await tab()
+  await other.sendKeptTexts()
+  expect(sent).toEqual([])
+  expect(other.keptTexts(codec).read(other.textHoldKey(ADDRESS))).toBeUndefined()
+  window.dispatchEvent(new Event('pagehide'))
+  await Promise.resolve()
+  await (await tab()).sendKeptTexts()
+  expect(tag(newestText()!, 'value')).toContain('First line and mo')
+})
+
+it('stay kept when their page is left unsaved and opened again in the same tab, and that tab then closes', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const from = tag(before, 'value')!
+  await closedOn(text(['p1', 'First line']), from)
+  localStorage.clear()
+  const same = await tab()
+  const store = same.keptTexts(codec)
+  const key = same.textHoldKey(ADDRESS)
+  store.keep(key, { doc: asTyped(text(['p1', 'First line and more'])), from })
+  // Its save starts again as the page opens, which keeps it again.
+  store.keep(key, store.read(key)!)
+  await (await tab()).sendKeptTexts()
+  expect(tag(newestText()!, 'value')).toContain('First line and more')
+})
+
 it('outlive another tab of the same page saving its own', async () => {
   const before = change('description', text(['p1', 'First line']))
   const from = tag(before, 'value')!

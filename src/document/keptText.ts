@@ -26,6 +26,7 @@ const KEPT = 'kept:'
  */
 const TAB = crypto.randomUUID()
 const ownKey = (address: string) => `${KEPT}${TAB}/${address}`
+const tabIn = (key: string) => key.slice(KEPT.length, key.indexOf('/'))
 const addressIn = (key: string) => key.slice(key.indexOf('/') + 1)
 /** The key of the text each open page was given back, until this tab keeps or saves it. */
 const taken = new Map<string, string>()
@@ -39,6 +40,44 @@ interface Kept extends KeptTyping {
   /** The save of it, or of an earlier text typed over the same one, that was out as the tab closed. */
   sent?: SentText
 }
+
+/**
+ * Which tabs are open. A text is kept as it is typed, so one kept by a tab still open is that tab's to save: sent from
+ * here too, it would ask the person about their own words. Each tab that keeps one holds a lock by its name, which the
+ * browser frees when the tab closes, crashes or is put away.
+ */
+const lockOf = (tab: string) => `leaf.kept-text:${tab}`
+let freeLock: (() => void) | undefined
+let going = false
+function markOpen(): void {
+  if (going || freeLock || typeof navigator === 'undefined' || !navigator.locks) return
+  const held = new Promise<void>((resolve) => (freeLock = resolve))
+  void navigator.locks.request(lockOf(TAB), () => held).catch(() => {})
+}
+if (typeof window !== 'undefined') {
+  // A page going into the browser's back cache may hold no lock. Coming back, its next keep takes it again.
+  window.addEventListener('pagehide', () => {
+    going = true
+    freeLock?.()
+    freeLock = undefined
+  })
+  window.addEventListener('pageshow', () => {
+    going = false
+  })
+}
+
+let openTabs: ReadonlySet<string> = new Set()
+/** Read which tabs are open, before the page draws: an editor opens without waiting. */
+export async function noteOpenTabs(): Promise<void> {
+  try {
+    const { held = [] } = await navigator.locks.query()
+    openTabs = new Set(held.map((lock) => lock.name ?? ''))
+  } catch {
+    // A browser with no locks: every kept text reads as a closed tab's.
+  }
+}
+/** The texts tabs now closed kept, by their keys. */
+const leftKeys = () => heldKeys(KEPT).filter((key) => tabIn(key) !== TAB && !openTabs.has(lockOf(tabIn(key))))
 
 function readKept(key: string): Kept | undefined {
   try {
@@ -73,7 +112,7 @@ export function keptTexts(codec: DocumentCodec): NonNullable<HeldTyping['kept']>
   return {
     read(key) {
       const address = addressOf(key)
-      const left = heldKeys(KEPT).find((one) => addressIn(one) === address)
+      const left = [...leftKeys(), ownKey(address)].find((one) => addressIn(one) === address && readKept(one))
       const kept = left && readKept(left)
       if (!kept) return undefined
       taken.set(address, left)
@@ -81,6 +120,7 @@ export function keptTexts(codec: DocumentCodec): NonNullable<HeldTyping['kept']>
       return kept
     },
     keep(key, { doc, from }) {
+      markOpen()
       const address = addressOf(key)
       const written = codec.write(JSON.parse(doc))
       const prev = textChangeOf(address, from)
@@ -89,7 +129,7 @@ export function keptTexts(codec: DocumentCodec): NonNullable<HeldTyping['kept']>
       const kept: Kept = { doc, from, value: written.value, ...(written.contentFormat ? { format: written.contentFormat } : {}), ...(prev ? { prev } : {}), ...(sent ? { sent } : {}) }
       if (!keepText(ownKey(address), JSON.stringify(kept))) return
       // It holds what this tab was given back, which is now kept here.
-      if (given) releaseHeld(given)
+      if (given && given !== ownKey(address)) releaseHeld(given)
       taken.delete(address)
     },
     release(key) {
@@ -113,7 +153,8 @@ function shownHere(address: string): boolean {
  */
 export async function sendKeptTexts(): Promise<void> {
   // One at a time, and one that fails stays kept without stopping the next.
-  for (const key of heldKeys(KEPT)) {
+  await noteOpenTabs()
+  for (const key of leftKeys()) {
     try {
       await sendKept(key)
     } catch (error) {
