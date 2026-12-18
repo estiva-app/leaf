@@ -23,6 +23,7 @@ import { nip44 } from '../auth/nip44'
 import { changeWriter, query as relayQuery, queryAll, viewerPubkey } from '../relay/bridge'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { currentPrev, times } from '../relay/fileReads'
+import { answeredAgain } from '../relay/readsWaiting'
 import { holdWhileChanging } from '../relay/writeWait'
 import { rememberFileTeams } from '../insideLinks'
 
@@ -156,6 +157,16 @@ export async function loadTopics(): Promise<TopicsRead> {
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read your initiatives.')
   return withTopicTeams(await readTopics(queryAll, me, { cache: manifests }))
+}
+
+/**
+ * Try again on a page whose topics did not load: the page goes back to loading at once, and the read has a half minute
+ * of its own. A plain reload keeps the old failure on screen until it ends, which may now be that long (LFB-23).
+ */
+export function readTopicsAgain(): void {
+  answeredAgain()
+  if (!heldTopics.snapshot().value) heldTopics.clear()
+  void heldTopics.reload(loadTopics)
 }
 
 function choicesOf(read: TopicsRead, folders: ReadonlySet<string>): TopicChoices {

@@ -26,7 +26,7 @@ vi.mock('@estiva-app/identity', async (original) => ({
 }))
 
 import { query } from './bridge'
-import { readsWaiting } from './readsWaiting'
+import { answeredAgain, readsWaiting } from './readsWaiting'
 
 const NOTE = { id: 'f'.repeat(64), kind: 1, pubkey: ME, created_at: 5, tags: [], content: 'Week of 26 October', sig: 's'.repeat(128) }
 const reading = [{ kinds: [1], authors: [ME] }]
@@ -166,6 +166,109 @@ it('a read the server stays busy for a whole minute stops waiting and fails', as
   expect(seen).toEqual({})
   await vi.advanceTimersByTimeAsync(30_000)
   expect(String(seen.error)).toMatch(/busy/)
+})
+
+/** No answer at all, as a browser says it: the relay restarting (the proxy's 502 carries no CORS headers), or the network gone. */
+const noAnswer = () => {
+  throw new TypeError('Failed to fetch')
+}
+
+it('a read that gets no answer while the relay restarts is asked again and answers, and the page says it waits the whole time', async () => {
+  // Away for the 18–19 s a relay deploy takes (LFB-23): Leaf said "Could not load" at the first unanswered read.
+  const backAt = Date.now() + 19_000
+  const fetch = vi.fn(async () => (Date.now() < backAt ? noAnswer() : answered()))
+  vi.stubGlobal('fetch', fetch)
+  const seen = watch(query(reading))
+
+  for (let second = 1; second <= 18; second++) {
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(seen).toEqual({})
+    expect(readsWaiting()).toBe(true)
+  }
+  await vi.advanceTimersByTimeAsync(12_000)
+  expect(seen.value).toEqual([NOTE])
+  expect(readsWaiting()).toBe(false)
+  expect(fetch.mock.calls.length).toBeLessThanOrEqual(6)
+})
+
+it('a read that gets no answer for half a minute fails as not reached, and the page stops saying it waits', async () => {
+  const fetch = relayAnswers(noAnswer)
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(29_000)
+  expect(seen).toEqual({})
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(seen.error).toBeInstanceOf(TypeError)
+  expect(readsWaiting()).toBe(false)
+  const asked = fetch.mock.calls.length
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(fetch).toHaveBeenCalledTimes(asked)
+})
+
+it('reads made one after another while nothing answers share one half minute, and Try again starts another', async () => {
+  // Opening a document reads several things in turn: offline, each must not wait its own half minute.
+  relayAnswers(noAnswer)
+  const inTurn = watch(query(reading).catch(() => query(reading)))
+  await vi.advanceTimersByTimeAsync(29_000)
+  expect(inTurn).toEqual({})
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(inTurn.error).toBeInstanceOf(TypeError)
+
+  answeredAgain()
+  const again = watch(query(reading))
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(again).toEqual({})
+  relayAnswers(answered)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(again.value).toEqual([NOTE])
+})
+
+it('a read refused once the relay is back, after no answer, fails at once with what the relay said', async () => {
+  const fetch = relayAnswers(noAnswer, () => new Response(JSON.stringify({ error: 'restricted: not a member' }), { status: 403 }), answered)
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(String(seen.error)).toContain('restricted: not a member')
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(readsWaiting()).toBe(false)
+})
+
+it('a relay that restarts, answers busy, then drops a read once more is waited for again', async () => {
+  // Back after 19 s and busy while it warms up: the half minute of the first outage is over when the last one comes.
+  const start = Date.now()
+  const busy = () => new Response(JSON.stringify({ error: 'error: relay busy' }), { status: 503 })
+  let dropped = false
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    const at = Date.now() - start
+    if (at < 19_000) return noAnswer()
+    if (at < 35_000) return busy()
+    if (!dropped) {
+      dropped = true
+      return noAnswer()
+    }
+    return answered()
+  }))
+  const seen = watch(query(reading))
+
+  await vi.advanceTimersByTimeAsync(75_000)
+  expect(dropped).toBe(true)
+  expect(seen.value).toEqual([NOTE])
+  expect(readsWaiting()).toBe(false)
+})
+
+it('reads that got no answer at different moments ask again together, as one request', async () => {
+  const LIKE = { ...NOTE, id: 'd'.repeat(64), kind: 7 }
+  let asked = 0
+  const fetch = vi.fn(async () => ((asked += 1) <= 2 ? noAnswer() : new Response(JSON.stringify([NOTE, LIKE]), { status: 200 })))
+  vi.stubGlobal('fetch', fetch)
+
+  const first = watch(query(reading))
+  await vi.advanceTimersByTimeAsync(1_000)
+  const second = watch(query([{ kinds: [7], authors: [ME] }]))
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(first.value).toEqual([NOTE])
+  expect(second.value).toEqual([LIKE])
 })
 
 it('while the client asks a busy server again quietly the page can say so, and stops once the server answers', async () => {

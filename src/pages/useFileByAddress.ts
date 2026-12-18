@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ForeignObject } from '@estiva-app/interop'
 import { readDocument } from '../document/save'
+import { answeredAgain } from '../relay/readsWaiting'
 
 /** What reading one file by its address came to. */
 export type FileRead = {
@@ -28,6 +29,7 @@ export function useFileByAddress(naddr: string | null): FileRead {
   useEffect(() => {
     if (!naddr) return
     let live = true
+    answeredAgain()
     void readDocument(naddr).then(
       (file) => {
         if (live) setRead({ naddr, tries, file })

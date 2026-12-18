@@ -7,19 +7,22 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const read = vi.hoisted(() => ({ openUrl: '' }))
+const read = vi.hoisted(() => ({ openUrl: '', away: false }))
 vi.mock('../document/save', async (original) => ({
   ...(await original<typeof import('../document/save')>()),
-  readDocument: async () => ({ kind: 30851, address: `30851:${'b'.repeat(64)}:issue-1`, slots: {}, openUrl: read.openUrl }),
+  // Away, the read waits for the relay, as the bridge's do, and the tab hears that it got no answer (LFB-23).
+  readDocument: async () => read.away ? new Promise<never>(() => queueMicrotask(() => heardNoAnswer(Date.now(), Date.now()))) : ({ kind: 30851, address: `30851:${'b'.repeat(64)}:issue-1`, slots: {}, openUrl: read.openUrl }),
 }))
 
 const { openFile } = await import('./LeafLauncher')
+const { heardNoAnswer } = await import('../relay/readsWaiting')
 const ISSUE = `30851:${'b'.repeat(64)}:issue-1`
 
 const assign = vi.fn()
 Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, origin: 'https://leaf.estiva.app', assign, pathname: '/document/launch-plan', search: '' } })
 const pushState = vi.spyOn(window.history, 'pushState')
 afterEach(() => {
+  read.away = false
   assign.mockClear()
   pushState.mockClear()
 })
@@ -29,6 +32,14 @@ describe('a Ship file chosen in Leaf’s ⌘K', () => {
     read.openUrl = 'https://ship.estiva.app/issue/abc'
     openFile(ISSUE, 'Billing entry')
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('https://ship.estiva.app/issue/abc'))
+  })
+
+  it('opens in Leaf at once while the relay gives no answer, where the page says it waits, never half a minute later', async () => {
+    read.openUrl = 'https://ship.estiva.app/issue/abc'
+    read.away = true
+    openFile(ISSUE, 'Billing entry')
+    await vi.waitFor(() => expect(pushState).toHaveBeenCalled())
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it('opens in Leaf, never at an address on another site that a planted manifest names', async () => {

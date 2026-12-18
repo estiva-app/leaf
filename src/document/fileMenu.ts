@@ -23,6 +23,7 @@ import { isListed, titleOf } from '../folders/tree'
 import { ownFailure } from '../folders/workspace'
 import { manifestContent } from '../manifest'
 import { changeWriter, publish, query, viewerPubkey } from '../relay/bridge'
+import { unlessNoAnswer } from '../relay/readsWaiting'
 import { holdWhileChanging } from '../relay/writeWait'
 import { projections as manifests } from '../relay/manifests'
 import { currentPrev } from '../relay/fileReads'
@@ -137,7 +138,8 @@ async function deleteNow(file: Document): Promise<DeleteOutcome> {
   if (!address || !folder) return { ok: false, reason: 'This cannot be deleted from here.' }
   const pointer = addressToPointer(address)
   const at = { kind: pointer.kind, pubkey: pointer.pubkey, d: pointer.identifier }
-  const prev = await currentPrev(query, address, 'deleted')
+  // Only this read: the delete itself waits for the relay, so giving up on that could say nothing was deleted of a page that then is.
+  const prev = await unlessNoAnswer(currentPrev(query, address, 'deleted')).catch(() => undefined)
   if (!prev) return { ok: false, reason: 'The page could not be read, so nothing was deleted. Try again.' }
   const result = await writeChange({
     field: 'deleted',

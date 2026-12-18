@@ -1,0 +1,40 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './WaitingLine.stories'
+
+<Meta of={Stories} />
+
+# WaitingLine
+
+"Wait a moment…" above a page that is still loading because one of the tab's
+reads waits: for a relay that is restarting or busy, or for the signer on the
+device. The page comes by itself.
+
+<Canvas of={Stories.Waiting} />
+
+## When
+
+- First in a full page's column, over its loading rows: Home, an initiative's
+  page, Explore initiatives.
+
+## When not
+
+- A page that has what it shows: another read that waits says nothing over it.
+- A pressed control: it answers at once (`unlessNoAnswer`).
+- A page that failed: the package's **EmptyState** says so, with Try again.
+- Any other line above a page: the package's **Banner**.
+
+## How
+
+```tsx
+import { WaitingLine } from './WaitingLine'
+
+<WaitingLine loading={recent === null} />
+```
+
+- `loading` is the page's own: true only while it draws its loading rows.
+
+## What it owns
+
+When a wait is on, heard from `readsWaiting`. The words are
+`@estiva-app/conversation`'s, as Ship's and Peek's, and the look is the
+package's **Banner**.

@@ -1,8 +1,7 @@
 import type { FolderSummary, ForeignObject } from '@estiva-app/interop'
-import { archivedLine, WAITING_LINE } from '@estiva-app/conversation'
+import { archivedLine } from '@estiva-app/conversation'
 import {
   ArchivedNotice,
-  Banner,
   Button,
   CollapsibleSection,
   Divider,
@@ -26,7 +25,8 @@ import {
   type LinkedProfile,
 } from '@estiva-app/ui'
 import { IconExternalLink, IconMessage, IconMessageOff } from '@tabler/icons-react'
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, type ReactNode, type RefObject } from 'react'
+import { WaitingLine } from './WaitingLine'
 import { CommentsColumn } from '../comments/CommentsColumn'
 import { useSideColumn } from './sideColumn'
 import { isDocument, rowOf, typeOf } from '../folders/tree'
@@ -39,7 +39,6 @@ import { useDirectory, useShownAs, useStanding } from '../comments/people'
 import { Members } from './Members'
 import { heldTopics, loadTopics } from '../document/fileTopics'
 import { viewerPubkey } from '../relay/bridge'
-import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
 import { addToTopic, joinTopic, leaveTopic } from '../topics/joinTopic'
 import { useTopicPlace } from '../topics/topicMembers'
 import { useHeldTopics } from '../topics/topicReads'
@@ -203,7 +202,6 @@ export function TopicPageView({
   onRetry: () => void
 }) {
   const page = typeof state === 'object' ? state : null
-  const waiting = useSyncExternalStore(onReadsWaiting, readsWaiting)
   if (state === 'unavailable') return <NoAccessNotice what="initiative" />
   // The topic's conversation is in the column beside the page, as on Ship's topic page, in place of the link to Peek;
   // the header's button shows or hides it, as on a document.
@@ -232,7 +230,8 @@ export function TopicPageView({
   return (
     <div className="flex min-h-0 flex-1 [contain:size]">
       <div className="flex min-w-0 flex-1 flex-col">
-        {state !== 'failed' && (!page || files === 'loading' || files === undefined) && waiting && <Banner tone="info">{WAITING_LINE}</Banner>}
+        {/* As a document and Home say it (Miky, 18 December, LFB-23): the page, or what it lists, is on its way. */}
+        <WaitingLine loading={state !== 'failed' && (!page || files === 'loading' || files === undefined)} />
         <Panel
           title={page?.title ?? 'Initiative'}
           header={

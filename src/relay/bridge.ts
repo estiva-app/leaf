@@ -1,13 +1,13 @@
 import { estivaIdSigner, SignRefused } from '@estiva-app/identity'
 import { DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS, isRateLimited, retryHintMs, waitingOn } from '@estiva-app/platform'
-import { MERGE_READS_MS, Relay, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
+import { MERGE_READS_MS, Relay, gotNoAnswer, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
 import { refusalCause } from '@estiva-app/conversation'
 import { heldToken, renew, sessionEnded } from '../auth/estivaId'
 import { bindLegacySign, signOnDevice } from '../auth/deviceKeys'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
-import { heardAnswer, heardBusy, waiting } from './readsWaiting'
+import { answeredAgain, heardAnswer, heardBusy, heardNoAnswer, waiting } from './readsWaiting'
 import { WRITE_WAIT, answering } from './writeWait'
 
 /**
@@ -103,6 +103,10 @@ let busyRounds = 0
  * the relay names and asks again, so a page opened a few times in a minute shows loading, then the page, never "could
  * not be read" (LFB-12). Under every read rather than in each screen: every screen's failure words are for a read that
  * will not answer, and this one will. Any other failure is thrown at once: a refusal can mean this person lost access.
+ *
+ * A read that gets no answer at all waits too (LFB-23): the network gone for a moment, or the relay restarting, whose
+ * proxy's 502 carries no CORS headers and so reaches a browser as its own "Failed to fetch". A document opened then
+ * said "Could not load" within about a second, at every relay deploy.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-busy-relay-says-it-is-busy.md
  */
 async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
@@ -110,49 +114,73 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
   if (!asked) throw notSignedIn()
   const giveUpAt = Date.now() + WAIT_OUT_MS
   const busyGiveUpAt = Date.now() + BUSY_WAIT_OUT_MS
-  for (;;) {
-    // Whoever is signed in now: a read that waited through a sign-out is not asked again as the person before.
-    const b = bridge()
-    if (!b || b.pubkey !== asked.pubkey) throw notSignedIn()
-    try {
-      const value = await read(b.relay)
-      busyRounds = 0
-      return value
-    } catch (error) {
-      // Why, for the report of the failure a screen draws if this read ends as one (34396209).
-      heardFailure(error)
-      const reason = error instanceof Error ? error.message : String(error)
-      const now = Date.now()
-      // A server still busy after the client's quiet retries (about seven seconds) is asked again later, for up to a
-      // minute, so the page says "Wait a moment…" and then draws, never "You can't open this page" (37b768b1). One
-      // moment for the whole tab, as the minute's `clearAt` is, so the reads waiting go out together and merge, and
-      // each round waits twice as long as the last (5, 10, 20 s): a busy server is not asked harder while it is busy.
-      if (refusalCause(reason) === 'busy' && !isRateLimited(reason)) {
-        if (busyAgainAt <= now) {
-          busyRounds += 1
-          busyAgainAt = now + Math.min(BUSY_AGAIN_MS * 2 ** (busyRounds - 1), BUSY_AGAIN_MAX_MS) + Math.random() * MIN_BACKOFF_MS
+  // Set by this read's first ask that got no answer: when it stops waiting for one.
+  let awayGiveUpAt: number | undefined
+  try {
+    for (;;) {
+      // Whoever is signed in now: a read that waited through a sign-out is not asked again as the person before.
+      const b = bridge()
+      if (!b || b.pubkey !== asked.pubkey) throw notSignedIn()
+      const askedAt = Date.now()
+      try {
+        const value = await read(b.relay)
+        busyRounds = 0
+        answeredAgain()
+        return value
+      } catch (error) {
+        // Why, for the report of the failure a screen draws if this read ends as one (34396209).
+        heardFailure(error)
+        const reason = error instanceof Error ? error.message : String(error)
+        const now = Date.now()
+        if (gotNoAnswer(error)) {
+          const { againAt, giveUpAt: tabGivesUpAt } = heardNoAnswer(askedAt, now)
+          // The page says it waits from the first ask to the last, the moments a request is out included.
+          if (awayGiveUpAt === undefined) waiting(+1)
+          awayGiveUpAt ??= tabGivesUpAt
+          if (now >= awayGiveUpAt) throw error
+          const wait = Math.min(againAt, awayGiveUpAt) - now
+          await new Promise((resolve) => setTimeout(resolve, wait))
+          continue
         }
-        if (busyAgainAt > busyGiveUpAt) throw error
+        // It answered, if only to say wait or no: the next ask that gets no answer meets a new outage.
+        answeredAgain()
+        if (awayGiveUpAt !== undefined) {
+          awayGiveUpAt = undefined
+          waiting(-1)
+        }
+        // A server still busy after the client's quiet retries (about seven seconds) is asked again later, for up to a
+        // minute, so the page says "Wait a moment…" and then draws, never "You can't open this page" (37b768b1). One
+        // moment for the whole tab, as the minute's `clearAt` is, so the reads waiting go out together and merge, and
+        // each round waits twice as long as the last (5, 10, 20 s): a busy server is not asked harder while it is busy.
+        if (refusalCause(reason) === 'busy' && !isRateLimited(reason)) {
+          if (busyAgainAt <= now) {
+            busyRounds += 1
+            busyAgainAt = now + Math.min(BUSY_AGAIN_MS * 2 ** (busyRounds - 1), BUSY_AGAIN_MAX_MS) + Math.random() * MIN_BACKOFF_MS
+          }
+          if (busyAgainAt > busyGiveUpAt) throw error
+          waiting(+1)
+          try {
+            await new Promise((resolve) => setTimeout(resolve, busyAgainAt - now))
+          } finally {
+            waiting(-1)
+          }
+          continue
+        }
+        if (!isRateLimited(reason)) throw error
+        // The relay's seconds are what is left of its minute, rounded down. The spread, one per tab and minute, keeps
+        // the tabs that waited from all asking in the instant the minute turns.
+        if (clearAt <= now) clearAt = now + Math.max(retryHintMs(reason) ?? DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS) + Math.random() * MIN_BACKOFF_MS
+        if (clearAt > giveUpAt) throw error
         waiting(+1)
         try {
-          await new Promise((resolve) => setTimeout(resolve, busyAgainAt - now))
+          await new Promise((resolve) => setTimeout(resolve, clearAt - now))
         } finally {
           waiting(-1)
         }
-        continue
-      }
-      if (!isRateLimited(reason)) throw error
-      // The relay's seconds are what is left of its minute, rounded down. The spread, one per tab and minute, keeps
-      // the tabs that waited from all asking in the instant the minute turns.
-      if (clearAt <= now) clearAt = now + Math.max(retryHintMs(reason) ?? DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS) + Math.random() * MIN_BACKOFF_MS
-      if (clearAt > giveUpAt) throw error
-      waiting(+1)
-      try {
-        await new Promise((resolve) => setTimeout(resolve, clearAt - now))
-      } finally {
-        waiting(-1)
       }
     }
+  } finally {
+    if (awayGiveUpAt !== undefined) waiting(-1)
   }
 }
 /** A read with nobody signed in, said for the report as any failed read is (34396209). */

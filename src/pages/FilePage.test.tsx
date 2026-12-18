@@ -20,13 +20,17 @@ let folderEvents: SignedEvent[] = []
 let roots: SignedEvent[] = []
 /* The profiles (kind 0) the relay holds: the names a page's people are drawn with. */
 let profiles: SignedEvent[] = []
+/** The relay gives no answer: a read waits for it, as the bridge's do (LFB-23), and the tab hears that it did not. */
+let relayAway = false
 
 vi.mock('../relay/bridge', () => ({
   viewerPubkey: () => ME,
   // The page's changes, only to a read that asks for them by its address.
   query: async (filters: { kinds?: number[]; fields?: string; '#a'?: string[]; '#d'?: string[]; '#k'?: string[]; authors?: string[] }[]) =>
-    // The page's open read (ALL-8): its first record, no field changed yet — what its Delete follows.
-    filters[0]?.fields === 'newest' && filters[0]['#d']?.join() === 'page-1'
+    relayAway
+      ? new Promise<never>(() => queueMicrotask(() => heardNoAnswer(Date.now(), Date.now())))
+      : // The page's open read (ALL-8): its first record, no field changed yet — what its Delete follows.
+      filters[0]?.fields === 'newest' && filters[0]['#d']?.join() === 'page-1'
       ? [{ kind: 30842, pubkey: ME, created_at: 1, id: 'e'.repeat(64), sig: '', content: '', tags: [['d', 'page-1'], ['title', 'Friday notes'], ['h', FOLDER]] }]
       : // An app's manifest the relay never answers for: its author is HANGS.
     filters[0]?.authors?.includes('e'.repeat(64))
@@ -66,7 +70,7 @@ await drawOnce(async () => {
 published.length = 0
 
 const { FilePage } = await import('./FilePage')
-const { waiting } = await import('../relay/readsWaiting')
+const { heardNoAnswer, waiting } = await import('../relay/readsWaiting')
 const { PROFILES, shipIssue, shipProject } = await import('./fixtures/shipFiles')
 const ADDRESS = `30842:${ME}:page-1`
 const tag = (event: UnsignedEvent, name: string) => event.tags.find((t) => t[0] === name)?.[1]
@@ -685,6 +689,36 @@ describe('Delete from a page’s ⋯ menu (LED-4)', () => {
       'e'.repeat(64),
     ])
     expect(window.location.pathname).toBe('/')
+  })
+
+  it.each([
+    ['Delete', 'The team could not be read, so nothing was deleted. Try again.'],
+    ['Move…', 'The team it is in could not be read, so nothing was moved. Try again.'],
+    ['Archive…', 'What archiving would hide could not be read, so nothing was archived. Try again.'],
+  ])('%s pressed while the relay gives no answer says so at once, not after the half minute a page waits', async (item, says) => {
+    render(<ToastProvider><FilePage file={doc()} loading={false} /></ToastProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    relayAway = true
+    onTestFinished(() => {
+      relayAway = false
+    })
+    fireEvent.click(await screen.findByRole('menuitem', { name: item }))
+    expect((await screen.findAllByText(says)).length).toBeGreaterThan(0)
+  })
+
+  it('Delete page confirmed while the relay gives no answer says so at once, deletes nothing, and leaves the question open', async () => {
+    render(<ToastProvider><FilePage file={doc()} loading={false} /></ToastProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const confirm = await screen.findByRole('button', { name: 'Delete page' })
+    relayAway = true
+    onTestFinished(() => {
+      relayAway = false
+    })
+    fireEvent.click(confirm)
+    expect((await screen.findAllByText('The page could not be read, so nothing was deleted. Try again.')).length).toBeGreaterThan(0)
+    expect(published).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Delete page' })).toBeTruthy()
   })
 
   // The kit's third answer, in its and Peek's words (Katerina, 4 November): Leaf's sentence with no button goes.

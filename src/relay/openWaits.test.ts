@@ -4,7 +4,7 @@
  * often. Heard through the same global hook `@estiva-app/platform`'s timer installs; the timer's own sums are tested
  * there and in `src/lib/pageTimings.test.tsx`. The socket's reads and `/sign` report through the shared packages.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const ME = 'a'.repeat(64)
 vi.mock('../lib/failureReports', () => ({ heardRefusal: vi.fn() }))
@@ -71,7 +71,12 @@ describe("Leaf's requests in the page-open timing", () => {
 
   it('a read the relay never answers ends its wait too', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => (heard.push('request'), Promise.reject(new TypeError('Failed to fetch')))))
-    await query([{ kinds: [1], authors: [ME] }]).catch(() => undefined)
+    // Asked again for half a minute before it gives up (LFB-23): each ask is a wait of its own.
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const gaveUp = query([{ kinds: [1], authors: [ME] }]).catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(40_000)
+    await gaveUp
     expect(heard.slice(0, 3)).toEqual(['relay waits', 'request', 'relay answered'])
     expect(heard.filter((h) => h === 'relay waits').length).toBe(heard.filter((h) => h === 'relay answered').length)
   })
