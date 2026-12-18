@@ -12,7 +12,7 @@ import { blobObjectUrl } from '../relay/blobs'
  * editor saves when it loses focus and the Download button takes it. A picture
  * still opens full size there.
  */
-export function FileCard({ file, download = true }: { file: Imeta; download?: boolean }) {
+export function FileCard({ file, download = true, wide = false }: { file: Imeta; download?: boolean; wide?: boolean }) {
   // A block in a page's text is whatever its writer stored: a missing type is no type, not a crash.
   const type = file.m ?? ''
   const isImage = type.startsWith('image/')
@@ -30,6 +30,9 @@ export function FileCard({ file, download = true }: { file: Imeta; download?: bo
       remoteFullSrc={isImage ? file.url : undefined}
       fetchImage={blobObjectUrl}
       download={download}
+      // In a page's text a picture fills the page at its own shape (LFB-30); in a comment it stays the thumbnail card.
+      wide={wide}
+      dim={file.dim}
     />
   )
 }
