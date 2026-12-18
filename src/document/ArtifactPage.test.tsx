@@ -115,6 +115,21 @@ describe("Claude's marks on an Artifact (45633f3d)", () => {
     expect(onOpenMark).toHaveBeenCalledWith(kept)
   })
 
+  it('stays open when another mark opens beside it and when that mark closes, where a scroll answers with a Promise (Edge and Chrome 159; LFB-33)', () => {
+    const scrolled: (string | null)[] = []
+    Object.assign(Element.prototype, {
+      scrollIntoView(this: Element) {
+        scrolled.push(this.getAttribute('data-block'))
+        return Promise.resolve()
+      },
+    })
+    const { container, rerender } = render(<ArtifactPage html={MARKED} shown={['a00000000002']} />)
+    rerender(<ArtifactPage html={MARKED} shown={['a00000000005']} />)
+    rerender(<ArtifactPage html={MARKED} shown={null} />)
+    expect(scrolled).toEqual(['a00000000002', 'a00000000005'])
+    expect(areaOf(container).textContent).toContain('Share from the bar.')
+  })
+
   it('marks a whole part picked in Point mode with the word chosen from Mark as', () => {
     const onMarkAs = vi.fn()
     const { container } = render(<ArtifactPage html={MARKED} pointing onMarkAs={onMarkAs} />)
