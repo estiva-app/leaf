@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ForeignObject } from '@estiva-app/interop'
 import { addressOfPath, documentAddressOf, ownerBlockLinker } from '../fileAddress'
 import { declaredManifests } from '../relay/manifests'
+import { answeredAgain } from '../relay/readsWaiting'
 import { routeOf } from '../route'
 
 /** Paths already known to name an address: the one Leaf just put in the address bar opens without a second read. */
@@ -41,6 +42,7 @@ export function usePathAddress(path: { word: string; ref: string } | null): {
     const at = `/${word}/${ref}`
     if (known.has(at)) return
     let live = true
+    answeredAgain()
     void (word === 'document' ? documentAddressOf(ref) : addressOfPath(word, ref)).then(
       (address) => {
         if (address) known.set(at, address)

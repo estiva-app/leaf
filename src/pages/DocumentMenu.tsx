@@ -22,6 +22,7 @@ import {
 import { listsFile } from '../folders/listing'
 import { titleOf } from '../folders/tree'
 import { readFolder, takesNewDocuments } from '../folders/workspace'
+import { unlessNoAnswer } from '../relay/readsWaiting'
 import { navigate, pagePath } from '../route'
 import { archiveWordsOf } from './archive'
 
@@ -104,7 +105,8 @@ export function DocumentMenu({
   function read<T>(what: Promise<T>, open: (found: T) => void, failed: string) {
     if (reading.current) return
     reading.current = true
-    void what
+    // Nothing shows while it reads, so it does not wait out a relay that gives no answer, as a page does (LFB-23).
+    void unlessNoAnswer(what)
       .then(open, () => refuse(failed, 'not-loaded'))
       .finally(() => {
         reading.current = false
@@ -113,7 +115,7 @@ export function DocumentMenu({
 
   async function remove(shown: DeletePlan): Promise<boolean> {
     // Read again on confirm: a page moved under it while the dialog was open moves up too.
-    const plan = await readDeletePlan(file).catch(() => shown)
+    const plan = await unlessNoAnswer(readDeletePlan(file)).catch(() => shown)
     const result = await deleteDocument(file)
     if (!result.ok) {
       refuse(result.reason, 'not-deleted')
@@ -166,7 +168,7 @@ export function DocumentMenu({
     let from = moving.from
     if (stale.current) {
       try {
-        from = (await readMovePlace(file, folders)).from
+        from = (await unlessNoAnswer(readMovePlace(file, folders))).from
       } catch {
         refuse('The team it is in could not be read, so nothing was moved. Try again.', 'not-moved')
         return false
