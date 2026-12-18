@@ -1,5 +1,6 @@
 /**
- * How many reads are waiting out the person's per-minute limit now (`bridge.ts`'s `waitingOut`): a screen still loading
+ * How many reads are waiting out the person's per-minute limit now (`bridge.ts`'s `waitingOut`), or on a signer being
+ * asked again (`deviceKeys.ts`, PEEKS-26): a screen still loading
  * says "Wait a moment…" while any is (37b768b1). Apart from the bridge, so a test that stands in for the bridge
  * still draws a screen that asks.
  */

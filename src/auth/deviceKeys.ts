@@ -19,6 +19,7 @@ import type { SignedEvent, UnsignedEvent } from '@estiva-app/protocol'
 import { waitingOn } from '@estiva-app/platform'
 import { ID_CONFIG } from '../config'
 import { endSessionSignedOutOfEstivaId, heldToken } from './estivaId'
+import { waiting } from '../relay/readsWaiting'
 
 /** Registered apps' addresses: the only pages the signer answers (SPEC §4.3). Everything else signs through Estiva ID. */
 const SIGNER_ANSWERS_HOSTS = ['leaf.estiva.app']
@@ -59,8 +60,21 @@ const report = (error: Error): void =>
 
 let made: DeviceKeys | undefined
 /** Made on first use, so importing this reads no configuration. */
-const keys = (): DeviceKeys =>
-  (made ??= deviceKeys({
+const keys = (): DeviceKeys => (made ??= sayingItWaits(make()))
+
+/** A read whose signer is being asked again is a read waiting: a page still loading says "Wait a moment…" (PEEKS-26). */
+function sayingItWaits(made: DeviceKeys): DeviceKeys {
+  let silent = false
+  made.subscribe(() => {
+    if (made.signerSilent() === silent) return
+    silent = !silent
+    waiting(silent ? 1 : -1)
+  })
+  return made
+}
+
+const make = (): DeviceKeys =>
+  deviceKeys({
     base: base(),
     app: 'leaf',
     signerAnswersHere: () =>
@@ -75,11 +89,11 @@ const keys = (): DeviceKeys =>
     // A wait on Estiva ID in the page-open timing: only the requests that go there, never the device's.
     waiting: () => waitingOn('id'),
     onLost: report,
-    // The signer did not answer, or this page signs through Estiva ID: once per page each, never unseen (PEEKS-26).
+    // The signer did not answer, or this page signs through Estiva ID: never unseen (PEEKS-26).
     onSignerReport: report,
     // Signed out of Estiva ID on this browser: Leaf's own sign-in ends now, and its passkey screen shows (77d13eb4).
     onSignedOut: () => endSessionSignedOutOfEstivaId(),
-  }))
+  })
 
 /** The Continue card's address while no key is open on this browser; `null` otherwise. */
 export function useLockedKeyUrl(): string | null {

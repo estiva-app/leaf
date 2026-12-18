@@ -14,9 +14,10 @@ type Filter = Record<string, unknown>
 /*
   `failing` refuses every read it matches, as the protocol's client fails one: `busy`, a `RelayBusyError` once its
   quiet retries are spent; `refused`, any other error (a 403 after this person was removed from the Folder);
-  `dropped`, the browser's own error for a request the network dropped (Sentry LEAF-H).
+  `dropped`, the browser's own error for a request the network dropped (Sentry LEAF-H); `silent-signer`, the signer on
+  the device did not answer, so the relay was never asked (PEEKS-26).
 */
-type Failing = { as: 'busy' | 'refused' | 'dropped'; when: (filters: Filter[]) => boolean }
+type Failing = { as: 'busy' | 'refused' | 'dropped' | 'silent-signer'; when: (filters: Filter[]) => boolean }
 const relay = vi.hoisted(() => ({ events: [] as SignedEvent[], sent: [] as SignedEvent[], failing: null as Failing | null }))
 
 const matches = (f: Filter, e: SignedEvent) => {
@@ -39,6 +40,7 @@ vi.mock('../relay/bridge', () => ({
   query: async (filters: Filter[]) => {
     if (relay.failing?.when(filters)) {
       if (relay.failing.as === 'refused') throw new Error('403 restricted: not a member of this group')
+      if (relay.failing.as === 'silent-signer') throw Object.assign(new Error('Estiva ID did not answer. Try again.'), { name: 'SignerNoAnswer' })
       if (relay.failing.as === 'dropped') throw new TypeError('Failed to fetch')
       const { RelayBusyError } = await import('@estiva-app/protocol')
       throw new RelayBusyError(503)
@@ -209,6 +211,18 @@ describe('a busy relay (APP-9)', () => {
     await failingWhile({ as: 'refused', when: always }, () => result.current.reloadFolder(APIARY))
     expect(apiaryOf(result.current)).toMatchObject({ contents: null, failed: true })
     expect(groupsOf(result.current.folders, none)!.find((g) => g.id === APIARY)!.message).toBe('This could not be read. Reload to try again.')
+  })
+})
+
+describe('a signer on the device that does not answer (PEEKS-26)', () => {
+  it('keeps a team’s files and the tree as they were, since the relay was never asked', async () => {
+    relay.events = world()
+    const { result } = await loaded()
+    await failingWhile({ as: 'silent-signer', when: always }, () => result.current.reloadFolder(APIARY))
+    expect(statusOf(result.current, APIARY, addressOf(north))).toBe('swarming')
+    await failingWhile({ as: 'silent-signer', when: always }, () => result.current.reload())
+    expect(result.current.failed).toBe(false)
+    expect(statusOf(result.current, APIARY, addressOf(north))).toBe('swarming')
   })
 })
 
