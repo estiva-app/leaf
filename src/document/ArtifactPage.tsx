@@ -156,7 +156,9 @@ export function artifactParts(html: string): PageParts {
       const area = drawnArea()
       for (const id of passage.blocks) {
         const part = area && blockAt(area, id)
-        if (part) return part.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        if (!part) continue
+        part.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        return
       }
     },
   }

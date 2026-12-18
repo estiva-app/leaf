@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ArtifactPage, artifactParts } from './ArtifactPage'
 import { titleFrom } from './highlightWrites'
@@ -117,15 +117,20 @@ describe("Claude's marks on an Artifact (45633f3d)", () => {
 
   it('stays open when another mark opens beside it and when that mark closes, where a scroll answers with a Promise (Edge and Chrome 159; LFB-33)', () => {
     const scrolled: (string | null)[] = []
+    // jsdom has no scrollIntoView: it is given one for this test only.
     Object.assign(Element.prototype, {
       scrollIntoView(this: Element) {
         scrolled.push(this.getAttribute('data-block'))
         return Promise.resolve()
       },
     })
+    onTestFinished(() => {
+      cleanup()
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    })
     const { container, rerender } = render(<ArtifactPage html={MARKED} shown={['a00000000002']} />)
-    rerender(<ArtifactPage html={MARKED} shown={['a00000000005']} />)
-    rerender(<ArtifactPage html={MARKED} shown={null} />)
+    expect(() => rerender(<ArtifactPage html={MARKED} shown={['a00000000005']} />)).not.toThrow()
+    expect(() => rerender(<ArtifactPage html={MARKED} shown={null} />)).not.toThrow()
     expect(scrolled).toEqual(['a00000000002', 'a00000000005'])
     expect(areaOf(container).textContent).toContain('Share from the bar.')
   })
