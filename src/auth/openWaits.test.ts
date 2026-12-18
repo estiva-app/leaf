@@ -5,17 +5,16 @@
  * in, so a sign-in renewed during an open is Estiva ID's time, not Leaf's own work. Decrypts and the relay's requests
  * are in `src/relay/openWaits.test.ts`.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Loaded with the file, where no test's or hook's time runs: a cold load on a busy machine took over 5 s inside a test
+// (NOA-4) and over 60 s inside a `beforeAll` (LFB-26). The tally is read when a request is made, never on load.
+import { renew, whoAmI } from './estivaId'
 
 vi.mock('../config', () => ({ ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' } }))
 
 const ME = 'a'.repeat(64)
 const HOOK = Symbol.for('estiva.open-tally')
 const heard: string[] = []
-
-// Load the sign-in module once, outside the tests: a cold load under a busy machine took over 5 s, timed the first
-// test out, and its request then landed in the second test's record (NOA-4, 11 Dec). The module reads nothing on load.
-beforeAll(() => import('./estivaId'), 60_000)
 
 beforeEach(() => {
   localStorage.setItem(
@@ -40,14 +39,12 @@ afterEach(() => {
 describe("Leaf's sign-in requests in the page-open timing", () => {
   it('asking the directory who this is waits on Estiva ID until its answer is read', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => (heard.push('request'), Response.json({ displayName: 'QA-1' }))))
-    const { whoAmI } = await import('./estivaId')
     expect(await whoAmI()).toEqual({ name: 'QA-1', email: undefined })
     expect(heard).toEqual(['id waits', 'request', 'id answered'])
   })
 
   it("a renewal's token request waits on Estiva ID, and ends its wait when Estiva ID cannot be reached", async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (heard.push(`request ${new URL(url).pathname}`), Promise.reject(new TypeError('Failed to fetch')))))
-    const { renew } = await import('./estivaId')
     await renew().catch(() => undefined)
     expect(heard).toEqual(['id waits', 'request /token', 'id answered'])
   })
