@@ -238,8 +238,9 @@ describe('Leaf when the signer on the device says nothing', () => {
       render(<ToastProvider><FilePage file={null} loading /></ToastProvider>)
       const failed = nip44.decrypt('ciphertext').catch((error: unknown) => error)
       expect(screen.queryByText('Wait a moment…')).toBeNull()
-      // The signer answered earlier on this page, so it has 30 s before it counts as silent.
-      await act(() => vi.advanceTimersByTimeAsync(30_000))
+      // 30 s at most before it counts as silent: less on a page it never answered on, as when this test runs alone.
+      let waited = 0
+      while (!screen.queryByText('Wait a moment…') && waited++ < 30) await act(() => vi.advanceTimersByTimeAsync(1_000))
       expect(screen.getByText('Wait a moment…')).toBeTruthy()
       await act(() => vi.advanceTimersByTimeAsync(60_000))
       expect(await failed).toMatchObject({ name: 'SignerNoAnswer' })
