@@ -61,19 +61,37 @@ function storage(): Storage | null {
 /** Set by an ending, so the places it unmounts keep what it held (see {@link useHeldTyping}). */
 let ending = false
 
-/** Set by a sign-out from this tab: the page it then leaves keeps nothing. */
-let signedOut = false
+/** When a tab last signed out, so another tab can tell a sign-out from a refused renewal: both clear the token. */
+export const SIGNED_OUT_KEY = 'leaf.estiva-id.signed-out'
+
+/** When this page loaded: a sign-out after it is this page's. */
+const loadedAt = Date.now()
+
+/**
+ * Whether a tab signed out since this page loaded, this one included. Not "in the last few seconds":
+ * a frozen background tab hears the token go long after, and its typing must not
+ * be held past a sign-out.
+ */
+export function signedOutSinceLoad(): boolean {
+  try {
+    return Number(localStorage.getItem(SIGNED_OUT_KEY) ?? 0) >= loadedAt
+  } catch {
+    return false
+  }
+}
 
 /**
  * Keep `text` under `key` now, sign-in ended or not: a page's words as its tab closes (`document/keptText.ts`). Read,
- * released and wiped as what an ending holds is.
+ * released and wiped as what an ending holds is. Whether it is kept: not past a sign-out in any tab, nor with a full quota or blocked storage.
  */
-export function keepText(key: string, text: string): void {
-  if (!person || signedOut) return
+export function keepText(key: string, text: string): boolean {
+  const store = storage()
+  if (!person || !store || signedOutSinceLoad()) return false
   try {
-    storage()?.setItem(storageKey(person, key), JSON.stringify({ text, at: Date.now() }))
+    store.setItem(storageKey(person, key), JSON.stringify({ text, at: Date.now() }))
+    return true
   } catch {
-    // A full quota or blocked storage: the words are as lost as they were before.
+    return false
   }
 }
 
@@ -144,7 +162,6 @@ export function releaseHeld(key: string): void {
 
 /** Signing out: nothing typed stays on the device. */
 export function forgetHeldTyping(): void {
-  signedOut = true
   const store = storage()
   if (!store) return
   try {

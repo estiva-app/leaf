@@ -27,9 +27,8 @@ afterEach(() => vi.unstubAllGlobals())
 const writing = (content: string) => ({ kind: 1111, created_at: 1, tags: [], content, pubkey: ME })
 
 /** A browser with its 64 KB for requests that outlive the tab. `sent` is each request: its path, and whether it outlives it. */
-function browser() {
+function browser(held = 0) {
   const sent: [string, boolean][] = []
-  let held = 0
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body?: string; keepalive?: boolean }) => {
     const size = init.keepalive ? new Blob([init.body ?? '']).size : 0
     if (held + size > 65_536) throw new TypeError('Failed to fetch')
@@ -54,6 +53,12 @@ it('a text longer than the browser allows is still saved', async () => {
   const sent = browser()
   // Three bytes a letter: counted as the browser counts them, not as letters.
   expect((await publish(writing('語'.repeat(22_000)))).ok).toBe(true)
+  expect(sent).toEqual([['/events', false]])
+})
+
+it('a write is still saved when the page’s other requests leave it no room', async () => {
+  const sent = browser(40_000)
+  expect((await publish(writing('x'.repeat(30_000)))).ok).toBe(true)
   expect(sent).toEqual([['/events', false]])
 })
 

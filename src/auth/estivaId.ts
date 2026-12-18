@@ -2,7 +2,7 @@ import { createEstivaId, type Renewal, type ShellReason, type StoredToken } from
 import { waitingOn } from '@estiva-app/platform'
 import { ID_CONFIG } from '../config'
 import { forgetLinkMemory } from '../document/linkMemory'
-import { forgetHeldTyping, holdTyping, holdTypingFor } from './heldTyping'
+import { SIGNED_OUT_KEY, forgetHeldTyping, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
 
 /**
  * Signing in with Estiva ID, the way Ship does: `@estiva-app/identity` holds the
@@ -17,25 +17,6 @@ import { forgetHeldTyping, holdTyping, holdTypingFor } from './heldTyping'
  */
 const KEY_PREFIX = 'leaf.estiva-id'
 const TOKEN_KEY = `${KEY_PREFIX}.token`
-/** When a tab last signed out, so another tab can tell a sign-out from a refused renewal: both clear the token. */
-const SIGNED_OUT_KEY = `${KEY_PREFIX}.signed-out`
-
-/** When this page loaded: a sign-out after it is this page's. */
-const loadedAt = Date.now()
-
-/**
- * Whether a tab signed out since this page loaded. Not "in the last few seconds":
- * a frozen background tab hears the token go long after, and its typing must not
- * be held past a sign-out.
- */
-function signedOutSinceLoad(): boolean {
-  try {
-    return Number(localStorage.getItem(SIGNED_OUT_KEY) ?? 0) >= loadedAt
-  } catch {
-    return false
-  }
-}
-
 const client = ID_CONFIG
   ? createEstivaId({
       base: ID_CONFIG.base,

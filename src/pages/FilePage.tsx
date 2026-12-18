@@ -248,7 +248,8 @@ function DocumentView({
   useEffect(() => {
     named.current = title
   }, [title])
-  const leftUnsaved = useCallback(() => showToast({ label: `Your last changes to ${named.current} were not saved.`, type: 'error', failure: 'not-saved' }), [showToast])
+  // The words are kept on this device (`keptText.ts`): the page opens with them, and saves them then.
+  const leftUnsaved = useCallback(() => showToast({ label: `Couldn't save ${named.current}. Open it again to retry.`, type: 'error', failure: 'not-saved' }), [showToast])
   async function rename(value: string): Promise<boolean> {
     const next = value.trim()
     if (!next || next === title) return true

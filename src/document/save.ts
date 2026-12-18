@@ -15,7 +15,7 @@ import {
   type ForeignObject,
   type WriteChangeResult,
 } from '@estiva-app/interop'
-import { KIND, addrToNaddr, addressToPointer, attachmentsInDocument, changeTypeTags, imetaTag, parseProfile, textAsksOf, toNostrSeconds, type PublishResult, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
+import { KIND, addrToNaddr, addressToPointer, attachmentsInDocument, changeTypeTags, imetaTag, mergeTexts, parseProfile, textAsksOf, toNostrSeconds, type PublishResult, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, personOfFrom, type FileText, type PersonOf } from '@estiva-app/conversation'
 import type { DocumentAsks } from '@estiva-app/ui/editor'
 import { changeWriter, publish, query as relayQuery, viewerPubkey } from '../relay/bridge'
@@ -51,6 +51,11 @@ export async function readDocument(naddr: string): Promise<ForeignObject | null>
   const file = await resolveForeignObject(naddr, query, people.viaRelay(query), 0, manifests, { archivedWith: true })
   if (file) noteRead(file)
   return file
+}
+
+/** Whether the relay still answers this file to the person, however it would be drawn. Throws when it cannot be asked. */
+export async function stillReadable(address: string): Promise<boolean> {
+  return (await openFile(query, pointerOf(address), { text: false })) !== undefined
 }
 
 /** Several files read as {@link readDocument} reads one, in one request: keyed by the `naddr` given. */
@@ -110,6 +115,65 @@ export function textChangeOf(address: string, text: string): string | undefined 
 export function noteTextChange(address: string, text: string, change: string): void {
   const { texts } = heldOf(address)
   if (!texts.has(text)) texts.set(text, change)
+}
+
+/** A text as this tab sent it, not yet answered: the event that carried it, and the text it was edited from. */
+export interface SentText {
+  id: string
+  from: string
+  value: string
+  format?: string
+}
+
+/** Hear each text as it is signed, before it goes out: the tab may close before the answer (`keptText.ts`). */
+let textSent: (address: string, sent: SentText) => void = () => {}
+export function onTextSent(listener: typeof textSent): void {
+  textSent = listener
+}
+
+/** A text an earlier tab sent and closed on, per file: whether it landed is asked before its words are saved again. */
+const unheard = new Map<string, SentText>()
+export function noteUnheard(address: string, sent: SentText | undefined): void {
+  if (sent) unheard.set(address, sent)
+  else unheard.delete(address)
+}
+
+/**
+ * What to save of `text`, when the tab it was typed in closed on a save of it. That save landed: whatever the page holds
+ * now came after it, so it is saved as edited from what landed, or not at all when that is the whole of it (`now`, the
+ * page's text). Words deleted since stay deleted, and nobody is asked about their own save.
+ */
+async function afterUnheard(
+  address: string,
+  text: FileText & { content: string },
+  editedFrom: FileText,
+): Promise<{ text: FileText & { content: string }; editedFrom: FileText } | { now: string }> {
+  const sent = unheard.get(address)
+  if (!sent || sent.from !== editedFrom.content) return { text, editedFrom }
+  const landed = (await query([{ ids: [sent.id] }])).find((event) => event.id === sent.id)
+  const landedText = landed && textOf(landed)
+  if (landedText) {
+    const one = heldOf(address)
+    if (text.content === sent.value) {
+      const current = (await openFile(query, pointerOf(address), { text: true }))?.fields[TEXT_FIELD]?.event
+      const now = current && textOf(current)
+      if (!now) throw new Error('its text could not be read')
+      one.texts.set(now.value, current.id)
+      unheard.delete(address)
+      return { now: now.value }
+    }
+    // It may have landed merged onto someone's change: what was typed after it is put onto what it became.
+    const typed = { value: text.content, ...(text.format ? { format: text.format } : {}) }
+    const merge = mergeTexts({ value: sent.value, ...(sent.format ? { format: sent.format } : {}) }, landedText, typed)
+    if (!merge.asks) {
+      one.texts.set(landedText.value, sent.id)
+      unheard.delete(address)
+      const asText = (one: { value: string; format?: string }) => ({ content: one.value, ...(one.format ? { format: one.format } : {}) })
+      return { text: asText(merge.merged), editedFrom: asText(landedText) }
+    }
+  }
+  unheard.delete(address)
+  return { text, editedFrom }
 }
 
 /**
@@ -337,6 +401,7 @@ async function writeInOrder(
   contentFormat?: string,
   base?: { value: string; format?: string },
   stage?: StageTag,
+  onSigned?: (id: string) => void,
 ): Promise<WriteChangeResult> {
   const pointer = pointerOf(file.address)
   try {
@@ -349,7 +414,11 @@ async function writeInOrder(
       prev,
       ...(base ? { base } : {}),
       build: (input) => buildChange(pubkey, input.createdAtMs, { target: file.address, field, value: input.value, folder: file.folder, contentFormat: input.format, prev: input.prev, stage }),
-      sign: changeWriter.sign,
+      sign: async (event) => {
+        const signed = await changeWriter.sign(event)
+        onSigned?.(signed.id)
+        return signed
+      },
       publish: changeWriter.publish,
       query,
       current: async (asked) => (await openFile(query, pointer, { text: asked === TEXT_FIELD }))?.fields[asked]?.event,
@@ -428,7 +497,9 @@ async function saveTextInOrder(
   const prev = from === undefined ? undefined : one.texts.get(from)
   if (!prev) return { ok: false, reason: 'Someone changed it while you were editing. Copy your text, then reload.' }
   const base = { value: from ?? '', ...(editedFrom.format ? { format: editedFrom.format } : {}) }
-  const result = await writeInOrder(pubkey, file, TEXT_FIELD, text.content, prev, text.format)
+  const result = await writeInOrder(pubkey, file, TEXT_FIELD, text.content, prev, text.format, undefined, undefined, (id) =>
+    textSent(file.address, { id, from: base.value, value: text.content, ...(text.format ? { format: text.format } : {}) }),
+  )
   if (result.ok) {
     // What the relay now holds: mine, or mine merged onto theirs — the text the editor is handed back next.
     const kept = 'event' in result ? textOf(result.event)?.value : textOf(result.mergedOnto)?.value
@@ -536,12 +607,27 @@ async function personOfKeys(keys: readonly string[]): Promise<PersonOf> {
  */
 export async function saveText(
   file: Writable,
-  saved: FileText & { content: string },
-  editedFrom: FileText,
+  typed: FileText & { content: string },
+  typedOver: FileText,
   unadded: readonly string[] = [],
 ): Promise<{ ok: true; refused: string[] } | { ok: false; reason: string; asks?: DocumentAsks }> {
   const pubkey = viewerPubkey()
   const { address, folder } = file
+  let saved = typed
+  let editedFrom = typedOver
+  if (address && unheard.has(address)) {
+    try {
+      const after = await afterUnheard(address, typed, typedOver)
+      // Nothing to save and nothing to choose: the editor takes the text as it is now.
+      if ('now' in after) return { ok: false, reason: 'asks', asks: { value: after.now, theirs: after.now, mine: typed.content, blocks: [] } }
+      saved = after.text
+      editedFrom = after.editedFrom
+    } catch (error) {
+      // Whether it landed is not known, so it is not sent again yet.
+      console.warn('[relay] save refused', error)
+      return { ok: false, reason: 'Could not save. Try again in a moment. Your text is still here.' }
+    }
+  }
   const writing = pubkey && address && folder && isFileKind(address) ? saveTextInOrder(pubkey, { ...file, address, folder }, saved, editedFrom) : saveField(file, 'description', saved.content, saved.format, editedFrom)
   if (address) {
     const landed = writing.catch(() => null).then(() => {

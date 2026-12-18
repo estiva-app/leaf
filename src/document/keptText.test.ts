@@ -136,6 +136,47 @@ it('are not sent twice when the save had reached the relay after all', async () 
   expect(Object.keys(localStorage)).toEqual([])
 })
 
+/** A tab that sent the save of `typed`, which landed, and closed before the answer; then `later` was typed, if any. */
+async function closedOnALandedSave(typed: string, from: string, later?: string) {
+  const { addrToNaddr } = await import('@estiva-app/protocol')
+  const first = await tab()
+  const file = (await first.readDocument(addrToNaddr(ADDRESS)))!
+  const store = first.keptTexts(codec)
+  const key = first.textHoldKey(ADDRESS)
+  store.keep(key, { doc: asTyped(typed), from })
+  const value = codec.write(JSON.parse(asTyped(typed))).value
+  expect(await first.saveText(file, { content: value, format: BLOCK_DOCUMENT_FORMAT }, { content: from, format: BLOCK_DOCUMENT_FORMAT })).toMatchObject({ ok: true })
+  // Never heard, so never let go of.
+  if (later) store.keep(key, { doc: asTyped(later), from })
+  sent = []
+}
+
+it('deleted by someone after that save landed stay deleted', async () => {
+  const from = tag(change('description', text(['p1', 'First line'])), 'value')!
+  await closedOnALandedSave(text(['p1', 'First line'], ['p2', 'A secret']), from)
+  change('description', text(['p1', 'First line']), newestText()!.id)
+  await (await tab()).sendKeptTexts()
+  expect(sent).toEqual([])
+  expect(tag(newestText()!, 'value')).not.toContain('A secret')
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+it('typed after a save that landed are saved onto it, not asked about', async () => {
+  const from = tag(change('description', text(['p1', 'First line'])), 'value')!
+  await closedOnALandedSave(text(['p1', 'First line'], ['p2', 'One']), from, text(['p1', 'First line'], ['p2', 'One two']))
+  await (await tab()).sendKeptTexts()
+  expect(tag(newestText()!, 'value')).toContain('One two')
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+it('go from the device once the page is no longer theirs to read', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
+  events = events.filter((e) => e.kind !== KIND.DOCUMENT && e.kind !== 1851)
+  await (await tab()).sendKeptTexts()
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
 it('are not sent to a page archived since, and stay for when it is unarchived', async () => {
   const before = change('description', text(['p1', 'First line']))
   await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
@@ -155,6 +196,28 @@ it('are left to the page’s own editor when Leaf opens on that page', async () 
   expect(opened.keptTexts(codec).read(opened.textHoldKey(ADDRESS))?.from).toBe(tag(before, 'value'))
 })
 
+it('outlive another tab of the same page saving its own', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const from = tag(before, 'value')!
+  await closedOn(text(['p1', 'First line and more']), from)
+  // A second tab of the page, open all along, keeps its own words as its save starts and lets go of them once saved.
+  const other = await tab()
+  const key = other.textHoldKey(ADDRESS)
+  other.keptTexts(codec).keep(key, { doc: asTyped(text(['p1', 'First line'], ['p2', 'From the other tab'])), from })
+  other.keptTexts(codec).release(key)
+  await (await tab()).sendKeptTexts()
+  expect(tag(newestText()!, 'value')).toContain('First line and more')
+})
+
+it('of one page that cannot be read do not hold back another page’s', async () => {
+  const before = change('description', text(['p1', 'First line']))
+  const first = await tab()
+  first.keptTexts(codec).keep(first.textHoldKey('not an address'), { doc: asTyped(text(['p1', 'Lost'])), from: '' })
+  await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
+  await (await tab()).sendKeptTexts()
+  expect(tag(newestText()!, 'value')).toContain('First line and more')
+})
+
 it('are never saved as somebody else who signs in next on this device', async () => {
   const before = change('description', text(['p1', 'First line']))
   await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
@@ -163,9 +226,10 @@ it('are never saved as somebody else who signs in next on this device', async ()
   expect(Object.keys(localStorage)).toEqual([])
 })
 
-it('do not come back onto the device as the page leaves for a sign-out', async () => {
+it('do not come back onto the device after a sign-out, in this tab or another that has not heard of it', async () => {
   const { held, keptTexts, textHoldKey } = await tab()
   held.forgetHeldTyping()
+  localStorage.setItem(held.SIGNED_OUT_KEY, String(Date.now()))
   keptTexts(codec).keep(textHoldKey(ADDRESS), { doc: asTyped(text(['p1', 'Secret'])), from: '' })
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(Object.keys(localStorage)).toEqual([held.SIGNED_OUT_KEY])
 })

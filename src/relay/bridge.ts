@@ -69,7 +69,8 @@ const hearingBusy: FetchLike = async (url, init) => {
   let response: Response
   let text: string
   try {
-    response = await fetch(url, outlives ? { ...init, keepalive: true } : init)
+    // The 64 KB is the whole page's: with other requests in it, a write refused for room goes once more as before.
+    response = await (outlives ? fetch(url, { ...init, keepalive: true }).catch(() => fetch(url, init)) : fetch(url, init))
     text = await response.text()
   } finally {
     waited()
