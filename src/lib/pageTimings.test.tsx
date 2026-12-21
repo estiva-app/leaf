@@ -31,6 +31,8 @@ const DOC = '/document/plantedslug-board-offsite-70a66624-a6d2-4ce9-968f-e5adc23
 const OTHER_DOC = '/document/plantedslug-two-9c69f247-be6a-4ae7-9703-71cb971f5f93'
 
 let requests: Array<{ url: string; body: string }>
+/** What the page load of each test's tab sent, before the test's own moves. */
+let pageLoad: Array<Record<string, unknown>>
 let stopTimings: () => void
 
 /** MutationObserver callbacks and the token read are microtasks. */
@@ -85,6 +87,7 @@ beforeEach(async () => {
   // This load drew no placeholder: it goes out as such, and the test starts clean.
   vi.advanceTimersByTime(5000)
   await flush()
+  pageLoad = bodies()
   requests = []
 })
 
@@ -102,10 +105,14 @@ describe('Leaf page-open timings', () => {
     expect(bodies()).toEqual([
       { release: expect.any(String), screen: 'document', how: 'in-app', waitMs: 700, ready: 'placeholder-gone', ...onlyWork(700) },
     ])
-    // Leaf keeps no copy on the device: it never says whether anything was kept.
+    // A move inside the app keeps what the page already has: it says nothing about what was kept.
     expect(bodies()[0]).not.toHaveProperty('kept')
     expect(requests[0]?.url).toBe('https://id.estiva.app/timing')
     expect(requests[0]?.body).not.toMatch(/planted|offsite|9c69f247/)
+  })
+
+  it('a page load says nothing was kept in this browser, since Leaf keeps no copy yet, so its reopens can be told apart once it does', () => {
+    expect(pageLoad).toEqual([expect.objectContaining({ screen: 'document', how: 'new-tab', kept: false })])
   })
 
   it('times Home opened by a link', async () => {

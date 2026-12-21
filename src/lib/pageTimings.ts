@@ -22,10 +22,12 @@ export const pageTimer = createPageTimer({
   screen: () => screenOf(window.location.pathname),
   screens: SCREENS,
   page: browserPage(window),
-  // Where the wait went: sign-in, code, Estiva ID and the relay with their counts, and Leaf's own work. Leaf keeps no
-  // copy on the device, so it has no copy step and never says whether anything was kept.
+  // Where the wait went: sign-in, code, Estiva ID and the relay with their counts, and Leaf's own work; and whether the
+  // browser had anything kept. Leaf keeps no copy on the device yet ("Leaf opens instantly" gives it one), so every
+  // page load says nothing was kept: Sentry then tells its first opens from its reopens once it keeps one.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
-  tally: {},
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/leaf-keeps-its-own-copy-as-ship-does-and-a-document-shown-from-it-can-be-typed-in-at-once.md
+  tally: { kept: () => false },
 })
 
 /** Times this page load, then every page opened in place: a link, back or forward. Returns the way to stop. */
