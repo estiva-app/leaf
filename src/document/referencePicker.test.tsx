@@ -4,18 +4,19 @@ import type { Editor } from '@tiptap/react'
 import type { ReferenceCandidate } from '@estiva-app/conversation'
 import type { ForeignObject, TopicsRead } from '@estiva-app/interop'
 
-vi.mock('../relay/bridge', () => ({ query: vi.fn(async () => []), publish: vi.fn(), viewerPubkey: () => null }))
+vi.mock('../relay/bridge', () => ({ query: vi.fn(async () => []), queryAll: vi.fn(async () => []), publish: vi.fn(), viewerPubkey: () => rows.me }))
 
 /*
   The rows interop builds from a Folder's files and from relay search, given
   here: interop's own tests hold how a summary and an issue's caption are read
   off a file. What Leaf is tested for is what `[` shows and what a pick saves.
 */
-const rows = vi.hoisted(() => ({ folder: [] as ReferenceCandidate[], search: [] as ReferenceCandidate[], topics: [] as ReferenceCandidate[] }))
+const rows = vi.hoisted(() => ({ folder: [] as ReferenceCandidate[], search: [] as ReferenceCandidate[], topics: [] as ReferenceCandidate[], me: null as string | null, readTopics: async (): Promise<unknown> => ({ topics: [] }) }))
 vi.mock('@estiva-app/interop', async (original) => ({
   ...(await original<typeof import('@estiva-app/interop')>()),
   // A Folder's files are its first tier; every topic you can open is offered with the search's.
   fileCandidates: vi.fn(async (files: { archived?: object }[], tier: number) => (tier === 2 ? rows.topics.slice(0, files.length) : rows.folder)),
+  readTopics: () => rows.readTopics(),
   searchFileReferences: vi.fn(async (text: string) => rows.search.filter((r) => r.title.toLowerCase().includes(text.toLowerCase()))),
 }))
 
@@ -38,7 +39,9 @@ afterEach(() => {
   rows.folder = []
   rows.search = []
   rows.topics = []
+  rows.me = null
   resetTopicChoicesForTests()
+  vi.useRealTimers()
 })
 
 type EditorBox = HTMLElement & { editor: Editor }
@@ -153,6 +156,42 @@ describe('[ on a Leaf page', () => {
     const hash = (name: string) => screen.getByRole('option', { name: new RegExp(name) }).querySelector('.tabler-icon-hash')
     expect(hash('Wombat bugs')).not.toBeNull()
     expect(hash('Wombat launch')).toBeNull()
+  })
+
+  describe('topics the tab read a while ago', () => {
+    const bugs = file('bugs', 'Wombat bugs', { id: `30840:${'b'.repeat(64)}:bugs`, type: 'topic', kind: 30840, tier: 2 })
+    const read = (object: object) => ({ me: 'c'.repeat(64), topics: [{ address: bugs.id, folder: 'f', space: true, object }], membership: {} }) as unknown as TopicsRead
+    const typeWombat = async (word: string) => {
+      const box = await ready()
+      type(box, '[')
+      await act(async () => {})
+      type(box, word)
+    }
+    const names = async () => (await options()).map((text) => text.replace(/\s*↩.*$/, ''))
+
+    it('finds one by the name it was given since (PEE-118)', async () => {
+      rows.topics = [bugs]
+      rows.search = [{ ...bugs, title: 'Quagga defects' }, file('other', 'Quagga other')]
+      await heldTopics.reload(async () => read({}))
+      render(<Page folder={[]} />)
+      await typeWombat('quagga')
+      await waitFor(async () => expect((await names()).join()).toContain('Quagga defects'))
+    })
+
+    it.each([
+      ['archived since', async () => read({ archived: { at: 1 } })],
+      ['in a workspace that removed you', async () => Promise.reject(new Error('query failed: relay_membership_required'))],
+    ])('does not offer one %s (PEE-118)', async (_when, readTopics) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      rows.topics = [bugs]
+      await heldTopics.reload(async () => read({}))
+      vi.setSystemTime(Date.now() + 6 * 60_000)
+      rows.me = 'c'.repeat(64)
+      rows.readTopics = readTopics
+      render(<Page folder={[]} />)
+      await typeWombat('wombat')
+      await waitFor(async () => expect((await names()).join()).not.toContain('Wombat bugs'))
+    })
   })
 
   it('a pick saves the file as a nostr: reference in the page', async () => {

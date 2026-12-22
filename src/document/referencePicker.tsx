@@ -26,7 +26,7 @@ import type { CaptionedItem, ReferenceTriggerOptions } from '@estiva-app/ui/edit
 import { projections as manifests } from '../relay/manifests'
 import { links } from '../comments/links'
 import { linkedKindOf } from './linked'
-import { heldTopics, loadTopics } from './fileTopics'
+import { heldTopics, topicsForList } from './fileTopics'
 import { isKnownSpace } from '../topics/topicLinks'
 import { query, queryWithMatches } from '../relay/bridge'
 import { searchedKinds, searchedNamedTypes } from '../relay/fileReads'
@@ -70,11 +70,16 @@ const search = referenceSearch({
 let topicFiles: ReferenceCandidate[] = []
 let topicsFrom: TopicsRead | undefined
 
-/** Builds their rows from the read the tab holds, once per read. */
+/** Builds their rows from the read the tab holds, once per read; none are left once access has ended. */
 function offerTopics(): void {
-  const read = heldTopics.snapshot().value
-  if (!read || read === topicsFrom) return
+  const read = topicsForList.now()
+  if (read ? read === topicsFrom : !topicFiles.length) return
   topicsFrom = read
+  if (!read) {
+    topicFiles = []
+    notify()
+    return
+  }
   const open = read.topics.map((topic) => topic.object).filter((file) => !isArchived(file))
   // The search tier: offered once something is typed, as relay search's own answers are.
   fileCandidates(open, FILE_TIER.search, query, { cache: manifests })
@@ -106,9 +111,9 @@ export function subscribeReferences(listener: () => void): () => void {
   listeners.add(listener)
   const unsubscribe = search.subscribe(listener)
   const unlinked = links.changed(listener)
-  // Every topic is asked for when the list opens, never by a page's load, and read only when the tab holds none.
+  // Every topic is asked for when the list opens, never by a page's load.
   const untopics = heldTopics.subscribe(offerTopics)
-  void heldTopics.ensure(loadTopics)
+  topicsForList.ask()
   offerTopics()
   return () => {
     listeners.delete(listener)
@@ -147,7 +152,8 @@ export function referenceSections(typed: string): ReferenceSection[] {
 function rankedFiles(typed: string, messages: readonly ReferenceCandidate[]) {
   return rankReferences({
     messages,
-    files: [...folderFiles, ...topicFiles, ...search.hits(typed)],
+    // Search before the topics held: its answer has the title a topic was renamed to since.
+    files: [...folderFiles, ...search.hits(typed), ...topicFiles],
     query: typed,
     ownKinds: [KIND.DOCUMENT],
     exclude: leftOut(typed),
