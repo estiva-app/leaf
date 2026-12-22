@@ -27,6 +27,11 @@ vi.mock('../auth/deviceKeys', () => ({
   signOnDevice: async (event: UnsignedEvent) => ({ ...event, id: `5${String(++session.signs).padStart(63, '0')}`, sig: 's'.repeat(128) }),
 }))
 
+// Loaded with the file, where no test's time runs: on a busy machine the first load outlasts a test's five seconds.
+import '../auth/heldTyping'
+import './keptText'
+import './save'
+
 const FOLDER = '05ed05b2-0687-4be9-a096-7ab21d79fad4'
 const PAGE = '00000000-0000-4000-8000-000000000041'
 const ADDRESS = `${KIND.DOCUMENT}:${ME}:${PAGE}`

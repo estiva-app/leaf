@@ -12,12 +12,13 @@ vi.mock('../config', () => ({
   APP_TITLE: 'Leaf',
   RELAY_URL: 'https://estiva.estiva.app',
 }))
-const device = vi.hoisted(() => ({ decrypts: 0 }))
+const device = vi.hoisted(() => ({ decrypts: 0, answers: Promise.resolve() }))
 vi.mock('../auth/deviceKeys', () => ({
   bindLegacySign: () => {},
   signOnDevice: async (event: object, _token: string, pubkey: string) => ({ ...event, pubkey, id: 'e'.repeat(64), sig: 's'.repeat(128) }),
   decryptOnDevice: async (ciphertext: string) => {
     device.decrypts += 1
+    await device.answers
     return `read ${ciphertext}`
   },
   encryptOnDevice: async (plaintext: string) => `sealed ${plaintext}`,
@@ -67,6 +68,7 @@ beforeEach(() => {
   window.history.replaceState({}, '', '/')
   disk = memorySnapshotStorage()
   device.decrypts = 0
+  device.answers = Promise.resolve()
   answer = async () => new Response(JSON.stringify([PAGE]))
   renewal = () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (new URL(url).origin === 'https://id.estiva.app' ? renewal() : answer())))
@@ -139,6 +141,13 @@ it('opened with no sign-in, or one Estiva ID will not renew, it is wiped before 
   expect(onDisk()).toBe('[]')
 })
 
+it('opened with a sign-in that ran out and cannot be renewed, it is wiped as the tab leaves for Estiva ID', async () => {
+  await tabWithAPage()
+  localStorage.setItem(TOKEN, JSON.stringify({ accessToken: 'token of a', pubkey: QA1, expiresAt: Date.now() - 1 }))
+  expect(await (await openTab()).boot.bootAuth()).toEqual({ kind: 'leaving' })
+  expect(onDisk()).toBe('[]')
+})
+
 it('a sign-in Leaf can still use keeps it at the open', async () => {
   await tabWithAPage()
   expect(await (await openTab()).boot.bootAuth()).toEqual({ kind: 'app' })
@@ -187,4 +196,25 @@ it('read marks already read on this device are not asked of the signer again on 
   await vi.advanceTimersByTimeAsync(0)
   expect(await again.nip44.decrypt('sealed marks')).toBe('read sealed marks')
   expect(device.decrypts).toBe(1)
+})
+
+it('read marks still being decrypted for one person are never kept for the next, who signed in meanwhile', async () => {
+  const marks = { ...PAGE, id: '2'.repeat(64), kind: 30078, pubkey: QA2, tags: [['d', 'estiva:muted:v1']], content: 'sealed marks' }
+  answer = async () => new Response(JSON.stringify([marks]))
+  signIn(QA1)
+  const { bridge, copy, nip44 } = await openTab()
+  expect(bridge.viewerPubkey()).toBe(QA1)
+  let land = () => {}
+  device.answers = new Promise((resolve) => (land = resolve))
+  const late = nip44.decrypt('sealed marks')
+  await vi.advanceTimersByTimeAsync(100)
+  signIn(QA2)
+  const read = bridge.query([{ kinds: [30078], authors: [QA2] }])
+  await saved()
+  await read
+  land()
+  expect(await late).toBe('read sealed marks')
+  await saved()
+  expect(copy.plaintextFromCopy('sealed marks')).toBeUndefined()
+  expect(onDisk()).not.toContain('read sealed marks')
 })
