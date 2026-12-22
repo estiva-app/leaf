@@ -69,7 +69,7 @@ beforeEach(() => {
   device.decrypts = 0
   answer = async () => new Response(JSON.stringify([PAGE]))
   renewal = () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).startsWith('https://id.estiva.app') ? renewal() : answer())))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (new URL(url).origin === 'https://id.estiva.app' ? renewal() : answer())))
 })
 afterEach(() => {
   vi.unstubAllGlobals()
