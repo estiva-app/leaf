@@ -1,5 +1,6 @@
 import { createEstivaId, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
 import { waitingOn } from '@estiva-app/platform'
+import { forgetHeldSends, leavingToSignIn } from '@estiva-app/ui'
 import { ID_CONFIG } from '../config'
 import { forgetLinkMemory } from '../document/linkMemory'
 import { SIGNED_OUT_KEY, forgetHeldTyping, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
@@ -33,6 +34,9 @@ const client = ID_CONFIG
           } catch {
             // A timer that fails only loses this one timing.
           }
+        // To sign in, a comment sent and not yet signed goes out once the tab is back (PEEKS-18); a sign-out forgets it.
+        if (new URL(url).pathname.startsWith('/logout')) forgetHeldSends()
+        else leavingToSignIn()
         window.location.assign(url)
       },
       // A token request (the sign-in's code, a renewal) is a wait on Estiva ID in the page-open timing, until its answer.

@@ -412,6 +412,7 @@ function Box({
         referenceView={PageLink}
         insert={INSERT}
         draft={edit ? undefined : draft}
+        sendKey={edit || !viewerPubkey() ? undefined : `${viewerPubkey()}:${draftKey}`}
         edit={edit}
         extensions={extensions}
         upload={upload}
