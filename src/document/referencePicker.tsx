@@ -5,8 +5,10 @@
  * template.
  *
  * - **This Folder's files**, the listing the tree already read, then, once you
- *   type, **relay search**. Leaf keeps no read markers, so there is no
- *   recently-read tier. The page you are on is never offered.
+ *   type, **every topic and initiative you can open**, by its title, and
+ *   **relay search** (PEE-118). Leaf keeps no read markers, so there is no
+ *   recently-read tier. The page you are on is offered once its name
+ *   is typed.
  * - A file's summary is the row's second line, and an issue's `ref · project`
  *   moves up beside its title; a file with none keeps today's row.
  *
@@ -15,14 +17,17 @@
  * landing tells the open list to draw again ({@link subscribeReferences}).
  */
 import { useEffect } from 'react'
+import { IconHash } from '@tabler/icons-react'
 import { FILE_TIER, KIND_COMMENT, MESSAGE_TIER, messageCandidate, rankReferences, referenceSearch, referenceSectionsOf, type ReferenceCandidate } from '@estiva-app/conversation'
-import { fileCandidates, searchFileReferences, type ForeignObject } from '@estiva-app/interop'
+import { fileCandidates, isArchived, searchFileReferences, type ForeignObject, type TopicsRead } from '@estiva-app/interop'
 import { KIND } from '@estiva-app/protocol'
 import { LinkedIcon } from '@estiva-app/ui'
 import type { CaptionedItem, ReferenceTriggerOptions } from '@estiva-app/ui/editor'
 import { projections as manifests } from '../relay/manifests'
 import { links } from '../comments/links'
 import { linkedKindOf } from './linked'
+import { heldTopics, loadTopics } from './fileTopics'
+import { isKnownSpace } from '../topics/topicLinks'
 import { query, queryWithMatches } from '../relay/bridge'
 import { searchedKinds, searchedNamedTypes } from '../relay/fileReads'
 
@@ -46,6 +51,8 @@ function folderRows(folder: readonly ForeignObject[]): Promise<ReferenceCandidat
 
 let folderFiles: ReferenceCandidate[] = []
 let openFile: string | null = null
+/** The file you are in is left out until its name is typed: its messages are listed already (Miky, 3 Oct and 22 Dec, PEE-119). */
+const leftOut = (typed: string): string[] => (openFile && !typed.trim() ? [openFile] : [])
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
 
@@ -58,6 +65,28 @@ const search = referenceSearch({
     return searchFileReferences(text, query, { cache: manifests, ...(kinds.length ? { byFields: { kinds, types, query: queryWithMatches } } : {}) })
   },
 })
+
+/** Every topic and initiative you can open, whoever made it, and the read they are from (PEE-118). */
+let topicFiles: ReferenceCandidate[] = []
+let topicsFrom: TopicsRead | undefined
+
+/** Builds their rows from the read the tab holds, once per read. */
+function offerTopics(): void {
+  const read = heldTopics.snapshot().value
+  if (!read || read === topicsFrom) return
+  topicsFrom = read
+  const open = read.topics.map((topic) => topic.object).filter((file) => !isArchived(file))
+  // The search tier: offered once something is typed, as relay search's own answers are.
+  fileCandidates(open, FILE_TIER.search, query, { cache: manifests })
+    .then((rows) => {
+      if (topicsFrom !== read) return
+      topicFiles = rows
+      notify()
+    })
+    .catch(() => {
+      if (topicsFrom === read) topicsFrom = undefined
+    })
+}
 
 /** Files from every app for what was typed, ranked as `[` ranks them: ⌘K's file search (KIN-5). Asks the relay once typing pauses. */
 export function fileHits(typed: string): readonly ReferenceCandidate[] {
@@ -77,10 +106,15 @@ export function subscribeReferences(listener: () => void): () => void {
   listeners.add(listener)
   const unsubscribe = search.subscribe(listener)
   const unlinked = links.changed(listener)
+  // Every topic is asked for when the list opens, never by a page's load, and read only when the tab holds none.
+  const untopics = heldTopics.subscribe(offerTopics)
+  void heldTopics.ensure(loadTopics)
+  offerTopics()
   return () => {
     listeners.delete(listener)
     unsubscribe()
     unlinked()
+    untopics()
   }
 }
 
@@ -100,7 +134,8 @@ function itemOf(candidate: ReferenceCandidate): CaptionedItem {
     uri: candidate.uri,
     description: candidate.caption || undefined,
     summary: candidate.summary,
-    icon: <LinkedIcon kind={linkedKindOf(candidate.kind)} tone="secondary" />,
+    // A team's topic draws the #, as everywhere else; an initiative its own icon (Katerina, 19 Dec).
+    icon: isKnownSpace(candidate.id) ? <IconHash size={16} stroke={1.5} aria-hidden /> : <LinkedIcon kind={linkedKindOf(candidate.kind)} tone="secondary" />,
   }
 }
 
@@ -112,10 +147,10 @@ export function referenceSections(typed: string): ReferenceSection[] {
 function rankedFiles(typed: string, messages: readonly ReferenceCandidate[]) {
   return rankReferences({
     messages,
-    files: [...folderFiles, ...search.hits(typed)],
+    files: [...folderFiles, ...topicFiles, ...search.hits(typed)],
     query: typed,
     ownKinds: [KIND.DOCUMENT],
-    exclude: openFile ? [openFile] : [],
+    exclude: leftOut(typed),
   })
 }
 
@@ -155,7 +190,7 @@ export function commentReferenceSections(
 
 /**
  * Publishes what the page knows as `[`'s tiers, and takes it back when the page
- * goes: the file on screen (never offered) and its Folder's files, as the tree
+ * goes: the file on screen (offered only once its name is typed) and its Folder's files, as the tree
  * read them.
  */
 export function useReferencePage({ address, folder }: { address: string | undefined; folder: readonly ForeignObject[] | undefined }) {

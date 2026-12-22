@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Editor } from '@tiptap/react'
 import type { ReferenceCandidate } from '@estiva-app/conversation'
-import type { ForeignObject } from '@estiva-app/interop'
+import type { ForeignObject, TopicsRead } from '@estiva-app/interop'
 
 vi.mock('../relay/bridge', () => ({ query: vi.fn(async () => []), publish: vi.fn(), viewerPubkey: () => null }))
 
@@ -11,15 +11,17 @@ vi.mock('../relay/bridge', () => ({ query: vi.fn(async () => []), publish: vi.fn
   here: interop's own tests hold how a summary and an issue's caption are read
   off a file. What Leaf is tested for is what `[` shows and what a pick saves.
 */
-const rows = vi.hoisted(() => ({ folder: [] as ReferenceCandidate[], search: [] as ReferenceCandidate[] }))
+const rows = vi.hoisted(() => ({ folder: [] as ReferenceCandidate[], search: [] as ReferenceCandidate[], topics: [] as ReferenceCandidate[] }))
 vi.mock('@estiva-app/interop', async (original) => ({
   ...(await original<typeof import('@estiva-app/interop')>()),
-  fileCandidates: vi.fn(async () => rows.folder),
+  // A Folder's files are its first tier; every topic you can open is offered with the search's.
+  fileCandidates: vi.fn(async (files: { archived?: object }[], tier: number) => (tier === 2 ? rows.topics.slice(0, files.length) : rows.folder)),
   searchFileReferences: vi.fn(async (text: string) => rows.search.filter((r) => r.title.toLowerCase().includes(text.toLowerCase()))),
 }))
 
 import { LiveDocument } from './LiveDocument'
 import { useReferencePage } from './referencePicker'
+import { heldTopics, resetTopicChoicesForTests } from './fileTopics'
 
 /* jsdom implements neither `getClientRects` nor `getBoundingClientRect` on text nodes, and ProseMirror calls them on every change. */
 beforeAll(() => {
@@ -35,6 +37,8 @@ afterEach(() => {
   cleanup()
   rows.folder = []
   rows.search = []
+  rows.topics = []
+  resetTopicChoicesForTests()
 })
 
 type EditorBox = HTMLElement & { editor: Editor }
@@ -100,12 +104,14 @@ describe('[ on a Leaf page', () => {
     expect(plain.textContent).toContain('SUM-10 · Finance')
   })
 
-  it('never offers the page you are writing in', async () => {
+  it('offers the page you are writing in only once its name is typed (Miky, 22 Dec, PEE-119)', async () => {
     rows.folder = [file('other', 'Quokka other'), { ...file('here', 'Quokka here', { type: 'document', kind: 30842 }), id: HERE }]
     render(<Page folder={[]} />)
     const box = await ready()
-    type(box, '[quok')
+    type(box, '[')
     await waitFor(async () => expect(await options()).toEqual([expect.stringContaining('Quokka other')]))
+    type(box, 'quokka here')
+    await waitFor(async () => expect(await options()).toEqual([expect.stringContaining('Quokka here')]))
   })
 
   it("still offers the Folder's files after you open another page in the same Folder", async () => {
@@ -118,7 +124,7 @@ describe('[ on a Leaf page', () => {
     view.rerender(<Page folder={folder} address={OTHER} />)
     const box = await ready()
     type(box, '[quok')
-    await waitFor(async () => expect(await options()).toEqual([expect.stringContaining('Quokka ledger')]))
+    await waitFor(async () => expect(await options()).toContainEqual(expect.stringContaining('Quokka ledger')))
   })
 
   it('finds a file outside the Folder by its title once you type', async () => {
@@ -127,6 +133,26 @@ describe('[ on a Leaf page', () => {
     const box = await ready()
     type(box, '[wombat')
     await waitFor(async () => expect((await options()).join()).toContain('Where the wombats go next'))
+  })
+
+  // Katerina, 19 Dec: #Bugs could not be referenced, and a topic showed an initiative's icon.
+  it("offers a topic somebody else made by its name, with the # when it is a team's; never an archived one (PEE-118, PEE-119)", async () => {
+    const topic = (d: string, title: string) => file(d, title, { id: `30840:${'b'.repeat(64)}:${d}`, type: 'topic', kind: 30840, tier: 2 })
+    // In the read's order: the archived one is last, and is left out before the rows are built.
+    rows.topics = [topic('bugs', 'Wombat bugs'), topic('launch', 'Wombat launch'), topic('old', 'Wombat archive')]
+    const topics = rows.topics.map((row, n) => ({ address: row.id, space: n !== 1, object: n === 2 ? { archived: { at: 1 } } : {} }))
+    await heldTopics.reload(async () => ({ me: 'c'.repeat(64), topics, membership: {} }) as unknown as TopicsRead)
+    render(<Page folder={[]} />)
+    const box = await ready()
+    type(box, '[')
+    // The list is open before the first letter, as it is for a person typing.
+    await act(async () => {})
+    type(box, 'wombat')
+    await waitFor(async () => expect((await options()).map((text) => text.replace(/\s*↩.*$/, '')).sort()).toEqual(expect.arrayContaining(['Wombat bugs', 'Wombat launch'])))
+    expect((await options()).join()).not.toContain('Wombat archive')
+    const hash = (name: string) => screen.getByRole('option', { name: new RegExp(name) }).querySelector('.tabler-icon-hash')
+    expect(hash('Wombat bugs')).not.toBeNull()
+    expect(hash('Wombat launch')).toBeNull()
   })
 
   it('a pick saves the file as a nostr: reference in the page', async () => {
