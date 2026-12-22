@@ -81,6 +81,35 @@ export async function readFileTopics(file: string): Promise<TopicOfFile[]> {
  */
 export const heldTopics = createRetryingRead<TopicsRead>({ retryable: () => false })
 
+/** How old the topics may be when `[`'s list opens before they are read again: one may have been archived since. */
+const LISTED_FRESH_MS = 5 * 60_000
+/** What `[`'s list offers: the held read and when it landed, or nothing once the relay refused the reader. */
+let listed: { read?: TopicsRead; at: number; refused: boolean } = { at: 0, refused: false }
+heldTopics.subscribe(() => {
+  const read = heldTopics.snapshot().value
+  if (read !== listed.read) listed = { read, at: Date.now(), refused: false }
+})
+
+/**
+ * Every topic for `[`'s list (PEE-118): asked for when that list opens, and again only when what the tab holds is
+ * {@link LISTED_FRESH_MS} old. Nothing once the relay says you are no longer a member.
+ *
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
+ */
+export const topicsForList = {
+  now: (): TopicsRead | undefined => (listed.refused ? undefined : listed.read),
+  ask(): void {
+    if (!listed.read) void heldTopics.ensure(loadTopics)
+    else if (listed.refused || Date.now() - listed.at >= LISTED_FRESH_MS)
+      void heldTopics.reload(() =>
+        loadTopics().catch((error: unknown) => {
+          if (/membership[_ ]required/i.test(error instanceof Error ? error.message : String(error))) listed = { ...listed, refused: true }
+          throw error
+        }),
+      )
+  },
+}
+
 /** The Folders the relay listed for the reader at Add to topic's last read: where it accepts their entry. */
 let addableIn: ReadonlySet<string> | undefined
 
