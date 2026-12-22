@@ -145,6 +145,8 @@ export function followOtherTabs(): () => void {
   const follow = (event: StorageEvent) => {
     if (event.storageArea !== window.localStorage || (event.key !== TOKEN_KEY && event.key !== null)) return
     const token = client.storedToken()
+    // Signed out in another tab: what this tab held to send again is forgotten too (PEEKS-18).
+    if (token === null && event.key === null) forgetHeldSends()
     if (token === null) endSession(event.key === null ? 'no_session' : 'session_expired')
     else if (ended || token.pubkey !== person) window.location.reload()
   }
