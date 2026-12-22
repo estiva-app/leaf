@@ -19,11 +19,11 @@ const { resetMutedForTests } = await import('../topics/muted')
 const { resetTopicChoicesForTests } = await import('../document/fileTopics')
 
 const folders = [{ id: HQ, name: 'Launch team' }] as unknown as FolderSummary[]
-const open = () =>
+const open = (teams = folders) =>
   render(
     <TooltipProvider>
       <ToastProvider>
-        <ExploreTopicsPage folders={folders} />
+        <ExploreTopicsPage folders={teams} />
       </ToastProvider>
     </TooltipProvider>,
   )
@@ -84,6 +84,17 @@ describe('Explore initiatives', () => {
     // Each row opens the topic's page here, and names its team.
     expect(within(rowOf('Old plans')).getByRole('link').getAttribute('href')).toMatch(/^\/topic\/old-plans-/)
     expect(rowOf('Old plans').textContent).toContain('Launch team')
+  })
+
+  it('names the team that lists a topic now, not the one it was made in', async () => {
+    open([
+      { id: HQ, name: 'Launch team', hasState: true, addresses: [topics.plan] },
+      { id: 'design', name: 'Design', hasState: true, addresses: [topics.hiring] },
+    ] as unknown as FolderSummary[])
+    await waitFor(() => expect(rows()).toEqual(['Hiring', 'Q4-plan']))
+    expect(rowOf('Hiring').textContent).toContain('Design')
+    expect(rowOf('Hiring').textContent).not.toContain('Launch team')
+    expect(rowOf('Q4-plan').textContent).toContain('Launch team')
   })
 
   it('times picking another tab as an open, the page-open timer hears it; the tab already shown starts none', async () => {

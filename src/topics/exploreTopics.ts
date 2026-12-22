@@ -31,8 +31,8 @@ export interface TopicFacts {
   at?: ReadonlyMap<string, number>
   /** Who each one lists, by key; `undefined` for one whose people could not be judged. */
   members?: ReadonlyMap<string, readonly string[] | undefined>
-  /** A team's name, by its id. */
-  teamName?: (id: string) => string | undefined
+  /** The name of the team a topic is in: the one whose list names it, not the one it was made in (PEE-103). */
+  teamName?: (topic: { address: string; folder: string }) => string | undefined
 }
 
 const byTitle = (a: TopicRowData, b: TopicRowData) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
@@ -50,7 +50,7 @@ export function topicsByTab(read: TopicsRead, facts: TopicFacts = {}, muted?: Re
     if (topic.space) continue
     const title = topicTitleOf(topic)
     const archived = isArchived(topic.object)
-    const team = facts.teamName?.(topic.folder)
+    const team = facts.teamName?.(topic)
     const people = facts.members?.get(topic.address)
     const active = facts.at?.get(topic.address)
     const summary = topic.object.slots.subtitle?.value?.trim()
