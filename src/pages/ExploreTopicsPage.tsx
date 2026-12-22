@@ -10,6 +10,7 @@ import { topicTitleOf, yourTopics } from '../topics/sidebarTopics'
 import { useHeldTopics, useMuted, useTopicActivity, useTopicMembers } from '../topics/topicReads'
 import { useReportFailure } from '@/lib/failureReports'
 import { openedInPlace } from '@/route'
+import { listedInOf } from './DocumentMenu'
 import { WaitingLine } from './WaitingLine'
 
 /**
@@ -122,9 +123,11 @@ export function ExploreTopicsPage({ folders }: { folders: readonly FolderSummary
   const { muted, settled } = useMuted(held, held !== undefined)
   const yours = useMemo(() => (held && settled ? yourTopics(held, muted) : undefined), [held, settled, muted])
   const order = useTopicActivity(held, yours)
+  // The team that lists it, as Peek names it: a move changes the list, and its record keeps the team it was made in (PEE-103).
+  // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-topic-lives-in-exactly-one-team.md
   const teamName = useMemo(() => {
     const names = new Map((folders ?? []).map((summary) => [summary.id, summary.name ?? 'Untitled team']))
-    return (id: string) => names.get(id)
+    return (topic: { address: string; folder: string }) => names.get(listedInOf(topic, folders) ?? '')
   }, [folders])
   // Which topics the shown tab draws: theirs are the Members and Active read.
   const shownTab = useMemo(() => (held && settled ? topicsByTab(held, {}, muted)[tab].map((row) => row.address) : undefined), [held, settled, muted, tab])
