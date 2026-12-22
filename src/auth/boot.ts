@@ -15,6 +15,7 @@ import {
   completeSignIn,
   currentToken,
   guardAttemptedAt,
+  heldToken,
   renewInPlace,
   signInAvailable,
   startRenewal,
@@ -22,6 +23,7 @@ import {
   takeReturnTo,
   takeShellReason,
 } from './estivaId'
+import { clearDeviceCopy } from '../relay/deviceCopy'
 import { ownPath } from '../route'
 
 export type BootResult = { kind: 'app' } | { kind: 'shell'; state: ShellState } | { kind: 'leaving' }
@@ -32,6 +34,18 @@ export type BootResult = { kind: 'app' } | { kind: 'shell'; state: ShellState } 
  * around it. It never throws: a blank page is worse than an honest shell.
  */
 export async function bootAuth(): Promise<BootResult> {
+  const result = await decideEntry()
+  /*
+    Opened with no sign-in Leaf can use or renew: what the last one read goes before anything draws (LEAFO-4). A page
+    leaving for Estiva ID marks it gone at once, so the page that comes back wipes it before reading, should the clear
+    here not finish.
+    why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/leaf-keeps-its-own-copy-as-ship-does-and-a-document-shown-from-it-can-be-typed-in-at-once.md
+  */
+  if (result.kind !== 'app' || !heldToken()) await clearDeviceCopy()
+  return result
+}
+
+async function decideEntry(): Promise<BootResult> {
   if (!signInAvailable) return { kind: 'app' }
 
   const observation: BootObservation = {

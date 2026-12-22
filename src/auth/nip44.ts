@@ -11,6 +11,7 @@ import { ID_CONFIG } from '../config'
 import { heldToken, renew } from './estivaId'
 import { decryptOnDevice, encryptOnDevice } from './deviceKeys'
 import { heardFailure } from '../lib/heardFailures'
+import { keepPlaintext, plaintextFromCopy } from '../relay/deviceCopy'
 
 /** Refused, by the device or by Estiva ID, with the status Estiva ID's `/nip44/*` gives for the reason. */
 export { Nip44Refused as Nip44Error }
@@ -42,12 +43,27 @@ async function asked<T>(run: (token: string) => Promise<T>, op: string): Promise
   }
 }
 
+/** Kept in the copy on the device, unless the person signed in changed while the signer was asked: these are the last one's words. */
+function keepFor(pubkey: string | undefined, ciphertext: string, plaintext: string): void {
+  if (pubkey && heldToken()?.pubkey === pubkey) keepPlaintext(ciphertext, plaintext)
+}
+
 export const nip44 = {
   async encrypt(plaintext: string): Promise<string> {
-    return call('encrypt', (token) => encryptOnDevice(plaintext, token))
+    const pubkey = heldToken()?.pubkey
+    const ciphertext = await call('encrypt', (token) => encryptOnDevice(plaintext, token))
+    // What this tab writes it never needs to ask to decrypt, as Peek's `encryptBlob`.
+    keepFor(pubkey, ciphertext, plaintext)
+    return ciphertext
   },
   /** Throws when neither the device nor Estiva ID answered; the caller tells "could not read" from "nothing muted". */
   async decrypt(ciphertext: string): Promise<string> {
-    return call('decrypt', (token) => decryptOnDevice(ciphertext, token))
+    const pubkey = heldToken()?.pubkey
+    // The same ciphertext always decrypts to the same text, so one the copy on the device has read asks nobody (LEAFO-4).
+    const kept = pubkey ? plaintextFromCopy(ciphertext) : undefined
+    if (kept !== undefined) return kept
+    const plaintext = await call('decrypt', (token) => decryptOnDevice(ciphertext, token))
+    keepFor(pubkey, ciphertext, plaintext)
+    return plaintext
   },
 }

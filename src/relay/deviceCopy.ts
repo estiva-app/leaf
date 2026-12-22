@@ -1,0 +1,90 @@
+/**
+ * The copy on the device of what the relay told Leaf (LEAFO-4).
+ *
+ * Every answer the relay gives a read is kept here, for the person signed in, when the tab is idle: signed events in
+ * IndexedDB, never a folded view, by the shared package's `createDeviceCopy`, which Peek and Ship use too. What stays
+ * here is Leaf's own: its database, its owner key and what else goes with the copy. Nothing draws from it yet.
+ *
+ * It lasts exactly as long as the Leaf sign-in:
+ * - signing out of Leaf wipes it, every other tab following ({@link followWipeElsewhere});
+ * - a sign-in that ends on the page wipes it (`auth/estivaId.ts`, `endSession`);
+ * - Leaf opened with no sign-in it can use or renew wipes it before it draws anything (`auth/boot.ts`);
+ * - another person signing in wipes it before theirs is read.
+ * A locked key wipes nothing: the person is still signed in. Words typed and not yet saved are not part of it
+ * (`auth/heldTyping.ts`).
+ *
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/leaf-keeps-its-own-copy-as-ship-does-and-a-document-shown-from-it-can-be-typed-in-at-once.md
+ */
+import {
+  createCaughtUpAt,
+  createDeviceCopy,
+  indexedDbSnapshotStorage,
+  memorySnapshotStorage,
+  snapshotScope,
+  type IdbFactoryLike,
+  type SnapshotStorage,
+} from '@estiva-app/platform'
+import type { SignedEvent } from '@estiva-app/protocol'
+import { forgetLinkMemory } from '../document/linkMemory'
+
+/** Bump when what Leaf reads from the copy changes meaning: a copy written under another version is dropped unread. */
+const DEVICE_COPY_VERSION = 1
+
+/** Leaf's own database, apart from Peek's and Ship's on their own addresses and from the shared copy to come. */
+const DATABASE = 'leaf-device-copy'
+
+/** Whose copy this device last held: somebody else signing in wipes it first. */
+export const OWNER_KEY = 'leaf-device-copy-owner'
+
+const pageStorage = () => (typeof localStorage === 'undefined' ? null : localStorage)
+
+const copy = createDeviceCopy({
+  storage: (): SnapshotStorage =>
+    typeof indexedDB === 'undefined' ? memorySnapshotStorage() : indexedDbSnapshotStorage(indexedDB as unknown as IdbFactoryLike, DATABASE),
+  ownerStorage: pageStorage,
+  ownerKey: OWNER_KEY,
+  version: DEVICE_COPY_VERSION,
+  // When each question last had a whole answer: nothing notes one until a reopen catches up (LEAFO-7).
+  caughtUpAt: createCaughtUpAt({ storageKey: 'leaf.caughtUpAt', storage: pageStorage }),
+  // What this device remembers of the links it drew belongs to the same person.
+  forget: () => forgetLinkMemory(),
+})
+
+/** Keep a copy for this person on this relay, from now on; another person's copy on this device goes first. */
+export const openDeviceCopy = (relayUrl: string, pubkey: string): void => copy.open(relayUrl, pubkey)
+
+/**
+ * Whether the copy open now is this person's. Leaf makes a new reader when the person signed in changes under an open
+ * page, so an answer asked as the last person can land once the next one's copy is open: it is never kept there.
+ */
+const isTheirs = (relayUrl: string, pubkey: string): boolean => copy.keepingFor() === snapshotScope(relayUrl, pubkey)
+
+/** Keep the relay's answer to one request this person's reader made: what it sent, and what it no longer has. */
+export function keepRelayAnswer(relayUrl: string, pubkey: string, filters: Record<string, unknown>[], events: SignedEvent[]): void {
+  if (isTheirs(relayUrl, pubkey)) copy.keep(filters, events)
+}
+
+/** Keep a list this person's reader read to its end: the copy then answers it whole. */
+export function keepWholeList(relayUrl: string, pubkey: string, filter: Record<string, unknown>, events: SignedEvent[]): void {
+  if (isTheirs(relayUrl, pubkey)) copy.keepWholeList(filter, events)
+}
+
+/** The person's own words behind a ciphertext the copy holds (read marks, the mute list): it always decrypts to the same text. */
+export const plaintextFromCopy = (ciphertext: string): string | undefined => copy.plaintextOf(ciphertext)
+export const keepPlaintext = (ciphertext: string, plaintext: string): void => copy.keepPlaintext(ciphertext, plaintext)
+
+/** What the copy holds for these filters, or `null` when it never saw the relay answer them, or nobody is signed in. */
+export const readFromCopy = (filters: Record<string, unknown>[]): Promise<SignedEvent[] | null> => copy.read(filters)
+
+/** For the page-open timing: whether the copy held anything when this page load read it, `undefined` when not known. */
+export const copyKeptAtOpen = (): boolean | undefined => copy.keptAtOpen()
+
+/** The sign-in ended, or was never there: every copy on this device goes. Never throws; waits about a second at most. */
+export const clearDeviceCopy = (): Promise<void> => copy.clear()
+
+/** Another tab wiped the copy: this tab stops keeping anything and clears again, for a save it had under way. */
+export const followWipeElsewhere = (event: Pick<StorageEvent, 'key' | 'newValue'>): void => copy.followWipeElsewhere(event)
+if (typeof window !== 'undefined') window.addEventListener('storage', followWipeElsewhere)
+
+/** Test seam: forget the open copy and use this storage, as a reload would. */
+export const resetDeviceCopyForTests = (next?: SnapshotStorage): void => copy.resetForTest(next)

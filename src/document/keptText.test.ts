@@ -55,6 +55,9 @@ function change(field: string, value: string, prev?: string): SignedEvent {
 }
 const newestText = () => events.filter((e) => e.kind === 1851 && tag(e, 'field') === 'description').at(-1)
 
+/** What the device keeps of words typed: whose copy of what they read it holds (`deviceCopy.ts`) is not that. */
+const wordsHere = () => Object.keys(localStorage).filter((key) => key !== 'leaf-device-copy-owner')
+
 beforeEach(() => {
   localStorage.clear()
   window.history.replaceState(null, '', '/')
@@ -119,7 +122,7 @@ it('are saved as Leaf opens, after the change they were typed over, and are then
   await (await tab()).sendKeptTexts()
   expect(sent.map((e) => [e.kind, tag(e, 'a'), tag(e, 'field'), tag(e, 'prev')])).toEqual([[1851, ADDRESS, 'description', before.id]])
   expect(tag(sent[0], 'value')).toContain('First line and more')
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('keep what somebody else wrote on the page meanwhile', async () => {
@@ -130,7 +133,7 @@ it('keep what somebody else wrote on the page meanwhile', async () => {
   const now = tag(newestText()!, 'value')
   expect(now).toContain('First line and more')
   expect(now).toContain('Written by them')
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('stay on the device, and replace nothing, when somebody else changed the same block', async () => {
@@ -140,7 +143,7 @@ it('stay on the device, and replace nothing, when somebody else changed the same
   await (await tab()).sendKeptTexts()
   expect(tag(newestText()!, 'value')).toContain('Theirs')
   expect(tag(newestText()!, 'value')).not.toContain('Mine')
-  expect(Object.keys(localStorage)).toHaveLength(1)
+  expect(wordsHere()).toHaveLength(1)
 })
 
 it('are not sent twice when the save had reached the relay after all', async () => {
@@ -150,7 +153,7 @@ it('are not sent twice when the save had reached the relay after all', async () 
   change('description', codec.write(JSON.parse(asTyped(typed))).value, before.id)
   await (await tab()).sendKeptTexts()
   expect(sent).toEqual([])
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 /** A tab that sent the save of `typed`, which landed, and closed before the answer; then `later` was typed, if any. */
@@ -175,7 +178,7 @@ it('deleted by someone after that save landed stay deleted', async () => {
   await (await tab()).sendKeptTexts()
   expect(sent).toEqual([])
   expect(tag(newestText()!, 'value')).not.toContain('A secret')
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('typed after a save that landed are saved onto it, not asked about', async () => {
@@ -183,7 +186,7 @@ it('typed after a save that landed are saved onto it, not asked about', async ()
   await closedOnALandedSave(text(['p1', 'First line'], ['p2', 'One']), from, text(['p1', 'First line'], ['p2', 'One two']))
   await (await tab()).sendKeptTexts()
   expect(tag(newestText()!, 'value')).toContain('One two')
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('go from the device once the page is no longer theirs to read', async () => {
@@ -191,7 +194,7 @@ it('go from the device once the page is no longer theirs to read', async () => {
   await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
   events = events.filter((e) => e.kind !== KIND.DOCUMENT && e.kind !== 1851)
   await (await tab()).sendKeptTexts()
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('are not sent to a page archived since, and stay for when it is unarchived', async () => {
@@ -200,7 +203,7 @@ it('are not sent to a page archived since, and stay for when it is unarchived', 
   change('archived', 'true')
   await (await tab()).sendKeptTexts()
   expect(sent).toEqual([])
-  expect(Object.keys(localStorage)).toHaveLength(1)
+  expect(wordsHere()).toHaveLength(1)
 })
 
 it('are left to the page’s own editor when Leaf opens on that page', async () => {
@@ -237,7 +240,7 @@ it('of a tab opened after this one are left to that tab, and given back here onc
   const key = here.textHoldKey(ADDRESS)
   await closedOn(text(['p1', 'First line and mo']), from)
   // The browser tells every other tab what one of them kept.
-  window.dispatchEvent(new StorageEvent('storage', { key: Object.keys(localStorage)[0], newValue: 'kept' }))
+  window.dispatchEvent(new StorageEvent('storage', { key: wordsHere()[0], newValue: 'kept' }))
   expect(store.read(key)).toBeUndefined()
   window.dispatchEvent(new Event('pagehide'))
   await vi.waitFor(() => expect(store.read(key)?.doc ?? '').toContain('First line and mo'))
@@ -251,7 +254,7 @@ it('typed on a page saved before blocks are added after what somebody else wrote
   await (await tab()).sendKeptTexts()
   const now = JSON.parse(tag(newestText()!, 'value')!) as { content: { content: { text: string }[] }[] }
   expect(now.content.map((block) => block.content[0].text)).toEqual(['First line', 'Theirs', 'Mine'])
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('deleted by someone stay deleted when the first tries to save what was typed after them fail', async () => {
@@ -303,7 +306,7 @@ it('deleted by someone stay deleted after two saves in a row landed with nobody 
   void (await tab()).sendKeptTexts()
   await vi.waitFor(() => expect(sent).toHaveLength(1))
   // That tab closed too, with more typed over the same text.
-  const key = Object.keys(localStorage)[0]
+  const key = wordsHere()[0]
   const entry = JSON.parse(localStorage.getItem(key)!) as { text: string }
   const more = text(['p1', 'First line'], ['p2', 'One'], ['p3', 'Two'])
   localStorage.setItem(key, JSON.stringify({ ...entry, text: JSON.stringify({ ...JSON.parse(entry.text), value: more, doc: asTyped(more) }) }))
@@ -315,7 +318,7 @@ it('deleted by someone stay deleted after two saves in a row landed with nobody 
   await (await tab()).sendKeptTexts()
   expect(sent).toHaveLength(2)
   expect(tag(newestText()!, 'value')).not.toContain('Two')
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('stay kept when their page is left unsaved and opened again in the same tab, and that tab then closes', async () => {
@@ -360,7 +363,7 @@ it('are never saved as somebody else who signs in next on this device', async ()
   await closedOn(text(['p1', 'First line and more']), tag(before, 'value')!)
   await (await tab('c'.repeat(64))).sendKeptTexts()
   expect(sent).toEqual([])
-  expect(Object.keys(localStorage)).toEqual([])
+  expect(wordsHere()).toEqual([])
 })
 
 it('do not come back onto the device after a sign-out, in this tab or another that has not heard of it', async () => {
@@ -368,5 +371,5 @@ it('do not come back onto the device after a sign-out, in this tab or another th
   held.forgetHeldTyping()
   localStorage.setItem(held.SIGNED_OUT_KEY, String(Date.now()))
   keptTexts(codec).keep(textHoldKey(ADDRESS), { doc: asTyped(text(['p1', 'Secret'])), from: '' })
-  expect(Object.keys(localStorage)).toEqual([held.SIGNED_OUT_KEY])
+  expect(wordsHere()).toEqual([held.SIGNED_OUT_KEY])
 })
