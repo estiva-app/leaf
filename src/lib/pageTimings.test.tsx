@@ -8,6 +8,7 @@
  * start one, and that leaving for sign-in hands the open on.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { memorySnapshotStorage } from '@estiva-app/platform'
 
 // The sign-in's own token handling is @estiva-app/identity's, tested there; here a signed-in QA-1.
 vi.mock('@/config', () => ({ ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' } }))
@@ -34,6 +35,12 @@ let requests: Array<{ url: string; body: string }>
 /** What the page load of each test's tab sent, before the test's own moves. */
 let pageLoad: Array<Record<string, unknown>>
 let stopTimings: () => void
+/** What is on the device. */
+let disk: ReturnType<typeof memorySnapshotStorage>
+
+const RELAY = 'https://estiva.estiva.app'
+const QA1 = 'a'.repeat(64)
+const PAGE = { id: '1'.repeat(64), kind: 30842, pubkey: QA1, created_at: 1_790_000_000, tags: [['d', 'page']], content: PLANTED_TITLE, sig: '0'.repeat(128) }
 
 /** MutationObserver callbacks and the token read are microtasks. */
 async function flush() {
@@ -67,11 +74,25 @@ const onlyWork = (ms: number) => ({
   relayAsks: 0,
 })
 
+/** QA-1 opens Leaf in a tab on a device holding this copy, and reads a page: the load is sent before it returns. */
+async function openTab(disk: ReturnType<typeof memorySnapshotStorage>) {
+  vi.resetModules()
+  const copy = await import('@/relay/deviceCopy')
+  copy.resetDeviceCopyForTests(disk)
+  copy.openDeviceCopy(RELAY, QA1)
+  const { startPageTimings } = await import('./pageTimings')
+  stopTimings = startPageTimings()
+  copy.keepRelayAnswer(RELAY, QA1, [{ kinds: [30842] }], [PAGE])
+  // This load drew no placeholder: it goes out as such.
+  await vi.advanceTimersByTimeAsync(5000)
+  await flush()
+}
+
 beforeEach(async () => {
   vi.useFakeTimers()
-  vi.resetModules()
   leaving.clear()
   sessionStorage.clear()
+  localStorage.clear()
   requests = []
   vi.stubGlobal(
     'fetch',
@@ -82,11 +103,9 @@ beforeEach(async () => {
   )
   window.history.replaceState({}, '', DOC)
   document.body.replaceChildren()
-  const { startPageTimings } = await import('./pageTimings')
-  stopTimings = startPageTimings()
-  // This load drew no placeholder: it goes out as such, and the test starts clean.
-  vi.advanceTimersByTime(5000)
-  await flush()
+  disk = memorySnapshotStorage()
+  await openTab(disk)
+  // Each test starts clean, after the load.
   pageLoad = bodies()
   requests = []
 })
@@ -111,8 +130,12 @@ describe('Leaf page-open timings', () => {
     expect(requests[0]?.body).not.toMatch(/planted|offsite|9c69f247/)
   })
 
-  it('a page load says nothing was kept in this browser, since Leaf keeps no copy yet, so its reopens can be told apart once it does', () => {
+  it('the first page load in this browser says nothing was kept, and the next one that a copy was', async () => {
     expect(pageLoad).toEqual([expect.objectContaining({ screen: 'document', how: 'new-tab', kept: false })])
+    stopTimings()
+    await openTab(disk)
+    expect(bodies()).toEqual([expect.objectContaining({ screen: 'document', kept: true })])
+    expect(requests[0]?.body).not.toMatch(/planted|offsite/)
   })
 
   it('times Home opened by a link', async () => {

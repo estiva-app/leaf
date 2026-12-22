@@ -10,6 +10,7 @@
 import { browserPage, createPageTimer } from '@estiva-app/platform'
 import { currentToken, onLeavingForSignIn } from '@/auth/estivaId'
 import { ID_CONFIG } from '@/config'
+import { copyKeptAtOpen } from '@/relay/deviceCopy'
 import { onOpen } from '@/route'
 import { SCREENS, screenOf } from './errorReports'
 
@@ -23,11 +24,10 @@ export const pageTimer = createPageTimer({
   screens: SCREENS,
   page: browserPage(window),
   // Where the wait went: sign-in, code, Estiva ID and the relay with their counts, and Leaf's own work; and whether the
-  // browser had anything kept. Leaf keeps no copy on the device yet ("Leaf opens instantly" gives it one), so every
-  // page load says nothing was kept: Sentry then tells its first opens from its reopens once it keeps one.
+  // copy on the device held anything (LEAFO-4), so Sentry tells a first open from a reopen.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/leaf-keeps-its-own-copy-as-ship-does-and-a-document-shown-from-it-can-be-typed-in-at-once.md
-  tally: { kept: () => false },
+  tally: { kept: copyKeptAtOpen },
 })
 
 /** Times this page load, then every page opened in place: a link, back or forward. Returns the way to stop. */

@@ -24,6 +24,7 @@ vi.mock('./estivaId', () => ({
   completeSignIn: async () => ({ token: {}, returnTo: state.returnTo }),
   clearQuery: () => window.history.replaceState({}, '', window.location.pathname),
   currentToken: () => null,
+  heldToken: () => ({}),
   canRenew: () => state.canRenew,
   renewInPlace: async () => (state.renewal === 'renewed' ? { outcome: 'renewed', token: {} } : { outcome: state.renewal }),
   guardAttemptedAt: () => null,

@@ -1,12 +1,13 @@
 import { estivaIdSigner, SignRefused } from '@estiva-app/identity'
-import { DEFAULT_BACKOFF_MS, MIN_BACKOFF_MS, isRateLimited, retryHintMs, waitingOn } from '@estiva-app/platform'
-import { MERGE_READS_MS, Relay, gotNoAnswer, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
+import { DEFAULT_BACKOFF_MS, ListReadRelay, MIN_BACKOFF_MS, isRateLimited, retryHintMs } from '@estiva-app/platform'
+import { MERGE_READS_MS, gotNoAnswer, type Relay, type FetchLike, type FileTimes, type PublishResult, type SignedEvent, type Signer, type UnsignedEvent } from '@estiva-app/protocol'
 import { refusalCause } from '@estiva-app/conversation'
 import { heldToken, renew, sessionEnded } from '../auth/estivaId'
 import { bindLegacySign, signOnDevice } from '../auth/deviceKeys'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
+import { keepRelayAnswer, keepWholeList, openDeviceCopy } from './deviceCopy'
 import { answeredAgain, heardAnswer, heardBusy, heardNoAnswer, waiting } from './readsWaiting'
 import { WRITE_WAIT, answering } from './writeWait'
 
@@ -43,11 +44,13 @@ function bridge(): Held | null {
   // Every refused write is reported by its reason code, busy answers included (PROD-5).
   // Plain reads that start together go out as one request, as Ship's do (SHI-61): an open spends less of the minute.
   // A write past the per-minute limit waits for the minute to turn and goes through (43513783, `writeWait.ts`).
-  held = {
-    relay: answering(new Relay(RELAY_URL, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, fetch: hearingBusy, ...WRITE_WAIT })),
-    signer,
-    pubkey: token.pubkey,
-  }
+  // A list read goes out in one request, as Ship's do, and every answer is kept on the device for this person (LEAFO-4).
+  const url = RELAY_URL
+  const relay = answering(new ListReadRelay(url, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, fetch: hearingBusy, ...WRITE_WAIT }))
+  openDeviceCopy(url, pubkey)
+  relay.onAnswer = (filters, events) => keepRelayAnswer(url, pubkey, filters, events)
+  relay.onWhole = (filter, events) => keepWholeList(url, pubkey, filter, events)
+  held = { relay, signer, pubkey }
   return held
 }
 type Held = { relay: Relay; signer: Signer; pubkey: string }
@@ -57,10 +60,9 @@ type Held = { relay: Relay; signer: Signer; pubkey: string }
  * still loading says "Wait a moment…" meanwhile (37b768b1). The runtime's `fetch`, looked up on each ask.
  */
 const hearingBusy: FetchLike = async (url, init) => {
-  // Each request sent is a wait on the relay in the page-open timing, until its whole answer is in, as Peek's: a big
-  // read's download is the relay's answer arriving, not Leaf's own work. A busy answer's retry is its own request.
+  // Each request sent is a wait on the relay in the page-open timing: `ListReadRelay` counts it, until this returns,
+  // so the whole answer is read here: a big read's download is the relay's answer arriving, not Leaf's own work.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-page-open-timing-also-carries-where-its-wait-went-and-a-move-inside-the-app-sends-it-too.md
-  const waited = waitingOn('relay')
   // A write on its way when the tab closes still reaches the relay (LFB-31). A browser allows 64 KB of these at once and
   // fails one past it, so a bigger write goes as before.
   const bytes = String(url).endsWith('/events') && typeof init?.body === 'string' ? new Blob([init.body]).size : 0
@@ -73,7 +75,6 @@ const hearingBusy: FetchLike = async (url, init) => {
     response = await (outlives ? fetch(url, { ...init, keepalive: true }).catch(() => fetch(url, init)) : fetch(url, init))
     text = await response.text()
   } finally {
-    waited()
     if (outlives) outliving -= bytes
   }
   if (response.status === 502 || response.status === 503) heardBusy()
