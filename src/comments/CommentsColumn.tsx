@@ -412,6 +412,8 @@ function Box({
         referenceView={PageLink}
         insert={INSERT}
         draft={edit ? undefined : draft}
+        // Not on chosen words or blocks (`about`): what was chosen does not live through a trip to sign in, so those words wait in the box.
+        sendKey={edit || about || !draftKey || !viewerPubkey() ? undefined : `${viewerPubkey()}:${draftKey}`}
         edit={edit}
         extensions={extensions}
         upload={upload}
