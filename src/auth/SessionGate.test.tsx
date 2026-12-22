@@ -130,3 +130,29 @@ describe('another Leaf tab', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('a comment still being sent when another tab changes the sign-in (PEEKS-18)', () => {
+  // How the kit's comment box keeps it, in this tab only: sent again by itself after a trip to sign in.
+  const HELD = `estiva.ui.heldSend:${PERSON}:page-1\u0000${Date.now()}:abc`
+  beforeEach(() => sessionStorage.setItem(HELD, JSON.stringify({ body: { type: 'doc' }, at: Date.now() })))
+  afterEach(() => sessionStorage.clear())
+
+  it('signed out there: it is forgotten here, so the next sign-in on this tab does not send it', async () => {
+    store()
+    const id = await mount()
+    stopFollowing = id.followOtherTabs()
+    localStorage.setItem('leaf.estiva-id.signed-out', String(Date.now()))
+    localStorage.removeItem(KEY)
+    act(() => void otherTabWrote())
+    expect(sessionStorage.getItem(HELD)).toBeNull()
+  })
+
+  it('its renewal was refused there: it is kept, and goes out after signing in again', async () => {
+    store()
+    const id = await mount()
+    stopFollowing = id.followOtherTabs()
+    localStorage.removeItem(KEY)
+    act(() => void otherTabWrote())
+    expect(sessionStorage.getItem(HELD)).not.toBeNull()
+  })
+})
