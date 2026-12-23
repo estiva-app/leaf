@@ -174,6 +174,15 @@ describe('the files each of your topics folds to', () => {
     ])
   })
 
+  it('keeps an issue whose app the workspace removed, which shares no text with Leaf any more (fb6e45f8)', async () => {
+    const issue = file(30851, 'Its app was removed', { unclaimed: true, actions: [], slots: { title: { value: 'Its app was removed' } } })
+    outside = { [issue.address!]: issue }
+    topic(ME, 'Launch', [issue])
+
+    const [launch] = await read()
+    expect(launch.files.map((f) => f.slots.title?.value)).toEqual(['Its app was removed'])
+  })
+
   it('leaves out a file the tree read archived without reading it again', async () => {
     const page = file(30842, 'Live page')
     const finished = file(30850, 'Finished project', { archived: { at: 1 } } as Partial<ForeignObject>)

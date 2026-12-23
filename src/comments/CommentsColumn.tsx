@@ -443,7 +443,9 @@ export type Where = (CommentPlace & { line?: string }) | { state: 'unaddressable
  * /land), or Leaf's words for a place with none (a `label`, on the grey): "On the paragraph", "On the whole document".
  * A deleted comment keeps it, for the replies under it (kit 0.103.0).
  */
-function aboutOf(thread: Thread, where: Where, editor: Editor | null): ReactNode {
+function aboutOf(thread: Thread, where: Where, editor: Editor | null, plain = false): ReactNode {
+  // A page that shows no text (fb6e45f8): the words a comment quotes, when it quotes any, and no line for the rest.
+  if (plain) return thread.quote ? <QuotedLine words={quoteText(thread.quote)} state="here" /> : undefined
   // A deleted comment whose replies remember no place: where it was is not known, so nothing is said (record a-reply-on-a-page-keeps-its-threads-place).
   if (!thread.root && !thread.blocks) return undefined
   if (!thread.blocks || !where) return <QuotedLine label="On the whole document" />
@@ -704,7 +706,7 @@ function CommentWords({
   // Where each line draws, as Peek draws a message (why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-link-on-words-counts-toward-the-card.md).
   // What its app links name, asked once and drawn again as the answers land: a card or part named only by a URL waits for them.
   const here = useContext(PageHere)
-  const resolveLink = useKnownLinks()
+  const resolveLink = useKnownLinks(comment.event.tags)
   // Asked again on each change to the answers, so a read that failed is retried; one already answered or out costs nothing.
   useEffect(() => {
     void links.ask(linksIn(blocks).slice(0, MAX_LINKS_ASKED)).catch(() => {})
@@ -907,6 +909,8 @@ interface ThreadProps {
   where: Where
   /** A topic's conversation: a comment is on the topic itself, so no line says where, as in Ship and Peek. */
   onTopic?: boolean
+  /** A page that shows no text: {@link CommentsColumnProps.plain}. */
+  plain?: boolean
   editor: Editor | null
   names: Record<string, string>
   pictures: Record<string, string>
@@ -972,7 +976,7 @@ function ThreadComment(props: ThreadProps) {
   const faces = [...new Set(thread.replies.map((r) => r.by))].map((by) => people.shownAs?.(by) ?? { name: names[by] ?? 'Someone', picture: pictures[by], bot: bots[by] })
   const resolution = thread.resolution
   const card: CommentCardProps = {
-    about: props.onTopic ? undefined : aboutOf(thread, where, editor),
+    about: props.onTopic ? undefined : aboutOf(thread, where, editor, props.plain),
     replies: last ? { count: thread.replies.length, faces, last: whenOf(last.at, now) } : undefined,
     resolved: resolution && { by: named(resolution.by), note: resolution.note, at: inSentence(whenOf(resolution.at, now)) },
     onResolve:
@@ -1081,6 +1085,8 @@ export interface CommentsColumnProps {
   doc: Partial<Commented>
   /** A highlight's comments, beside its page: nothing to select words in, and the box says what it comments on. */
   highlight?: boolean
+  /** The comments of a file no app here opens (fb6e45f8): its page shows no text, so no words here name a document or a selection. */
+  plain?: boolean
   /** Whether the document's text is a block document, which is what a block can be found in (§13.6). */
   addressable: boolean
   editor: Editor | null
@@ -1145,6 +1151,7 @@ export function CommentsColumn({
   hidden = false,
   topic = false,
   highlight = false,
+  plain = false,
   draftNonce = 0,
   placeOf,
   onAnchors,
@@ -1428,6 +1435,7 @@ export function CommentsColumn({
     thread: t,
     where: whereOf(t),
     onTopic: topic,
+    plain,
     editor,
     names,
     pictures,
@@ -1508,7 +1516,7 @@ export function CommentsColumn({
               ) : topic ? (
                 // A topic's, in Ship's words.
                 'No conversations yet.'
-              ) : closed === undefined && !highlight ? (
+              ) : closed === undefined && !highlight && !plain ? (
                 'No comments yet. Select words and press Comment, or write below.'
               ) : (
                 'No comments yet.'
@@ -1522,7 +1530,7 @@ export function CommentsColumn({
                 onEditor={(made) => {
                   boxEditor.current = made
                 }}
-                placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : highlight ? 'Comment on this signal…' : 'Comment on this document…'}
+                placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : highlight ? 'Comment on this signal…' : plain ? 'Comment on this file…' : 'Comment on this document…'}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
                 people={people}

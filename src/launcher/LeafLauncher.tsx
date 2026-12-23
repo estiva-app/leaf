@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { IconCornerDownLeft, IconFilePlus, IconMessagePlus } from '@tabler/icons-react'
 import {
   CommandLauncher,
@@ -20,7 +20,8 @@ import { linkStateOf } from '../document/linked'
 import { PageLink } from '../document/PageLink'
 import { fileHits, REFERENCE_COPY, referenceSections, subscribeFileHits, subscribeReferences } from '../document/referencePicker'
 import { readDocument } from '../document/save'
-import { naddrOf } from '../fileAddress'
+import { handledKinds, naddrOf } from '../fileAddress'
+import { declaredManifests } from '../relay/manifests'
 import { openerOf } from '../pages/OwnerRow'
 import { useFileByAddress } from '../pages/useFileByAddress'
 import { documentPath, dOf, navigate, pagePath, usePathname } from '../route'
@@ -60,16 +61,36 @@ function useLeafFileSearch(query: string): ReturnType<LauncherHost['useFileSearc
   const [, answered] = useReducer((n: number) => n + 1, 0)
   useEffect(() => subscribeFileHits(answered), [])
   const typed = query.trim()
+  const opens = useOpenedKinds(typed.length >= 2)
   if (typed.length < 2) return IDLE
   // A Ship file opens in Ship: its row says so, as the story drew it, before the person leaves Leaf.
   const hits = fileHits(typed).map(({ id, title, summary, caption, namedType }) => {
     // A `30852`'s type draws its row's icon (an Artifact's spark), which the address alone cannot say.
     if (namedType) typeOfHit.set(id, namedType)
-    const away = SHIP_KINDS.has(kindOf(id)) ? 'Opens in Ship' : undefined
+    const away = SHIP_KINDS.has(kindOf(id)) && opens(kindOf(id)) ? 'Opens in Ship' : undefined
     const where = [caption, away].filter(Boolean).join(' · ')
     return { id, title, ...(summary ? { summary } : {}), ...(where ? { caption: where } : {}) }
   })
   return { state: { kind: 'done', count: hits.length }, hits }
+}
+
+/**
+ * Whether an app the workspace added opens a kind, from the manifests the tab already reads: a removed app's file opens
+ * here, on its plain page, so its row names no other app (fb6e45f8). Until they are read, and when none came, yes.
+ */
+function useOpenedKinds(asked: boolean): (kind: number) => boolean {
+  const [kinds, setKinds] = useState<ReadonlySet<number>>()
+  useEffect(() => {
+    if (!asked || kinds) return
+    let live = true
+    void declaredManifests()
+      .then((found) => live && found.length > 0 && setKinds(new Set(found.flatMap(handledKinds))))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [asked, kinds])
+  return (kind) => !kinds || kinds.has(kind)
 }
 
 /** The named type of each `30852` a search offered, by its address: the launcher's glyph is asked by address only. */

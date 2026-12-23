@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { IconLayoutSidebarRight, IconMessage, IconMessageOff, IconPointer } from '@tabler/icons-react'
-import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useShortcut, useToast } from '@estiva-app/ui'
+import { ArchivedNotice, Banner, Chip, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useShortcut, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
 import { InlineText, type InlineTextHandle } from '@estiva-app/ui/editor'
 import { CommentsColumn, heldComments, holdCommentDraft, type CommentsColumnProps, type Where } from '../comments/CommentsColumn'
@@ -75,7 +75,7 @@ export function FilePage({
   const side = useSideColumn()
   // A project's issues come from its row's read, which carries no actions: such a file is read on its own before it
   // is taken for one Leaf cannot write.
-  const recheck = listed && !listed.unreachable && listed.naddr && !sharesText(listed) ? listed.naddr : null
+  const recheck = listed && !listed.unreachable && listed.naddr && !sharesText(listed) && !listed.unclaimed ? listed.naddr : null
   const reread = useFileByAddress(recheck)
   const file = reread.file && !reread.file.unreachable ? reread.file : listed
   // While it is read: the page in the shape it arrives in, with what the column beside it will hold (ONE-5, step 5).
@@ -97,6 +97,8 @@ export function FilePage({
     // Gone, not yours to read, or never there: the link says nothing about which, and no title (the kit's notice).
     return loading ? skeleton : <NoAccessNotice what="page" />
   }
+  // No app the workspace added opens it (fb6e45f8): its title and type, and one line that says so.
+  if (file.unclaimed) return <PlainPage key={file.address ?? file.ref} file={file} comments={side.comments} />
   // An Artifact shares no text to write, and Leaf draws its whole page all the same: the document app is its reader.
   if (!sharesText(file) && !isArtifact(file)) {
     if (reread.loading) return skeleton
@@ -113,6 +115,69 @@ export function FilePage({
     return file.kind === 30852 && file.address ? <HighlightOnItsPage key={file.address} address={file.address} fallback={shown} /> : shown
   }
   return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} />
+}
+
+/** A page with no text has nothing for a comment to point at. */
+const noBody: RefObject<HTMLDivElement | null> = { current: null }
+const noDraft = () => {}
+
+/**
+ * The page of a file no app the workspace added opens (fb6e45f8): its title and type, one line that says so, and its
+ * comments beside it, read and answered as on any file. No action on the file itself: an archived or a deleted one
+ * says so, with no way back offered here.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-file-no-app-opens-is-shown-plainly-and-still-takes-comments.md
+ */
+function PlainPage({ file, comments }: { file: ForeignObject; comments: Shown }) {
+  const directory = useDirectory()
+  const nameOf = (pubkey: string) => directory[pubkey]?.displayName
+  const { comment: archivedComment, above } = useArchivedLines(file, false)
+  const archive = file.archived
+  const icon = <KindIcon kind={thingKindOf(file.kind, file.namedType)} tone="inherit" />
+  const notice = file.deleted ? (
+    <DeletedNotice {...deletedNoticeOf(file.deleted, nameOf, viewerPubkey())} />
+  ) : archive && (!archive.with || above) ? (
+    <ArchivedNotice {...archivedNoticeOf(archive, nameOf, above)} />
+  ) : null
+  return (
+    <div className="flex min-h-0 flex-1 [contain:size]">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <PageHeader
+          title={titleOf(file)}
+          leading={icon}
+          after={<Chip label={typeOf(file)} />}
+          actions={
+            <Toolbar aria-label="Page actions" surface={false}>
+              <ToolbarButton
+                tooltip={comments.open ? 'Hide comments' : 'Show comments'}
+                aria-label={comments.open ? 'Hide comments' : 'Show comments'}
+                onClick={() => comments.onOpenChange(!comments.open)}
+              >
+                {comments.open ? <IconMessageOff size={16} stroke={1.5} /> : <IconMessage size={16} stroke={1.5} />}
+              </ToolbarButton>
+            </Toolbar>
+          }
+        />
+        {notice && <div className="shrink-0 px-4 pt-4">{notice}</div>}
+        <EmptyState scope="page" icon={icon} message="No app here opens this file." />
+      </div>
+      <div className={comments.open ? 'contents' : 'hidden'} hidden={!comments.open}>
+        <Divider orientation="vertical" />
+        <div className="flex flex-none flex-col">
+          <CommentsColumn
+            doc={{ address: file.address, folder: file.folder, ...(file.forms ? { forms: file.forms } : {}) }}
+            plain
+            addressable={false}
+            editor={null}
+            docBody={noBody}
+            draft={null}
+            onDraft={noDraft}
+            closed={archive || file.deleted ? (archivedComment ?? '') : undefined}
+            hidden={!comments.open}
+          />
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /** Now, in ms, moved on each minute: what "Edited 2 minutes ago" counts from. */

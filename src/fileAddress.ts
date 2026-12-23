@@ -12,8 +12,8 @@
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-files-path-is-the-same-on-every-apps-host.md
  */
-import { blockUrlOf, eventIdFromRef, identifierFromRef, matchObjectUrl, urlPatternsOf, type ForeignObject } from '@estiva-app/interop'
-import { decodeNaddr, encodeNaddr, KIND } from '@estiva-app/protocol'
+import { blockUrlOf, eventIdFromRef, identifierFromRef, matchObjectUrl, openFile, urlPatternsOf, type ForeignObject, type QueryFn } from '@estiva-app/interop'
+import { decodeNaddr, encodeNaddr, FILE_KINDS, KIND, type SignedEvent } from '@estiva-app/protocol'
 import { query } from './relay/bridge'
 import { declaredManifests } from './relay/manifests'
 import { isOtherAppsWord } from './route'
@@ -44,7 +44,7 @@ function typeWordOf(pattern: string): string | null {
   return word && !word.includes('<') ? word : null
 }
 
-function handledKinds(manifest: Manifest): number[] {
+export function handledKinds(manifest: Manifest): number[] {
   return manifest.tags.filter((t) => t[0] === 'k').map((t) => Number(t[1])).filter(Number.isInteger)
 }
 
@@ -67,7 +67,8 @@ function originOf(pattern: string): string | null {
  * What `/<word>/<ref>` names, matched with the interop grammar on each
  * manifest's own host (rule 5), so the slug and the uuid tail read as every
  * consumer reads them. A word nobody declares falls back to every kind a
- * manifest declares a `<d>` shape for (rule 4), never a bare `#d`.
+ * manifest declares a `<d>` shape for and every file kind (rule 4), so a
+ * removed app's link still finds its file (fb6e45f8); never a bare `#d`.
  */
 export function lookupFor(word: string, ref: string, manifests: readonly Manifest[]): FileLookup | null {
   const path = `/${word}/${ref}`
@@ -88,7 +89,7 @@ export function lookupFor(word: string, ref: string, manifests: readonly Manifes
   const d = identifierFromRef(ref)
   if (d) {
     const kinds = manifests.flatMap((manifest) => fileShapesOf(manifest).filter((s) => s.pattern.split('?')[0].includes('<d>')).map((s) => s.kind))
-    return kinds.length ? { by: 'd', identifier: d, kinds: [...new Set(kinds)] } : null
+    return { by: 'd', identifier: d, kinds: [...new Set([...kinds, ...FILE_KINDS])] }
   }
   const id = eventIdFromRef(ref)
   return id ? { by: 'id', identifier: id, kinds: [] } : null
@@ -96,16 +97,31 @@ export function lookupFor(word: string, ref: string, manifests: readonly Manifes
 
 /**
  * The address `/<word>/<ref>` names, or null when it names no file Leaf can
- * open. **One author** holds the `d`: the query asks for two, and a `d` two
- * authors hold names nothing, so somebody publishing the same `(kind, d)`
- * cannot put their file at another's address. A message (`<id>`) is no file.
+ * open. **One author** holds the `d`: the query asks for one more than one
+ * author can hold, and a `d` two authors hold names nothing, so somebody
+ * publishing the same `(kind, d)` cannot put their file at another's address.
+ * A message (`<id>`) is no file.
  */
 export async function addressOfPath(word: string, ref: string): Promise<string | null> {
   const lookup = lookupFor(word, ref, await declaredManifests())
   if (!lookup || lookup.by !== 'd' || lookup.kinds.length === 0) return null
-  const found = await query([{ kinds: lookup.kinds, '#d': [lookup.identifier], limit: 2 }])
-  const authors = new Set(found.map((event) => `${event.kind}:${event.pubkey}`))
-  return authors.size === 1 ? `${[...authors][0]}:${lookup.identifier}` : null
+  return oneFileOf(await query([{ kinds: lookup.kinds, '#d': [lookup.identifier], limit: lookup.kinds.length + 1 }]), lookup.identifier, query)
+}
+
+/** Ship's project: the one file kind that takes no other form (§6.15). */
+const PROJECT_KIND = 30850
+
+/**
+ * The address of the one file these records of a `d` are, or null when they name no one file: two authors hold it, or
+ * kinds a file never changes between. One author's file that changed its form (a To-do that became an issue) holds its
+ * `d` under both kinds, and is what it is now (§6.15).
+ */
+async function oneFileOf(found: readonly SignedEvent[], d: string, read: QueryFn): Promise<string | null> {
+  const [first] = found
+  if (!first || found.some((held) => held.pubkey !== first.pubkey)) return null
+  if (found.every((held) => held.kind === first.kind)) return `${first.kind}:${first.pubkey}:${d}`
+  if (found.some((held) => !FILE_KINDS.includes(held.kind) || held.kind === PROJECT_KIND)) return null
+  return (await openFile(read, { kind: first.kind, pubkey: first.pubkey, d }, { text: false }))?.address ?? null
 }
 
 /**

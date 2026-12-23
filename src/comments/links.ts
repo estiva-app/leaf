@@ -26,8 +26,11 @@ export function linkReferenceOf(url: string): string | undefined {
   return value ? referenceOfValue(value) : undefined
 }
 
-/** {@link links}' `known`, as a new function each time an answer comes back: a component that draws from it draws again as each lands. */
-export function useKnownLinks(): LinkResolver {
+/**
+ * {@link links}' `knownIn` for one comment's `tags`, as a new function each time an answer comes back: a component that
+ * draws from it draws again as each lands. By its own tags, a removed app's link keeps its chip (fb6e45f8).
+ */
+export function useKnownLinks(tags: readonly (readonly string[])[]): LinkResolver {
   const count = useSyncExternalStore(links.changed, links.version)
-  return useMemo(() => (count >= 0 ? (url: string) => links.known(url) : links.known), [count])
+  return useMemo(() => (count >= 0 ? links.knownIn(tags) : links.known), [count, tags])
 }

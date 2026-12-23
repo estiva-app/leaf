@@ -38,7 +38,7 @@ export function isDocument(file: ForeignObject): boolean {
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-card-changes-what-a-files-app-shares.md
  */
 export function isListed(file: ForeignObject): boolean {
-  return !file.unreachable && (sharesText(file) || isArtifact(file))
+  return !file.unreachable && (sharesText(file) || isArtifact(file) || !!file.unclaimed)
 }
 
 /**

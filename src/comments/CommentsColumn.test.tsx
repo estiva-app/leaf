@@ -51,6 +51,13 @@ vi.mock('@estiva-app/interop', async (importOriginal) => {
       const found = others.length ? await (real.resolveForeignObjects as (...a: unknown[]) => Promise<Record<string, unknown>>)(others, ...rest) : {}
       return { ...found, ...Object.fromEntries(uris.filter((uri) => uri in files.known).map((uri) => [uri, files.known[uri]])) }
     },
+    // The list read, whose files these manifests project nothing of: the known ones, as the full read answers them.
+    resolveForeignRoots: async (addresses: string[], ...rest: unknown[]) => {
+      const known = Object.values(files.known) as { address?: string }[]
+      const others = addresses.filter((address) => !known.some((object) => object?.address === address))
+      const found = others.length ? await (real.resolveForeignRoots as (...a: unknown[]) => Promise<unknown[]>)(others, ...rest) : []
+      return [...found, ...known.filter((object) => object?.address && addresses.includes(object.address))]
+    },
     // One file read again on its own: a live part's (COMM-8).
     resolveForeignObject: async (naddr: string, ...rest: unknown[]) => {
       const uri = naddr.startsWith('nostr:') ? naddr : `nostr:${naddr}`

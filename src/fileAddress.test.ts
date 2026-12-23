@@ -73,10 +73,18 @@ describe('the file another app’s path names on Leaf’s host', () => {
     expect(await addressOfPath('issue', D)).toBeNull()
   })
 
-  it('looks a word nobody declares up under every declared kind, never a bare `d`', async () => {
-    held = [root(30850, MIKY, D)]
-    expect(await addressOfPath('ticket', D)).toBe(`30850:${MIKY}:${D}`)
-    expect((asked.at(-1)?.kinds as number[]).sort()).toEqual([30840, 30850, 30851])
+  it('looks a word nobody declares up under every file kind, even one whose app was removed, never a bare `d`', async () => {
+    held = [root(30852, MIKY, D)]
+    expect(await addressOfPath('ticket', D)).toBe(`30852:${MIKY}:${D}`)
+    expect((asked.at(-1)?.kinds as number[]).sort()).toEqual([30840, 30842, 30850, 30851, 30852])
+  })
+
+  it('names an issue that began as a To-do as what it is now, one author’s file under two kinds (§6.15)', async () => {
+    held = [{ ...root(30851, MIKY, D), created_at: 2 }, root(30852, MIKY, D)]
+    expect(await addressOfPath('note', D)).toBe(`30851:${MIKY}:${D}`)
+    // Somebody else's record of the same `d` still makes it nobody's.
+    held = [{ ...root(30851, MIKY, D), created_at: 2 }, root(30852, MALLORY, D)]
+    expect(await addressOfPath('note', D)).toBeNull()
   })
 
   it('names no file for a message’s path, nor for one with no identity in it', async () => {
