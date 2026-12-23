@@ -50,6 +50,8 @@ import { HomePage } from './pages/HomePage'
 import { TopicPage } from './pages/TopicPage'
 import { viewerPubkey } from './relay/bridge'
 import { declaredManifests } from './relay/manifests'
+import { useRemoved } from './relay/removed'
+import { useAskWhenRefused } from './relay/useAskWhenRefused'
 import { useRelayState } from './relay/useRelayState'
 import { documentPath, dOf, navigate, newDocumentFolderOf, pagePath, replace, routeOf, usePathname, type Route } from './route'
 import { useKeptLauncher } from '@estiva-app/launcher'
@@ -162,6 +164,9 @@ function Frame() {
   const inTree = (address: string) => findFileAt(folders, children, address)?.file ?? null
   // Topics also takes the files the tree read archived, so it does not read them again only to leave them out.
   const readByTree = (address: string) => inTree(address) ?? findArchivedAt(folders, address)
+  // Removed from the workspace, the teams and their files go as the initiatives do (LFB-39).
+  const removed = useRemoved()
+  useAskWhenRefused(signedIn)
   // Explore topics and a topic's page read every topic themselves; every other page, only yours (ALO-20).
   const topics = useSidebarTopics(signedIn && (!reading || workspace.failed), readByTree, route.page === 'topics' || route.page === 'topic')
   const listedDocument = route.page === 'document' ? findDocument(folders, children, route.d) : null
@@ -391,8 +396,8 @@ function Frame() {
             <TeamsTree
               groups={groups}
               {...(yours ? { yours } : {})}
-              failed={!!workspace.failed}
-              retrying={workspace.retrying}
+              failed={!!workspace.failed || removed}
+              retrying={workspace.retrying && !removed}
               selected={litUnder ? undefined : current}
               selectedParent={!litUnder && under ? fileKey(under.file) : undefined}
               openTeam={litUnder ? undefined : open?.folder.folder.id}

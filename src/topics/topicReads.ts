@@ -5,6 +5,7 @@ import { query, viewerPubkey } from '../relay/bridge'
 import { times } from '../relay/fileReads'
 import { readMuted } from './muted'
 import { readTopicMembers } from './topicMembers'
+import { useRemoved } from '../relay/removed'
 
 /** How long after a read coming back to the tab reads again: a quick look away and back reads nothing (Ship's). */
 export const REREAD_AFTER_MS = 60_000
@@ -146,6 +147,8 @@ const snapshotHeld = () => heldTopics.snapshot()
 /** Every topic the reader can read, from the tab's one held read: `undefined` while the first is out, `failed` when it did not land. */
 export function useHeldTopics(): TopicsRead | 'failed' | undefined {
   const held = useSyncExternalStore(subscribeHeld, snapshotHeld)
+  // Removed from the workspace, what is held is not drawn (LFB-39).
+  if (useRemoved()) return 'failed'
   return held.value ?? (held.error !== undefined ? 'failed' : undefined)
 }
 

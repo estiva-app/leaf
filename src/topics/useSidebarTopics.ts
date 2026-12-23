@@ -2,6 +2,7 @@ import type { ForeignObject, ReadTopic } from '@estiva-app/interop'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { heldTopics, heldYourTopics, listedInTab, loadTopics, loadYourTopics } from '../document/fileTopics'
 import { createReadAgain, readsAgain } from '../relay/readAgain'
+import { useRemoved } from '../relay/removed'
 import { fiveNewest, readSidebarTopics, TOPICS_SHOWN, yourTopics, type SidebarTopic } from './sidebarTopics'
 import { useHeldTopics, useHeldTopicsFailure, useMuted, useTopicActivity, useTopicsOnReturn, type ReadFailure } from './topicReads'
 import { joinedOrLeftSince, useYourTopics, useYourTopicsFailure, useYourTopicsRead } from './yourTopics'
@@ -26,7 +27,10 @@ export type SidebarTopicsState = SidebarTopic[] | 'loading' | 'failed' | 'retryi
  * then taken out. Each one's files are drawn again when this tab adds a file to a topic or removes one.
  *
  * With nothing drawn, whichever of its reads failed on the way is asked again until it answers. Once the five are drawn
- * a failed read waits for the next return to the tab, so they stay put while you work.
+ * a failed read waits for the next return to the tab, so they stay put while you work. Removed from the workspace, they
+ * go at once, and the teams with them (LFB-39).
+ *
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
  */
 export function useSidebarTopics(
   ready: boolean,
@@ -34,6 +38,7 @@ export function useSidebarTopics(
   pageReadsEveryTopic = false,
 ): SidebarTopicsState {
   const fromEvery = ready && pageReadsEveryTopic
+  const removed = useRemoved()
   const held = useHeldTopics()
   const lean = useYourTopics()
   useTopicsOnReturn(fromEvery)
@@ -112,6 +117,7 @@ export function useSidebarTopics(
   const [saidSo, setSaidSo] = useState(false)
   if (retrying && !saidSo) setSaidSo(true)
 
+  if (removed) return 'failed'
   if (drawn) return drawn
   if (failure && !retrying) return 'failed'
   return retrying || saidSo ? 'retrying' : 'loading'
