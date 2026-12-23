@@ -18,10 +18,18 @@ export function reportRefusalsTo(next: ((code: string) => void) | null): void {
 }
 
 /**
+ * Refusals the write itself answers, so they are not reported: `conflict` is the relay naming a newer change to a
+ * field (§6.2), and the change writer reads it and sends the change again after it. One it cannot answer ends as
+ * "Not saved", which is reported as a failure (LFB-13: saves that went through sent LEAF-6; Ship's SHI-63).
+ */
+const ANSWERED = new Set(['conflict'])
+
+/**
  * Hears a write the relay refused, busy answers included, by its reason code only (`archived`, `busy`), never its
  * sentence or the event. The app's write path calls it (Peek's `publishSigned`, Ship's and Leaf's `Relay` `onRefused`); a reporter that throws never changes what the write said.
  */
 export function heardRefusal(code: string): void {
+  if (ANSWERED.has(code)) return
   try {
     refusals?.(code)
   } catch {
