@@ -109,6 +109,28 @@ describe('your initiatives when the network drops as Leaf opens (LFB-37)', () =>
     await waitFor(() => expect(drawn(result.current)).toEqual(['First', 'Second']))
   })
 
+  it.each([
+    ['', false],
+    [' on Explore initiatives', true],
+  ])('the line stays until they are drawn%s, never blinking while the reads are asked again', async (_where, explore) => {
+    const seen: unknown[] = []
+    // The first read asked again answers; the next one the section needs is dropped once more.
+    net.down = dropped
+    const { result } = renderHook(() => {
+      const state = useSidebarTopics(true, inTree, explore)
+      if (seen.at(-1) !== state) seen.push(state)
+      return state
+    })
+    await waitFor(() => expect(result.current).toBe('retrying'))
+    net.down = (read) => (read === 'queryTimes' ? dropped() : undefined)
+    await wait(5_000)
+    net.down = undefined
+    await wait(10_000)
+    await waitFor(() => expect(drawn(result.current)).toEqual(['First', 'Second']))
+    const states = seen.filter((state) => typeof state === 'string')
+    expect(states).toEqual(['loading', 'retrying'])
+  })
+
   it('comes back when only the files they list were dropped', async () => {
     said(topic(ME, 'Third', [file(30842, 'Not in the tree')]), 1_700_001_000)
     outside.down = true
