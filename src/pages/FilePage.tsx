@@ -101,9 +101,10 @@ export function FilePage({
   if (file.unclaimed) {
     const icon = <KindIcon kind={thingKindOf(file.kind, file.namedType)} tone="inherit" />
     return (
-      <Panel title={titleOf(file)} bodyClassName="flex min-h-full flex-col" header={<PageHeader title={titleOf(file)} leading={icon} after={<Chip label={typeOf(file)} />} />}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <PageHeader title={titleOf(file)} leading={icon} after={<Chip label={typeOf(file)} />} />
         <EmptyState scope="page" icon={icon} message="No app here opens this file." />
-      </Panel>
+      </div>
     )
   }
   // An Artifact shares no text to write, and Leaf draws its whole page all the same: the document app is its reader.
