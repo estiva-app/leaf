@@ -40,12 +40,22 @@ export function loadQuery(): QueryFn {
  * The Folders the tree shows: every Folder this person can read, as Peek's
  * Folders view does (Miky, LEAF-2's kickoff) — not only the ones they joined.
  */
-export async function readFolders(read: QueryFn = query): Promise<FolderSummary[]> {
-  const every = await listFolders(read)
-  // Which teams are private, before anything draws a link into one (PRI-5): every one, a team another lists included.
-  rememberPrivateTeams(every)
-  held = every
-  return topLevelFolders(every)
+export function readFolders(read: QueryFn = query): Promise<FolderSummary[]> {
+  const asked = (async () => {
+    const every = await listFolders(read)
+    // Which teams are private, before anything draws a link into one (PRI-5): every one, a team another lists included.
+    rememberPrivateTeams(every)
+    held = every
+    return topLevelFolders(every)
+  })()
+  underWay = asked
+  return asked
+}
+
+/** Resolves once the last listing asked for has landed, for a read that only needs to know the teams: a second one is 1.2 MB of Miky's. */
+let underWay: Promise<unknown> | undefined
+export async function foldersUnderWay(): Promise<void> {
+  await underWay?.catch(() => undefined)
 }
 
 /** Every Folder as last read, nested ones too, for a read that only needs to know them (an Everyone topic's front, PRI-13); none until one lands. */

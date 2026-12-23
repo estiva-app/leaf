@@ -259,6 +259,19 @@ it('a team the person was removed from while Leaf was closed goes with its pages
   expect(screen.queryByText('Sales')).toBeNull()
 })
 
+it("an initiative's page opened again asks the relay for the teams once, as the sidebar does", async () => {
+  await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
+  let listings = 0
+  busyWith = (filter) => {
+    if (Array.isArray(filter.kinds) && filter.kinds.includes(39000) && !filter['#d'] && !filter.since && !filter.until) listings++
+    return false
+  }
+  await open(`/topic/${TOPIC_D}`)
+  await waitFor(() => expect(main().getByText('Launch plan')).toBeTruthy())
+  await wait(5000)
+  expect(listings).toBe(1)
+})
+
 it('an initiative lets go of a page in a team the person was removed from, before the relay has given its files', async () => {
   for (const event of planListInTopic(ME, (NOW - 60) * 1000, { topic: { address: TOPIC, folder: TEAM }, file: PRICES })) add(event)
   await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
@@ -300,19 +313,29 @@ it("what an initiative lists stays while the relay is too busy to give it, and i
   await waitFor(() => expect(main().getByText('Press list')).toBeTruthy())
 })
 
-it('a comment written while Leaf was closed comes on its own after the relay was too busy to give the conversation', async () => {
+it('a new comment comes on its own after the relay was too busy to give the conversation', async () => {
   await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
-  add({ kind: 1111, pubkey: THEM, created_at: NOW, content: 'Friday it is.', tags: [['A', TOPIC], ['K', '30840'], ['P', ME], ['a', TOPIC], ['k', '30840'], ['p', ME], ['h', TEAM]] })
   busyWith = (filter) => Array.isArray(filter.kinds) && filter.kinds.length === 1 && filter.kinds[0] === 1111 && filter.limit === 500
   await open(`/topic/${TOPIC_D}`)
   await minutes(2)
   expect(screen.getByText('Shall we ship on Friday?')).toBeTruthy()
-  expect(screen.queryByText('Friday it is.')).toBeNull()
   expect(screen.getByText(/Wait a moment/)).toBeTruthy()
+  add({ kind: 1111, pubkey: THEM, created_at: NOW, content: 'Friday it is.', tags: [['A', TOPIC], ['K', '30840'], ['P', ME], ['a', TOPIC], ['k', '30840'], ['p', ME], ['h', TEAM]] })
   busyWith = () => false
   await minutes(2)
   await waitFor(() => expect(screen.getByText('Friday it is.')).toBeTruthy())
   expect(screen.queryByText(/Wait a moment/)).toBeNull()
+})
+
+it('a conversation is drawn from the copy although another read brought a comment nobody asked the reactions of', async () => {
+  await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
+  add({ kind: 1111, pubkey: THEM, created_at: NOW, content: 'Friday it is.', tags: [['A', TOPIC], ['K', '30840'], ['P', ME], ['a', TOPIC], ['k', '30840'], ['p', ME], ['h', TEAM]] })
+  // The sidebar's read, which says when a page last changed, brings the comment to this device.
+  await openedBefore('/', 'Launch plan')
+  relay = 'silent'
+  await open(`/topic/${TOPIC_D}`)
+  await waitFor(() => expect(screen.getByText('Friday it is.')).toBeTruthy(), { timeout: 4000 })
+  expect(screen.getByText('Shall we ship on Friday?')).toBeTruthy()
 })
 
 it('nothing of the last person is shown to the next one who signs in on this device', async () => {

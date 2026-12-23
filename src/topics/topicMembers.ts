@@ -1,6 +1,6 @@
 import { personOfFrom, placeFilters, placeListing, type Listed, type PersonOf, type Place } from '@estiva-app/conversation'
 import { listFolders, type FolderSummary, type QueryFn, type ReadTopic } from '@estiva-app/interop'
-import { heldFolders, readFolders } from '../folders/workspace'
+import { foldersUnderWay, heldFolders, readFolders } from '../folders/workspace'
 import { parseProfile, type SignedEvent } from '@estiva-app/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { queryAll, viewerPubkey } from '../relay/bridge'
@@ -132,11 +132,12 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
 
 /**
  * Each private team's front, mapped to its team: the pairing the relay signs on the team's `kind:39000` (SPEC §3), from
- * the team list Leaf already holds; read again only when it names none of these topics' teams (not read yet, or a team
- * made since). A failed read maps nothing, and an Everyone topic then reads as before.
+ * the team list Leaf already holds, or the sidebar's, on its way as the page opens; read again only when that names
+ * none of these topics' teams (a team made since). A failed read maps nothing, and an Everyone topic then reads as before.
  */
 async function frontsOf(folders: readonly string[]): Promise<ReadonlyMap<string, string>> {
   const knows = (list: readonly FolderSummary[]) => folders.every((id) => list.some((folder) => folder.id === id || folder.front === id))
+  if (!heldFolders()) await foldersUnderWay()
   const held = heldFolders()
   return frontsIn(held && knows(held) ? held : await readFolders().then(() => heldFolders() ?? [], () => [] as FolderSummary[]))
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { KIND_COMMENT } from '@estiva-app/conversation'
 import { viewerPubkey } from '../relay/bridge'
 import { relayClient } from '../relay/client'
-import { fromCopy, useCopiedHere } from '../relay/copyReads'
+import { conversationFromCopy, useCopiedHere } from '../relay/copyReads'
 import { createReadAgain } from '../relay/readAgain'
 import { COMMENT_KINDS, readThreads, type Commented, type Thread, type Threads } from './comments'
 
@@ -68,7 +68,7 @@ export function useThreads(doc: Partial<Commented>, { copyFirst = false }: { cop
     }
   }, [address, folder, formsKey, tick, again, reread])
 
-  const copy = useCopiedHere(copyFirst && address && folder && !read ? address : undefined, async () => ({ threads: await readThreads({ address: address!, folder: folder! }, fromCopy.query), at: Date.now() }))
+  const copy = useCopiedHere(copyFirst && address && folder && !read ? address : undefined, async () => ({ threads: await readThreads({ address: address!, folder: folder! }, conversationFromCopy), at: Date.now() }))
   // Only an answer that says nothing of who may read leaves the copy's drawn.
   const kept = !read && !refused ? copy : undefined
 

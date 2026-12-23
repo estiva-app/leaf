@@ -38,8 +38,30 @@ async function namedHeld(filter: Record<string, unknown>, partly = false): Promi
   return partly || names.every((name) => found.has(String(name))) ? held : null
 }
 
-/** Each question answered from what the relay said to it, or by name; `null` when one of them cannot be. */
+/**
+ * Ends the browser's turn. Without it every read answered at once is worked out in one go, and a whole workspace's
+ * teams held up a click for 0.8 s (Miky's, LEAFO-5). A message, not a timer: many short timers in a row are slowed down.
+ */
+function nextTurn(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      resolve()
+    }
+    port2.postMessage(undefined)
+  })
+}
+
+/** What the copy answers, each answer worked out in a turn of its own. */
 async function answered(filters: Filters, partly = false): Promise<SignedEvent[] | null> {
+  const answer = await answerHeld(filters, partly)
+  await nextTurn()
+  return answer
+}
+
+/** Each question answered from what the relay said to it, or by name; `null` when one of them cannot be. */
+async function answerHeld(filters: Filters, partly: boolean): Promise<SignedEvent[] | null> {
   if (!viewerPubkey()) return null
   const whole = await readFromCopy(filters)
   if (whole) return whole
@@ -97,6 +119,17 @@ export async function eventsHeld(filters: Filters): Promise<SignedEvent[]> {
   if (!held) throw new NotInCopy(filters)
   return held
 }
+
+/**
+ * {@link fromCopy}'s query for a conversation: what the copy holds on its messages (edits, reactions) is enough. A
+ * message that reached this device by another read was never asked about, and must not leave the rest undrawn.
+ */
+export const conversationFromCopy: QueryFn = async (filters) => {
+  const answers = await Promise.all(filters.map(async (filter) => (await answered([filter])) ?? (filter['#e'] ? await eventsHeld([filter]) : null)))
+  if (answers.some((answer) => !answer)) throw new NotInCopy(filters)
+  return [...new Map(answers.flatMap((answer) => answer!).map((event) => [event.id, event])).values()]
+}
+conversationFromCopy.times = copyTimes
 
 /**
  * When files last changed, as far as the copy knows: a question it holds nothing on is answered with nothing, for a list
