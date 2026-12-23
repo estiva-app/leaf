@@ -1,8 +1,9 @@
 import type { Editor } from '@tiptap/core'
-import { openFile, writeChange, type WriteChangeResult } from '@estiva-app/interop'
+import { openFile, type WriteChangeResult } from '@estiva-app/interop'
 import { highlightChangeEvent, markHighlightEvent, type Passage } from '@estiva-app/protocol'
 import { agentOwners } from '../comments/people'
 import { changeWriter, publish, viewerPubkey } from '../relay/bridge'
+import { writeChange } from '../relay/writeChange'
 import { resolveQuery as query } from '../relay/manifests'
 import type { HighlightWord, PageHighlight } from './pageHighlights'
 

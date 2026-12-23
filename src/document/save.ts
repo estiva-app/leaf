@@ -11,7 +11,6 @@ import {
   resolveManifest,
   stageTagFor,
   textOf,
-  writeChange,
   type ForeignObject,
   type WriteChangeResult,
 } from '@estiva-app/interop'
@@ -38,13 +37,13 @@ import {
 import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, personOfFrom, type FileText, type PersonOf } from '@estiva-app/conversation'
 import type { DocumentAsks } from '@estiva-app/ui/editor'
 import { changeWriter, publish, query as relayQuery, viewerPubkey } from '../relay/bridge'
+import { writeChange } from '../relay/writeChange'
 import { holdWhileChanging } from '../relay/writeWait'
 import { isFileKind } from '../relay/fileReads'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { markRowOnly } from '../relay/rowOnly'
 import { documentPath } from '../route'
 import { refusalCause, refusalSentence } from '@estiva-app/conversation'
-import { heardLostRace } from '../lib/failureReports'
 
 /** A save that gave up: going too fast or a busy server in their few words (Miky, 8 Dec), anything else as before. */
 const notSaved = (result: unknown): string => {
@@ -453,8 +452,6 @@ async function writeInOrder(
       current: async (asked) => (await openFile(query, pointer, { text: asked === TEXT_FIELD }))?.fields[asked]?.event,
     }))
     if (result.ok && field !== TEXT_FIELD) heldOf(file.address).prevs[field] = result.id
-    // Given up on: refused as a race each time, or what it had to follow could not be read.
-    if (!result.ok && 'refused' in result && /^(still refused after \d+ tries: )?conflict:/.test(result.refused)) heardLostRace()
     return result
   } catch (error) {
     return { ok: false, refused: error instanceof Error ? error.message : String(error) }

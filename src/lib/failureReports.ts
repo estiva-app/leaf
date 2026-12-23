@@ -37,7 +37,7 @@ export function heardRefusal(code: string): void {
   }
 }
 
-/** Hears a save that gave up on a `conflict`: the page says "Could not save" in the text itself, which reports nothing. */
+/** Hears a write that gave up on a `conflict` (`relay/writeChange.ts`): reported as that refusal, once. */
 export function heardLostRace(): void {
   try {
     refusals?.('conflict')

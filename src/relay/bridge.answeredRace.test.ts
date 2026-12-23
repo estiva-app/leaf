@@ -3,7 +3,6 @@
  * written again after the newer one. A save that went through is no error, so it reports none.
  */
 import { afterEach, expect, it, vi } from 'vitest'
-import { writeChange } from '@estiva-app/interop'
 import type { UnsignedEvent } from '@estiva-app/protocol'
 import { reportRefusalsTo } from '../lib/failureReports'
 
@@ -31,6 +30,7 @@ vi.mock('@estiva-app/identity', async (original) => {
 })
 
 import { changeWriter } from './bridge'
+import { writeChange } from './writeChange'
 
 const FIRST = '1'.repeat(64)
 const THEIRS = '2'.repeat(64)
@@ -50,7 +50,7 @@ function answering(...answers: { accepted: boolean; message: string }[]) {
   )
 }
 const theirs = { id: THEIRS, kind: 1851, pubkey: 'c'.repeat(64), created_at: 1, tags: [['field', 'title'], ['value', 'Their title']], content: '', sig: '' }
-const saveTitle = () =>
+const saveTitle = (query = async () => [theirs]) =>
   writeChange({
     field: 'title',
     value: 'My title',
@@ -58,7 +58,7 @@ const saveTitle = () =>
     build: (input): UnsignedEvent => ({ kind: 1851, pubkey: ME, created_at: 2, tags: [['field', 'title'], ['value', input.value], ['prev', input.prev]], content: '' }),
     sign: changeWriter.sign,
     publish: changeWriter.publish,
-    query: async () => [theirs],
+    query,
     current: async () => theirs,
   })
 const follows = () => sent.map((event) => event.tags.find((t) => t[0] === 'prev')?.[1])
@@ -79,4 +79,14 @@ it('written again and refused for another reason, the save is reported by that r
   answering({ accepted: false, message: `conflict: title follows ${THEIRS}` }, { accepted: false, message: 'restricted: archived: “My title” is archived' })
   expect((await saveTitle()).ok).toBe(false)
   expect(heard).toEqual(['archived'])
+})
+
+it('given up on because the newer change could not be read, the lost save is reported', async () => {
+  answering({ accepted: false, message: `conflict: title follows ${THEIRS}` })
+  await expect(
+    saveTitle(async () => {
+      throw new TypeError('Failed to fetch')
+    }),
+  ).rejects.toThrow('Failed to fetch')
+  expect(heard).toEqual(['conflict'])
 })
