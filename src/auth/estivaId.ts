@@ -3,7 +3,10 @@ import { waitingOn } from '@estiva-app/platform'
 import { forgetHeldSends, leavingToSignIn } from '@estiva-app/ui'
 import { ID_CONFIG } from '../config'
 import { clearDeviceCopy } from '../relay/deviceCopy'
-import { SIGNED_OUT_KEY, forgetHeldTyping, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
+import { draftsBelongTo } from '@estiva-app/conversation'
+import { forgetTyped } from './forgetTyped'
+import { SIGNED_OUT_KEY, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
+import { KEY_PREFIX, TOKEN_KEY } from './sessionKey'
 
 /**
  * Signing in with Estiva ID, the way Ship does: `@estiva-app/identity` holds the
@@ -16,8 +19,6 @@ import { SIGNED_OUT_KEY, forgetHeldTyping, holdTyping, holdTypingFor, signedOutS
  * - Since AUT-5 (Ship's AUT-4) a sign-in that ends while Leaf is open asks for
  *   the passkey on the page, and two tabs share one renewal.
  */
-const KEY_PREFIX = 'leaf.estiva-id'
-const TOKEN_KEY = `${KEY_PREFIX}.token`
 const client = ID_CONFIG
   ? createEstivaId({
       base: ID_CONFIG.base,
@@ -145,6 +146,7 @@ export function followOtherTabs(): () => void {
   if (!client || typeof window === 'undefined') return () => {}
   const person = client.storedToken()?.pubkey
   holdTypingFor(person)
+  if (person) draftsBelongTo(window.localStorage, person)
   const follow = (event: StorageEvent) => {
     if (event.storageArea !== window.localStorage || (event.key !== TOKEN_KEY && event.key !== null)) return
     const token = client.storedToken()
@@ -187,11 +189,11 @@ export async function beginSignIn(options: { silent?: boolean } = {}): Promise<v
 
 /**
  * Leave for Estiva ID to end the session there; nothing held from an ending stays on the device, nor the copy of what
- * this reader read, with the links they found not available and the shapes their cards drew at. The comment box's
- * drafts still do, until the next stage, "Sign-out means out".
+ * this reader read, with the links they found not available and the shapes their cards drew at, nor the comment
+ * box's drafts (LEAFO-12).
  */
 export function beginSignOut(): void {
-  forgetHeldTyping()
+  forgetTyped()
   // Before the token goes, so the other tabs read its removal as a sign-out and hold nothing.
   try {
     localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
