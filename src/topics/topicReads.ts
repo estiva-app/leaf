@@ -9,10 +9,17 @@ import { readTopicMembers } from './topicMembers'
 /** How long after a read coming back to the tab reads again: a quick look away and back reads nothing (Ship's). */
 export const REREAD_AFTER_MS = 60_000
 
+/** Why a read did not land: a new object each time, so a second failure is told from the first. */
+export interface ReadFailure {
+  error: unknown
+}
+
 /** A per-topic answer as a page draws it: `undefined` while it is read, `failed` when it did not land. */
 export interface PerTopic<T> {
   values: ReadonlyMap<string, T> | undefined
   failed: boolean
+  /** What failed, a new object each time it fails. */
+  failure?: ReadFailure
   retry: () => void
 }
 
@@ -30,7 +37,7 @@ const topicsOf = (read: TopicsRead, key: string): ReadTopic[] => {
  */
 function perTopicRead<T>(read: (topics: ReadTopic[]) => Promise<ReadonlyMap<string, T>>, { onReturn: rereads = true } = {}) {
   let values = new Map<string, T>()
-  const failed = new Set<string>()
+  const failed = new Map<string, ReadFailure>()
   const inFlight = new Map<string, Promise<void>>()
   /** When each topic's answer was last read, by its address. */
   const readAt = new Map<string, number>()
@@ -53,7 +60,7 @@ function perTopicRead<T>(read: (topics: ReadTopic[]) => Promise<ReadonlyMap<stri
         },
         (error: unknown) => {
           console.warn('[topics] could not read:', error)
-          failed.add(key)
+          failed.set(key, { error })
         },
       )
       .finally(() => {
@@ -98,9 +105,11 @@ function perTopicRead<T>(read: (topics: ReadTopic[]) => Promise<ReadonlyMap<stri
       const wanted = topicsOf(topics, key)
       const missing = missingOf(wanted)
       const answered = missing.length < wanted.length || wanted.length === 0
+      const failure = answered ? undefined : failed.get(missing.map((topic) => topic.address).join(' '))
       return {
         values: answered ? values : undefined,
-        failed: !answered && failed.has(missing.map((topic) => topic.address).join(' ')),
+        failed: failure !== undefined,
+        failure,
         retry: () => {
           const now = missingOf(wanted)
           if (now.length > 0) void load(now)
@@ -139,6 +148,15 @@ export function useHeldTopics(): TopicsRead | 'failed' | undefined {
   const held = useSyncExternalStore(subscribeHeld, snapshotHeld)
   return held.value ?? (held.error !== undefined ? 'failed' : undefined)
 }
+
+/** Why {@link useHeldTopics} says `failed`; `undefined` while a read is held or none has failed. */
+export function useHeldTopicsFailure(): ReadFailure | undefined {
+  return failureOf(useSyncExternalStore(subscribeHeld, snapshotHeld))
+}
+
+/** A held read's failure, while it holds no answer: its snapshot, which is a new one each time a read ends. */
+export const failureOf = (held: { value?: unknown; error?: unknown }): ReadFailure | undefined =>
+  held.value === undefined && held.error !== undefined ? (held as ReadFailure) : undefined
 
 /**
  * Read the topics again when you come back to the tab (TOPI-4), at most once a {@link REREAD_AFTER_MS}: a topic joined
