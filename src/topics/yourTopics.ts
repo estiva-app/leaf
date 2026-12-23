@@ -2,7 +2,7 @@ import type { TopicsRead, YourTopicsRead } from '@estiva-app/interop'
 import { useEffect, useSyncExternalStore } from 'react'
 import { heldTopics, heldYourTopics, loadYourTopics } from '../document/fileTopics'
 import { isYours } from './sidebarTopics'
-import { REREAD_AFTER_MS } from './topicReads'
+import { failureOf, REREAD_AFTER_MS, type ReadFailure } from './topicReads'
 
 const subscribe = (listener: () => void) => heldYourTopics.subscribe(listener)
 const snapshot = () => heldYourTopics.snapshot()
@@ -11,6 +11,11 @@ const snapshot = () => heldYourTopics.snapshot()
 export function useYourTopics(): YourTopicsRead | 'failed' | undefined {
   const held = useSyncExternalStore(subscribe, snapshot)
   return held.value ?? (held.error !== undefined ? 'failed' : undefined)
+}
+
+/** Why {@link useYourTopics} says `failed`; `undefined` while a read is held or none has failed. */
+export function useYourTopicsFailure(): ReadFailure | undefined {
+  return failureOf(useSyncExternalStore(subscribe, snapshot))
 }
 
 /**

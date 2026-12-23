@@ -1,12 +1,16 @@
 import type { ForeignObject, ReadTopic } from '@estiva-app/interop'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { heldTopics, listedInTab, loadTopics } from '../document/fileTopics'
+import { heldTopics, heldYourTopics, listedInTab, loadTopics, loadYourTopics } from '../document/fileTopics'
+import { createReadAgain, readsAgain } from '../relay/readAgain'
 import { fiveNewest, readSidebarTopics, TOPICS_SHOWN, yourTopics, type SidebarTopic } from './sidebarTopics'
-import { useHeldTopics, useMuted, useTopicActivity, useTopicsOnReturn } from './topicReads'
-import { joinedOrLeftSince, useYourTopics, useYourTopicsRead } from './yourTopics'
+import { useHeldTopics, useHeldTopicsFailure, useMuted, useTopicActivity, useTopicsOnReturn, type ReadFailure } from './topicReads'
+import { joinedOrLeftSince, useYourTopics, useYourTopicsFailure, useYourTopicsRead } from './yourTopics'
 
-/** The sidebar's Topics:`'loading'` until the first read lands, `'failed'` when it could not be read. */
-export type SidebarTopicsState = SidebarTopic[] | 'loading' | 'failed'
+/**
+ * The sidebar's Topics: `'loading'` until the first read lands, `'failed'` when it could not be read, `'retrying'` when
+ * it failed on the way and is read again on its own (LFB-37), as the teams and Home are.
+ */
+export type SidebarTopicsState = SidebarTopic[] | 'loading' | 'failed' | 'retrying'
 
 /**
  * Your five newest topics for the sidebar (LTN-2, TOPI-4), as Ship's, read on open and again when you come back to the
@@ -20,6 +24,9 @@ export type SidebarTopicsState = SidebarTopic[] | 'loading' | 'failed'
  * Read once `ready` — the Folders are read — so the page's text is not behind it, and the tree's copy of a listed file
  * is used rather than read again. The five wait for the mute list's first answer, so a muted topic is never drawn and
  * then taken out. Each one's files are drawn again when this tab adds a file to a topic or removes one.
+ *
+ * With nothing drawn, whichever of its reads failed on the way is asked again until it answers. Once the five are drawn
+ * a failed read waits for the next return to the tab, so they stay put while you work.
  */
 export function useSidebarTopics(
   ready: boolean,
@@ -59,7 +66,9 @@ export function useSidebarTopics(
   )
   const five = fromEvery && !leanHolds ? (everyFive ?? leanFive) : leanFive
 
-  const [drawn, setDrawn] = useState<SidebarTopic[] | 'failed' | null>(null)
+  const [drawn, setDrawn] = useState<SidebarTopic[] | null>(null)
+  const [filesFailure, setFilesFailure] = useState<ReadFailure>()
+  const [filesTries, setFilesTries] = useState(0)
   const listedHere = useSyncExternalStore(listedInTab.subscribe, listedInTab.snapshot)
   useEffect(() => {
     if (!five) return
@@ -67,14 +76,37 @@ export function useSidebarTopics(
     readSidebarTopics(five, (address) => lookup.current(address), listedHere)
       .then((topics) => live && setDrawn(topics))
       // A failed re-read keeps what was drawn; only a failed first read says so.
-      .catch(() => live && setDrawn((was) => (was && was !== 'failed' ? was : 'failed')))
+      .catch((error: unknown) => live && setFilesFailure({ error }))
     return () => {
       live = false
     }
-  }, [five, listedHere])
+  }, [five, listedHere, filesTries])
+
+  // The read that keeps the section empty, if one failed: what is asked again below.
+  const everyFailure = useHeldTopicsFailure()
+  const yoursFailure = useYourTopicsFailure()
+  const waiting = ready && !drawn
+  const source = !waiting ? undefined : five ? 'files' : !fromEvery ? 'yours' : every ? 'activity' : 'every'
+  const failure = source && { files: filesFailure, yours: yoursFailure, activity: order.failure, every: everyFailure }[source]
+  const retryActivity = useRef(order.retry)
+  useEffect(() => {
+    retryActivity.current = order.retry
+  })
+  const [again] = useState(createReadAgain)
+  // Another read is what the section waits for now, or none: the old one's wait is over.
+  useEffect(() => (source ? () => again.answered(source) : undefined), [again, source])
+  useEffect(() => {
+    if (!source || !failure) return
+    again.failed(source, failure.error, () => {
+      if (source === 'files') setFilesTries((n) => n + 1)
+      else if (source === 'activity') retryActivity.current()
+      else if (source === 'every') void heldTopics.reload(loadTopics)
+      else void heldYourTopics.reload(loadYourTopics)
+    })
+  }, [again, source, failure])
 
   if (!ready) return 'loading'
   if (drawn) return drawn
-  const failed = fromEvery ? held === 'failed' || order.failed : lean === 'failed'
-  return failed ? 'failed' : 'loading'
+  if (!failure) return 'loading'
+  return readsAgain(failure.error) ? 'retrying' : 'failed'
 }

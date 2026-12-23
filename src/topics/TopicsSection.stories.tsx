@@ -55,5 +55,8 @@ export const None: Story = { args: { topics: [] } }
 /** While they are read. */
 export const Loading: Story = { args: { topics: 'loading' } }
 
-/** The read did not land: said in words, with Explore initiatives still there. */
+/** The read was dropped on the way and is asked again on its own. */
+export const Retrying: Story = { args: { topics: 'retrying' } }
+
+/** The relay refused the read: said in words, with Explore initiatives still there. */
 export const Failed: Story = { args: { topics: 'failed' } }

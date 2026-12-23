@@ -77,7 +77,8 @@ export async function readFileTopics(file: string): Promise<TopicOfFile[]> {
 /**
  * Interop's one read of every topic the reader can read (SHIPS-2), held per tab as Ship holds it: the sidebar's Topics
  * and Add to topic draw from the same read, so a palette opened again draws at once while it reads again. Not retried
- * on its own: the next open reads, and a failed read never replaces a good one.
+ * on its own: the next open reads, or the sidebar while it draws nothing (`useSidebarTopics`), and a failed read never
+ * replaces a good one.
  */
 export const heldTopics = createRetryingRead<TopicsRead>({ retryable: () => false })
 
