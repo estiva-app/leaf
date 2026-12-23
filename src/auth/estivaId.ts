@@ -1,4 +1,4 @@
-import { createEstivaId, leaveSignOutNote, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
+import { createEstivaId, isRecoverable, leaveSignOutNote, type ComeBack, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
 import { waitingOn } from '@estiva-app/platform'
 import { forgetHeldSends, leavingToSignIn } from '@estiva-app/ui'
 import { ID_CONFIG } from '../config'
@@ -199,7 +199,14 @@ export async function renew(): Promise<string | null> {
 }
 
 export async function beginSignIn(options: { silent?: boolean } = {}): Promise<void> {
-  await client?.beginSignIn(`${window.location.pathname}${window.location.search}${window.location.hash}`, options)
+  await client?.beginSignIn(here(), options)
+}
+
+const here = () => `${window.location.pathname}${window.location.search}${window.location.hash}`
+
+/** How the sign-in screen goes back by itself once its person signs in again in any app (PEEKS-32), if a sign-in can help. */
+export function comeBack(reason: ShellReason): ComeBack | undefined {
+  return isRecoverable(reason) ? client?.comeBack(here) : undefined
 }
 
 /**
