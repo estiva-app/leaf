@@ -82,29 +82,26 @@ export async function readFileTopics(file: string): Promise<TopicOfFile[]> {
  */
 export const heldTopics = createRetryingRead<TopicsRead>({ retryable: () => false })
 
-/** How old the topics may be when `[`'s list opens before they are read again: one may have been archived since. */
-const LISTED_FRESH_MS = 5 * 60_000
-/** What `[`'s list offers: the held read and when it landed, or nothing once the relay refused the reader. */
-let listed: { read?: TopicsRead; at: number; refused: boolean } = { at: 0, refused: false }
+/** What `[`'s list offers: the held read and when it landed. */
+let listed: { read: TopicsRead; at: number } | undefined
 heldTopics.subscribe(() => {
   const read = heldTopics.snapshot().value
-  if (read !== listed.read) listed = { read, at: Date.now(), refused: false }
+  if (read !== listed?.read) listed = read && { read, at: Date.now() }
 })
 
 /**
- * Every topic for `[`'s list (PEE-118): asked for when that list opens, and again only when what the tab holds is
- * {@link LISTED_FRESH_MS} old. Nothing once the relay says you are no longer a member.
- *
- * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
+ * Every topic for `[`'s list (PEE-118), as Leaf reads and holds them: when they are asked for, and when none is left to
+ * offer, is `referenceFiles`' in `@estiva-app/conversation` (PEE-126).
  */
 export const topicsForList = {
-  now: (): TopicsRead | undefined => (listed.refused ? undefined : listed.read),
-  ask(): void {
-    if (!listed.read) void heldTopics.ensure(loadTopics)
-    else if (listed.refused || Date.now() - listed.at >= LISTED_FRESH_MS)
+  subscribe: (listener: () => void) => heldTopics.subscribe(listener),
+  now: () => listed,
+  ask(refused: (error: unknown) => void): void {
+    if (!listed) void heldTopics.ensure(loadTopics)
+    else
       void heldTopics.reload(() =>
         loadTopics().catch((error: unknown) => {
-          if (/membership[_ ]required/i.test(error instanceof Error ? error.message : String(error))) listed = { ...listed, refused: true }
+          refused(error)
           throw error
         }),
       )

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { ID_CONFIG } from '../config'
+import { knownSpaces } from '@estiva-app/conversation'
 import { KIND_BARE_FILE, objectRef, type ForeignObject } from '@estiva-app/interop'
 import { heldTopics, heldYourTopics } from '../document/fileTopics'
 import { dOf } from '../route'
@@ -56,23 +57,27 @@ export function isSiblingHost(url: string, here: string, identity = ID_CONFIG?.b
 }
 
 /**
- * Whether the tab's topics reads know this topic for a space: the read of every topic, or the sidebar's (ALO-20), which
- * names every topic a team marks, whether or not you are in it (PEE-127); `false` before any read, and the page sends
- * one on.
+ * The spaces the tab's topics reads name, in the store every app shares (PEE-126): the read of every topic, and the
+ * sidebar's (ALO-20), which names every topic a team marks, whether or not you are in it (PEE-127).
  */
-export function isKnownSpace(address: string): boolean {
-  return !!(heldTopics.snapshot().value?.topics.some((topic) => topic.address === address && topic.space) || heldYourTopics.snapshot().value?.spaces.has(address))
-}
+export const spaces = knownSpaces()
+const readSpaces = () =>
+  spaces.know(
+    new Set([
+      ...(heldTopics.snapshot().value?.topics ?? []).filter((topic) => topic.space).map((topic) => topic.address),
+      ...(heldYourTopics.snapshot().value?.spaces ?? []),
+    ]),
+  )
+heldTopics.subscribe(readSpaces)
+heldYourTopics.subscribe(readSpaces)
+readSpaces()
 
-const subscribeTopics = (listener: () => void) => heldTopics.subscribe(listener)
-const topicsNow = () => heldTopics.snapshot()
-const subscribeYours = (listener: () => void) => heldYourTopics.subscribe(listener)
-const yoursNow = () => heldYourTopics.snapshot()
+/** Whether a topics read knows this topic for a space; `false` before any read, and the page sends one on. */
+export const isKnownSpace = spaces.has
 
 /** For a component that draws a link or a file's icon: draws again as the topics are read, since a space wears # (PEE-127). */
 export function useKnownSpaces(): typeof isKnownSpace {
-  useSyncExternalStore(subscribeTopics, topicsNow, topicsNow)
-  useSyncExternalStore(subscribeYours, yoursNow, yoursNow)
+  useSyncExternalStore(spaces.subscribe, spaces.snapshot, spaces.snapshot)
   return isKnownSpace
 }
 
