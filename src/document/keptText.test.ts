@@ -5,6 +5,7 @@
  * is left. The relay is real up to its HTTP answer, and what is checked is the change it receives.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { withAddedApps } from '../test/addedApps'
 import { BLOCK_DOCUMENT_FORMAT, KIND, buildDocument, publishableFromEditor, toEditorDocument, type BlockDocument, type EditorDocument, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 import { buildManifest } from '../manifest'
 import { relayAnswer, timesAnswer } from '../test/listRead'
@@ -68,7 +69,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/')
   next = 0
   sent = []
-  events = [signed(buildDocument(ME, 1_760_000_000_000, { fileId: PAGE, title: 'Plan', channelUuid: FOLDER })), signed(buildManifest(ME, 1_700_000_000_000))]
+  events = [signed(buildDocument(ME, 1_760_000_000_000, { fileId: PAGE, title: 'Plan', channelUuid: FOLDER })), ...withAddedApps([signed(buildManifest(ME, 1_700_000_000_000))])]
   // The relay keeps the text in order: a change that does not follow the newest is refused, naming it (SPEC §6.2).
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: { method: string; body?: string }) => {
     if (init.method === 'GET') return new Response(JSON.stringify({ file_list: { fields: ['newest', 'times'] } }), { status: 200 })

@@ -3,6 +3,7 @@
  * opened at `/o/<naddr>` gets that address in the bar, so swapping the host opens it in Ship.
  */
 import type { FolderContents, FolderSummary, ForeignObject } from '@estiva-app/interop'
+import { withAddedApps } from './test/addedApps'
 import { encodeNaddr, type PublishResult, type SignedEvent } from '@estiva-app/protocol'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -43,7 +44,7 @@ vi.mock('./relay/bridge', () => ({
   viewerPubkey: () => 'a'.repeat(64),
   query: async ([filter]: Record<string, unknown>[]) => {
     const kinds = (filter.kinds as number[] | undefined) ?? []
-    if (kinds.includes(31990)) return MANIFESTS
+    if (kinds.includes(31990)) return withAddedApps(MANIFESTS)
     const ds = (filter['#d'] as string[] | undefined) ?? []
     return held.filter((e) => kinds.includes(e.kind) && e.tags.some((t) => t[0] === 'd' && ds.includes(t[1])))
   },

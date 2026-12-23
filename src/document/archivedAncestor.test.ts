@@ -7,6 +7,7 @@
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-file-is-archived-with-the-closest-archived-file-above-it.md
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { withAddedApps } from '../test/addedApps'
 import { relayAnswer } from '../test/listRead'
 import { buildDocument, encodeNaddr, KIND, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 
@@ -47,7 +48,7 @@ const naddrOf = (id: string) => encodeNaddr({ kind: KIND.DOCUMENT, pubkey: LEAF,
 const pages = () => [page('A'), page('B', addr('A')), page('C', addr('B'))]
 
 beforeEach(() => {
-  relay.events = [signed(buildManifest(LEAF, 1_700_000_000_000)), ...pages()]
+  relay.events = [...withAddedApps([signed(buildManifest(LEAF, 1_700_000_000_000))]), ...pages()]
 })
 
 describe('a page under an archived page, at any depth', () => {

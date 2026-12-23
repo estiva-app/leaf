@@ -1,4 +1,5 @@
 import { addrToNaddr } from '@estiva-app/protocol'
+import { withAddedApps } from '../test/addedApps'
 import { ToastProvider } from '@estiva-app/ui'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,11 +35,11 @@ const projections = {
 }
 const recommend = (kind: number) => event({ kind: 31989, tags: [['d', String(kind)], ['a', `31990:${OWNER}:tracker`]] })
 const world = [
-  event({
+  ...withAddedApps([event({
     kind: 31990,
     tags: [['d', 'tracker'], ['k', '30850'], ['k', '30851'], ['web', 'https://tracker.example/o/<bech32>', 'naddr']],
     content: JSON.stringify({ name: 'Tracker', projections }),
-  }),
+  })]),
   recommend(30850),
   recommend(30851),
 ]

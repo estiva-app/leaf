@@ -1,5 +1,6 @@
 // @vitest-environment-options {"url": "https://leaf.estiva.app/topic/x"}
 import type { FolderSummary, ForeignObject } from '@estiva-app/interop'
+import { withAddedApps } from '../test/addedApps'
 import { BLOCK_DOCUMENT_FORMAT, BODY_SLOT, planListInTopic } from '@estiva-app/interop'
 import { buildMembershipChange } from '@estiva-app/conversation'
 import { addrToNaddr, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
@@ -157,7 +158,7 @@ beforeEach(() => {
   // Not about private teams: every team counts as open (PRI-5's own tests cover the default).
   forgetInside()
   assumeTeamsOpenForTests()
-  held = [
+  held = withAddedApps([
     sign({
       kind: 31990,
       pubkey: PEEK,
@@ -166,7 +167,7 @@ beforeEach(() => {
       // A conversation app, as Peek declares itself: the app every bare file's conversation opens in.
       content: JSON.stringify({ name: 'Peek', aspect: 'conversation' }),
     }),
-  ]
+  ])
   outside = {}
   sent = []
   down = false

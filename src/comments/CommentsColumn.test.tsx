@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
+import { withAddedApps } from '../test/addedApps'
 import { drawOnce } from '../test/drawOnce'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Editor } from '@tiptap/react'
@@ -1767,7 +1768,7 @@ describe('the card and the live parts under the box (COMM-8)', () => {
       slots: { title: { value: title }, ...(body ? { [BODY_SLOT]: { value: serializeBlockDocument(body), format: 'blocks' } } : {}) },
     }) as unknown as ForeignObject
 
-  const EVENTS = [...MANIFESTS, file(30851, SHIP, ISSUE_D), file(30851, SHIP, OTHER_ISSUE_D), file(30842, AUTHOR, TWO_D), file(30842, AUTHOR, PAGE_D)]
+  const EVENTS = [...withAddedApps(MANIFESTS), file(30851, SHIP, ISSUE_D), file(30851, SHIP, OTHER_ISSUE_D), file(30842, AUTHOR, TWO_D), file(30842, AUTHOR, PAGE_D)]
   beforeAll(() => {
     files.known[uriOf(ISSUE)] = object(ISSUE, 'Fix it')
     files.known[uriOf(OTHER_ISSUE)] = object(OTHER_ISSUE, 'Other issue')
