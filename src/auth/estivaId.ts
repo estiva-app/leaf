@@ -1,4 +1,4 @@
-import { createEstivaId, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
+import { createEstivaId, leaveSignOutNote, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
 import { waitingOn } from '@estiva-app/platform'
 import { forgetHeldSends, leavingToSignIn } from '@estiva-app/ui'
 import { ID_CONFIG } from '../config'
@@ -215,6 +215,7 @@ export function beginSignOut(): void {
   }
   // The copy goes first, waiting about a second at most, so a browser whose storage is stuck never keeps anyone signed in.
   void clearDeviceCopy().then(() => {
+    if (ID_CONFIG) leaveSignOutNote(ID_CONFIG.base)
     forgetKept()
     client?.beginSignOut()
   })
