@@ -101,7 +101,7 @@ export function FilePage({
   if (file.unclaimed) {
     const icon = <KindIcon kind={thingKindOf(file.kind, file.namedType)} tone="inherit" />
     return (
-      <Panel title={titleOf(file)} header={<PageHeader title={titleOf(file)} leading={icon} after={<Chip label={typeOf(file)} />} />}>
+      <Panel title={titleOf(file)} bodyClassName="flex min-h-full flex-col" header={<PageHeader title={titleOf(file)} leading={icon} after={<Chip label={typeOf(file)} />} />}>
         <EmptyState scope="page" icon={icon} message="No app here opens this file." />
       </Panel>
     )
