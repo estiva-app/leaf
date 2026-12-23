@@ -4,7 +4,7 @@
  * long to wait. Through Leaf's bridge, the write now waits that long and the same event is sent again; while a change
  * of the person's waits, leaving the page asks first (Ship's SHI-69, Peek's 53433afe).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const ME = 'a'.repeat(64)
 const FOLDER = '05ed05b2-0687-4be9-a096-7ab21d79fad4'
@@ -23,8 +23,10 @@ vi.mock('../auth/estivaId', () => ({
 vi.mock('../auth/nip44', () => ({ nip44: { encrypt: async (text: string) => text, decrypt: async (text: string) => text } }))
 // Signed here, not by Estiva ID: only the relay's answers are under test. Each event gets its own id.
 let signed = 0
+const signedOut = vi.hoisted(() => ({ startingOver: false }))
 vi.mock('@estiva-app/identity', async (original) => ({
   ...(await original<object>()),
+  isStartingOver: () => signedOut.startingOver,
   estivaIdSigner: () => ({
     pubkey: ME,
     sign: async (event: Record<string, unknown>) => ({ created_at: 1, ...event, pubkey: ME, id: (signed++).toString(16).padStart(64, '0'), sig: 's'.repeat(128) }),
@@ -114,6 +116,17 @@ describe('a Leaf change past the per-minute limit', () => {
     expect(leavingAsks()).toBe(true)
     expect((await settled(comment)).ok).toBe(true)
     expect(leavingAsks()).toBe(false)
+  })
+
+  it('does not ask when the page goes because somebody signed out, where Cancel would keep it', async () => {
+    relayAnswering([429, 200])
+    const comment = postComment(PAGE, { text: 'Moved to Thursday.' })
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(leavingAsks()).toBe(true)
+    signedOut.startingOver = true
+    onTestFinished(() => void (signedOut.startingOver = false))
+    expect(leavingAsks()).toBe(false)
+    await settled(comment)
   })
 
   it('gives up after a little over a minute and the comment is not sent, as before', async () => {

@@ -7,7 +7,7 @@
 
 import { signOutNote } from '@estiva-app/identity'
 
-/** The last sign-out Leaf cleared for (`signOutNote`). index.html reads it too: rename both together. */
+/** The last sign-out Leaf cleared for (`signOutNote`). */
 const CLEARED_FOR = 'leaf.estiva-id.cleared-for'
 
 /** Settings of this device: they say nothing of who was here. */

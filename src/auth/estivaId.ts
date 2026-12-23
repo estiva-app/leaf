@@ -4,7 +4,7 @@ import { forgetHeldSends, leavingToSignIn } from '@estiva-app/ui'
 import { ID_CONFIG } from '../config'
 import { clearDeviceCopy } from '../relay/deviceCopy'
 import { draftsBelongTo } from '@estiva-app/conversation'
-import { forgetKept } from './forgetKept'
+import { forgetIfSignedOutSince, forgetKept } from './forgetKept'
 import { forgetTyped } from './forgetTyped'
 import { SIGNED_OUT_KEY, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
 import { KEY_PREFIX, TOKEN_KEY } from './sessionKey'
@@ -98,6 +98,8 @@ const endedListeners = new Set<() => void>()
 
 function endSession(given: ShellReason): void {
   if (ended) return
+  // A sign-in ended by a sign-out only the note told of: that clears here, and holds nothing either.
+  if (given === 'session_expired') forgetIfSignedOutSince()
   // A renewal refused because another tab signed out while it was out is that sign-out, whichever this tab hears first.
   const reason = given === 'session_expired' && signedOutSinceLoad() ? 'no_session' : given
   // Before the screen takes the page's place, while what was typed is still there to read; not for a sign-out.
@@ -206,6 +208,8 @@ export async function beginSignIn(options: { silent?: boolean } = {}): Promise<v
  * box's drafts (LEAFO-12).
  */
 export function beginSignOut(): void {
+  // First, so a tab closed during the clear has signed the person out all the same.
+  if (ID_CONFIG) leaveSignOutNote(ID_CONFIG.base)
   forgetTyped()
   // Before the token goes, so the other tabs read its removal as a sign-out and hold nothing.
   try {
@@ -215,7 +219,6 @@ export function beginSignOut(): void {
   }
   // The copy goes first, waiting about a second at most, so a browser whose storage is stuck never keeps anyone signed in.
   void clearDeviceCopy().then(() => {
-    if (ID_CONFIG) leaveSignOutNote(ID_CONFIG.base)
     forgetKept()
     client?.beginSignOut()
   })

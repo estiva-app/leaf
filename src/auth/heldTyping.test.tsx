@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { SignRefused } from '@estiva-app/identity'
 import type { FolderSummary } from '@estiva-app/interop'
 import type { Editor } from '@tiptap/react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('../config', () => ({
   ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' },
@@ -250,6 +250,16 @@ describe("a page's text when another tab signs out", () => {
       localStorage.removeItem(KEY)
       return { ok: false, status: 400, json: async () => ({ error: 'invalid_grant' }) } as Response
     })
+    await act(async () => void (await tab.id.renew()))
+    expect(screen.getByRole('button', { name: 'Continue with passkey' })).toBeTruthy()
+    expect(await nextSignIn()).toBe('The plan')
+  })
+
+  it('keeps nothing on the device when the sign-in ends after a sign-out with no network, which only the note told of', async () => {
+    const tab = await typing()
+    onTestFinished(() => void (document.cookie = 'estiva_signed_out=; Max-Age=0; Path=/'))
+    document.cookie = `estiva_signed_out=${Date.now()}.unheard; Path=/`
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: 'invalid_grant' }) } as Response)
     await act(async () => void (await tab.id.renew()))
     expect(screen.getByRole('button', { name: 'Continue with passkey' })).toBeTruthy()
     expect(await nextSignIn()).toBe('The plan')
