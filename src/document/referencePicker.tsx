@@ -8,7 +8,8 @@
  *   type, **every topic and initiative you can open**, by its title, and
  *   **relay search** (PEE-118). Leaf keeps no read markers, so there is no
  *   recently-read tier. The page you are on is offered once its name
- *   is typed.
+ *   is typed. These rules are the package's `referenceFiles`, the same
+ *   in every app (PEE-126).
  * - A file's summary is the row's second line, and an issue's `ref · project`
  *   moves up beside its title; a file with none keeps today's row.
  *
@@ -18,16 +19,16 @@
  */
 import { useEffect } from 'react'
 import { IconHash } from '@tabler/icons-react'
-import { FILE_TIER, KIND_COMMENT, MESSAGE_TIER, messageCandidate, rankReferences, referenceSearch, referenceSectionsOf, type ReferenceCandidate } from '@estiva-app/conversation'
-import { fileCandidates, isArchived, searchFileReferences, type ForeignObject, type TopicsRead } from '@estiva-app/interop'
+import { FILE_TIER, KIND_COMMENT, MESSAGE_TIER, messageCandidate, rankReferences, referenceFiles, referenceSearch, referenceSectionsOf, type ReferenceCandidate } from '@estiva-app/conversation'
+import { fileCandidates, isArchived, searchFileReferences, type ForeignObject } from '@estiva-app/interop'
 import { KIND } from '@estiva-app/protocol'
 import { LinkedIcon } from '@estiva-app/ui'
 import type { CaptionedItem, ReferenceTriggerOptions } from '@estiva-app/ui/editor'
 import { projections as manifests } from '../relay/manifests'
 import { links } from '../comments/links'
 import { linkedKindOf } from './linked'
-import { heldTopics, topicsForList } from './fileTopics'
-import { isKnownSpace } from '../topics/topicLinks'
+import { topicsForList } from './fileTopics'
+import { spaces } from '../topics/topicLinks'
 import { query, queryWithMatches } from '../relay/bridge'
 import { searchedKinds, searchedNamedTypes } from '../relay/fileReads'
 
@@ -49,13 +50,6 @@ function folderRows(folder: readonly ForeignObject[]): Promise<ReferenceCandidat
   return rows
 }
 
-let folderFiles: ReferenceCandidate[] = []
-let openFile: string | null = null
-/** The file you are in is left out until its name is typed: its messages are listed already (Miky, 3 Oct and 22 Dec, PEE-119). */
-const leftOut = (typed: string): string[] => (openFile && !typed.trim() ? [openFile] : [])
-const listeners = new Set<() => void>()
-const notify = () => listeners.forEach((listener) => listener())
-
 // Projects, issues and pages are found by a word in their current fields, as Ship's `[` finds them (ALO-6, ISS-6,
 // ALL-4); a deleted one is in no search, and the relay answers only a reader of the file's team.
 const search = referenceSearch({
@@ -66,32 +60,17 @@ const search = referenceSearch({
   },
 })
 
-/** Every topic and initiative you can open, whoever made it, and the read they are from (PEE-118). */
-let topicFiles: ReferenceCandidate[] = []
-let topicsFrom: TopicsRead | undefined
-
-/** Builds their rows from the read the tab holds, once per read; none are left once access has ended. */
-function offerTopics(): void {
-  const read = topicsForList.now()
-  if (read ? read === topicsFrom : !topicFiles.length) return
-  topicsFrom = read
-  if (!read) {
-    topicFiles = []
-    notify()
-    return
-  }
-  const open = read.topics.map((topic) => topic.object).filter((file) => !isArchived(file))
-  // The search tier: offered once something is typed, as relay search's own answers are.
-  fileCandidates(open, FILE_TIER.search, query, { cache: manifests })
-    .then((rows) => {
-      if (topicsFrom !== read) return
-      topicFiles = rows
-      notify()
-    })
-    .catch(() => {
-      if (topicsFrom === read) topicsFrom = undefined
-    })
-}
+/** The Files `[` offers: which, in what order, and which wear the #. */
+const files = referenceFiles({
+  search,
+  spaces,
+  ownKinds: [KIND.DOCUMENT],
+  topics: {
+    ...topicsForList,
+    // The search tier: offered once something is typed, as relay search's own answers are.
+    rows: (read) => fileCandidates(read.topics.map((topic) => topic.object).filter((file) => !isArchived(file)), FILE_TIER.search, query, { cache: manifests }),
+  },
+})
 
 /** Files from every app for what was typed, ranked as `[` ranks them: ⌘K's file search (KIN-5). Asks the relay once typing pauses. */
 export function fileHits(typed: string): readonly ReferenceCandidate[] {
@@ -108,18 +87,11 @@ export function subscribeFileHits(listener: () => void): () => void {
  * names comes back, so a comment's caption reads that link as what it names.
  */
 export function subscribeReferences(listener: () => void): () => void {
-  listeners.add(listener)
-  const unsubscribe = search.subscribe(listener)
+  const unsubscribe = files.subscribe(listener)
   const unlinked = links.changed(listener)
-  // Every topic is asked for when the list opens, never by a page's load.
-  const untopics = heldTopics.subscribe(offerTopics)
-  topicsForList.ask()
-  offerTopics()
   return () => {
-    listeners.delete(listener)
     unsubscribe()
     unlinked()
-    untopics()
   }
 }
 
@@ -140,24 +112,13 @@ function itemOf(candidate: ReferenceCandidate): CaptionedItem {
     description: candidate.caption || undefined,
     summary: candidate.summary,
     // A team's topic draws the #, as everywhere else; an initiative its own icon (Katerina, 19 Dec).
-    icon: isKnownSpace(candidate.id) ? <IconHash size={16} stroke={1.5} aria-hidden /> : <LinkedIcon kind={linkedKindOf(candidate.kind)} tone="secondary" />,
+    icon: candidate.space ? <IconHash size={16} stroke={1.5} aria-hidden /> : <LinkedIcon kind={linkedKindOf(candidate.kind)} tone="secondary" />,
   }
 }
 
 /** The one section `[` draws for what was typed. */
 export function referenceSections(typed: string): ReferenceSection[] {
-  return [{ label: REFERENCE_COPY.files, items: rankedFiles(typed, []).files.map(itemOf) }]
-}
-
-function rankedFiles(typed: string, messages: readonly ReferenceCandidate[]) {
-  return rankReferences({
-    messages,
-    // Search before the topics held: its answer has the title a topic was renamed to since.
-    files: [...folderFiles, ...search.hits(typed), ...topicFiles],
-    query: typed,
-    ownKinds: [KIND.DOCUMENT],
-    exclude: leftOut(typed),
-  })
+  return [{ label: REFERENCE_COPY.files, items: files.ranked(typed).files.map(itemOf) }]
 }
 
 /** A comment `[` can offer, as the column holds it. */
@@ -190,7 +151,7 @@ export function commentReferenceSections(
   typed: string,
   nameOf: (pubkey: string) => string | undefined,
 ): ReferenceSection[] {
-  const ranked = rankedFiles(typed, [...messageRows(scope.here, MESSAGE_TIER.here, nameOf), ...messageRows(scope.rest, MESSAGE_TIER.parent, nameOf)])
+  const ranked = files.ranked(typed, { messages: [...messageRows(scope.here, MESSAGE_TIER.here, nameOf), ...messageRows(scope.rest, MESSAGE_TIER.parent, nameOf)] })
   return referenceSectionsOf(ranked).map(({ name, items }) => ({ label: REFERENCE_COPY[name], items: items.map(itemOf) }))
 }
 
@@ -201,10 +162,8 @@ export function commentReferenceSections(
  */
 export function useReferencePage({ address, folder }: { address: string | undefined; folder: readonly ForeignObject[] | undefined }) {
   useEffect(() => {
-    openFile = address ?? null
-    return () => {
-      openFile = null
-    }
+    files.setOpenFile(address ?? null)
+    return () => files.setOpenFile(null)
   }, [address])
 
   /*
@@ -217,9 +176,7 @@ export function useReferencePage({ address, folder }: { address: string | undefi
     let live = true
     folderRows(folder)
       .then((rows) => {
-        if (!live) return
-        folderFiles = rows
-        notify()
+        if (live) files.hold('folder', rows)
       })
       .catch(() => {})
     return () => {
@@ -227,10 +184,7 @@ export function useReferencePage({ address, folder }: { address: string | undefi
     }
   }, [folder, address])
   useEffect(
-    () => () => {
-      folderFiles = []
-      notify()
-    },
+    () => () => files.hold('folder', []),
     [address],
   )
 }
