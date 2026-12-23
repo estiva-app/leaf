@@ -664,6 +664,22 @@ describe('the Overview, in the comments’ place (ONE-5, step 5)', () => {
   })
 })
 
+describe('a file no app the workspace added opens (fb6e45f8)', () => {
+  const plain = (file: ForeignObject): ForeignObject => ({ ...file, unclaimed: true, openUrl: undefined, actions: [] })
+
+  it.each([
+    ['an issue whose app was removed', { ...shipIssue(), noun: 'issue' }, 'Issue'],
+    ['a type no app describes', { ...shipIssue(), kind: 30852, namedType: 'acme.invoice', noun: 'invoice' }, 'Invoice'],
+  ])('%s shows its title and type and says so, with nothing to press', async (_, file, type) => {
+    render(<ToastProvider><FilePage file={plain(file as ForeignObject)} loading={false} /></ToastProvider>)
+    expect(await screen.findByText('No app here opens this file.')).toBeTruthy()
+    expect(screen.getByText(file.slots.title!.value!)).toBeTruthy()
+    expect(screen.getByText(type)).toBeTruthy()
+    expect(screen.queryAllByRole('link')).toEqual([])
+    expect(screen.queryAllByRole('button')).toEqual([])
+  })
+})
+
 describe('Delete from a page’s ⋯ menu (LED-4)', () => {
   afterEach(() => window.history.replaceState(null, '', '/'))
 

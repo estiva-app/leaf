@@ -704,7 +704,7 @@ function CommentWords({
   // Where each line draws, as Peek draws a message (why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-link-on-words-counts-toward-the-card.md).
   // What its app links name, asked once and drawn again as the answers land: a card or part named only by a URL waits for them.
   const here = useContext(PageHere)
-  const resolveLink = useKnownLinks()
+  const resolveLink = useKnownLinks(comment.event.tags)
   // Asked again on each change to the answers, so a read that failed is retried; one already answered or out costs nothing.
   useEffect(() => {
     void links.ask(linksIn(blocks).slice(0, MAX_LINKS_ASKED)).catch(() => {})

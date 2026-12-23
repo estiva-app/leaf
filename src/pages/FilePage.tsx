@@ -3,7 +3,7 @@ import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { BODY_SLOT, isArchived, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { IconLayoutSidebarRight, IconMessage, IconMessageOff, IconPointer } from '@tabler/icons-react'
-import { ArchivedNotice, Banner, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useShortcut, useToast } from '@estiva-app/ui'
+import { ArchivedNotice, Banner, Chip, DeletedNotice, Divider, EmptyState, FieldLine, KindIcon, NameWithAgent, NoAccessNotice, PageHeader, Panel, TeamChip, thingKindOf, Toolbar, ToolbarButton, useShortcut, useToast } from '@estiva-app/ui'
 import { blockLinkOf, copyLink, useLinkedBlock } from '../document/blockLink'
 import { InlineText, type InlineTextHandle } from '@estiva-app/ui/editor'
 import { CommentsColumn, heldComments, holdCommentDraft, type CommentsColumnProps, type Where } from '../comments/CommentsColumn'
@@ -75,7 +75,7 @@ export function FilePage({
   const side = useSideColumn()
   // A project's issues come from its row's read, which carries no actions: such a file is read on its own before it
   // is taken for one Leaf cannot write.
-  const recheck = listed && !listed.unreachable && listed.naddr && !sharesText(listed) ? listed.naddr : null
+  const recheck = listed && !listed.unreachable && listed.naddr && !sharesText(listed) && !listed.unclaimed ? listed.naddr : null
   const reread = useFileByAddress(recheck)
   const file = reread.file && !reread.file.unreachable ? reread.file : listed
   // While it is read: the page in the shape it arrives in, with what the column beside it will hold (ONE-5, step 5).
@@ -96,6 +96,15 @@ export function FilePage({
     if (failed) return <EmptyState scope="page" message={loadFailure(failed.reason)} action={{ label: 'Try again', onClick: failed.retry }} />
     // Gone, not yours to read, or never there: the link says nothing about which, and no title (the kit's notice).
     return loading ? skeleton : <NoAccessNotice what="page" />
+  }
+  // No app the workspace added opens it (fb6e45f8): its title and type, and one line that says so.
+  if (file.unclaimed) {
+    const icon = <KindIcon kind={thingKindOf(file.kind, file.namedType)} tone="inherit" />
+    return (
+      <Panel title={titleOf(file)} header={<PageHeader title={titleOf(file)} leading={icon} after={<Chip label={typeOf(file)} />} />}>
+        <EmptyState scope="page" icon={icon} message="No app here opens this file." />
+      </Panel>
+    )
   }
   // An Artifact shares no text to write, and Leaf draws its whole page all the same: the document app is its reader.
   if (!sharesText(file) && !isArtifact(file)) {

@@ -68,7 +68,9 @@ function unreadOf(uri: string): { kind: LinkedKind; noun: string } {
  * address comes from a manifest anyone may publish.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-link-opens-in-the-app-you-are-in-when-it-has-a-page-made-for-that-kind.md
  */
-function openerOf(object: Pick<ForeignObject, 'openUrl' | 'address' | 'slots'>, written?: string): string {
+function openerOf(object: Pick<ForeignObject, 'openUrl' | 'address' | 'slots' | 'unclaimed'>, written?: string): string {
+  // No app here opens it (fb6e45f8): its page in Leaf, which says so, never the host its link was written on.
+  if (object.unclaimed && object.address) return pagePath({ kind: Number(object.address.split(':')[0]), address: object.address })
   return topicOpener(object, written) ?? awayOf(object, written)
 }
 

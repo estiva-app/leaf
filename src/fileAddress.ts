@@ -13,7 +13,7 @@
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-files-path-is-the-same-on-every-apps-host.md
  */
 import { blockUrlOf, eventIdFromRef, identifierFromRef, matchObjectUrl, urlPatternsOf, type ForeignObject } from '@estiva-app/interop'
-import { decodeNaddr, encodeNaddr, KIND } from '@estiva-app/protocol'
+import { decodeNaddr, encodeNaddr, FILE_KINDS, KIND } from '@estiva-app/protocol'
 import { query } from './relay/bridge'
 import { declaredManifests } from './relay/manifests'
 import { isOtherAppsWord } from './route'
@@ -67,7 +67,8 @@ function originOf(pattern: string): string | null {
  * What `/<word>/<ref>` names, matched with the interop grammar on each
  * manifest's own host (rule 5), so the slug and the uuid tail read as every
  * consumer reads them. A word nobody declares falls back to every kind a
- * manifest declares a `<d>` shape for (rule 4), never a bare `#d`.
+ * manifest declares a `<d>` shape for and every file kind (rule 4), so a
+ * removed app's link still finds its file (fb6e45f8); never a bare `#d`.
  */
 export function lookupFor(word: string, ref: string, manifests: readonly Manifest[]): FileLookup | null {
   const path = `/${word}/${ref}`
@@ -88,7 +89,7 @@ export function lookupFor(word: string, ref: string, manifests: readonly Manifes
   const d = identifierFromRef(ref)
   if (d) {
     const kinds = manifests.flatMap((manifest) => fileShapesOf(manifest).filter((s) => s.pattern.split('?')[0].includes('<d>')).map((s) => s.kind))
-    return kinds.length ? { by: 'd', identifier: d, kinds: [...new Set(kinds)] } : null
+    return { by: 'd', identifier: d, kinds: [...new Set([...kinds, ...FILE_KINDS])] }
   }
   const id = eventIdFromRef(ref)
   return id ? { by: 'id', identifier: id, kinds: [] } : null

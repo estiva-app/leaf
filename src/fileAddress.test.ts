@@ -73,10 +73,10 @@ describe('the file another app’s path names on Leaf’s host', () => {
     expect(await addressOfPath('issue', D)).toBeNull()
   })
 
-  it('looks a word nobody declares up under every declared kind, never a bare `d`', async () => {
-    held = [root(30850, MIKY, D)]
-    expect(await addressOfPath('ticket', D)).toBe(`30850:${MIKY}:${D}`)
-    expect((asked.at(-1)?.kinds as number[]).sort()).toEqual([30840, 30850, 30851])
+  it('looks a word nobody declares up under every file kind, even one whose app was removed, never a bare `d`', async () => {
+    held = [root(30852, MIKY, D)]
+    expect(await addressOfPath('ticket', D)).toBe(`30852:${MIKY}:${D}`)
+    expect((asked.at(-1)?.kinds as number[]).sort()).toEqual([30840, 30842, 30850, 30851, 30852])
   })
 
   it('names no file for a message’s path, nor for one with no identity in it', async () => {
