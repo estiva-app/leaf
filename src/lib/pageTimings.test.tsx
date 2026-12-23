@@ -130,11 +130,11 @@ describe('Leaf page-open timings', () => {
     expect(requests[0]?.body).not.toMatch(/planted|offsite|9c69f247/)
   })
 
-  it('the first page load in this browser says nothing was kept, and the next one that a copy was', async () => {
-    expect(pageLoad).toEqual([expect.objectContaining({ screen: 'document', how: 'new-tab', kept: false })])
+  it('the first page load in this browser says the copy had none of the page, and the next one that it had all of it', async () => {
+    expect(pageLoad).toEqual([expect.objectContaining({ screen: 'document', how: 'new-tab', kept: false, copyHad: 'none', copyLetGo: false })])
     stopTimings()
     await openTab(disk)
-    expect(bodies()).toEqual([expect.objectContaining({ screen: 'document', kept: true })])
+    expect(bodies()).toEqual([expect.objectContaining({ screen: 'document', kept: true, copyHad: 'all', copyLetGo: false })])
     expect(requests[0]?.body).not.toMatch(/planted|offsite/)
   })
 

@@ -49,8 +49,8 @@ function bridge(): Held | null {
   const url = RELAY_URL
   const relay = answering(new ListReadRelay(url, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, fetch: hearingBusy, ...WRITE_WAIT }))
   openDeviceCopy(url, pubkey)
-  relay.onAnswer = (filters, events) => keepRelayAnswer(url, pubkey, filters, events)
-  relay.onWhole = (filter, events) => keepWholeList(url, pubkey, filter, events)
+  relay.onAnswer = (filters, events, askedAt) => keepRelayAnswer(url, pubkey, filters, events, askedAt)
+  relay.onWhole = (filter, events, askedAt) => keepWholeList(url, pubkey, filter, events, askedAt)
   held = { relay, signer, pubkey }
   return held
 }
