@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { savedScreenScript } from '@estiva-app/platform/saved-screen'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
@@ -38,10 +39,22 @@ function versionFile(): Plugin {
   }
 }
 
+/**
+ * The script that shows a screen as it was last seen, before the app has loaded (`src/lib/savedScreen.ts`). In the
+ * app's own page only: the signed-out page shows nothing of anybody.
+ */
+function savedScreenInPage(): Plugin {
+  return {
+    name: 'saved-screen',
+    transformIndexHtml: (_html, { filename }) =>
+      filename.endsWith('/index.html') ? [{ tag: 'script', children: savedScreenScript('leaf'), injectTo: 'body' }] : [],
+  }
+}
+
 // `react` is deduped because @estiva-app/ui declares it a peer: two copies in one
 // tree is the "invalid hook call" crash, and it appears at runtime.
 export default defineConfig({
-  plugins: [react(), versionFile()],
+  plugins: [react(), versionFile(), savedScreenInPage()],
   define: {
     'import.meta.env.VITE_LEAF_RELEASE': JSON.stringify(RELEASE),
   },

@@ -3,7 +3,8 @@
  *
  * Every answer the relay gives a read is kept here, for the person signed in, when the tab is idle: signed events in
  * IndexedDB, never a folded view, by the shared package's `createDeviceCopy`, which Peek and Ship use too. What stays
- * here is Leaf's own: its database, its owner key and what else goes with the copy. Nothing draws from it yet.
+ * here is Leaf's own: its database, its owner key and what else goes with the copy. The sidebar, Home and an initiative's
+ * page are drawn from it until the relay answers (LEAFO-5, `copyReads.ts`).
  *
  * It lasts exactly as long as the Leaf sign-in:
  * - signing out of Leaf wipes it, every other tab following ({@link followWipeElsewhere});
@@ -26,6 +27,8 @@ import {
 } from '@estiva-app/platform'
 import type { SignedEvent } from '@estiva-app/protocol'
 import { forgetLinkMemory } from '../document/linkMemory'
+import { savedScreen } from '../lib/savedScreen'
+import { timesCopy } from './timesCopy'
 
 /** Bump when what Leaf reads from the copy changes meaning: a copy written under another version is dropped unread. */
 const DEVICE_COPY_VERSION = 1
@@ -46,8 +49,12 @@ const copy = createDeviceCopy({
   version: DEVICE_COPY_VERSION,
   // When each question last had a whole answer: nothing notes one until a reopen catches up (LEAFO-7).
   caughtUpAt: createCaughtUpAt({ storageKey: 'leaf.caughtUpAt', storage: pageStorage }),
-  // What this device remembers of the links it drew belongs to the same person.
-  forget: () => forgetLinkMemory(),
+  // What this device remembers of the links it drew, and when each file changed, belongs to the same person.
+  forget: ({ signOut }) => {
+    forgetLinkMemory()
+    timesCopy.clear({ signOut })
+    savedScreen.clear()
+  },
   // For the page-open timing (`copyHeldAtOpen`).
   noteHeldAtOpen: true,
 })
@@ -80,6 +87,16 @@ export const keepPlaintext = (ciphertext: string, plaintext: string): void => co
 
 /** What the copy holds for these filters, or `null` when it never saw the relay answer them, or nobody is signed in. */
 export const readFromCopy = (filters: Record<string, unknown>[]): Promise<SignedEvent[] | null> => copy.read(filters)
+
+/** Every event the copy holds that these filters match, whether or not it saw the relay answer them; `null` when it is not this person's. */
+export async function heldInCopy(relayUrl: string, pubkey: string, filters: Record<string, unknown>[]): Promise<SignedEvent[] | null> {
+  // `firstOpen`: read whatever this device holds, a copy filled earlier in this visit included.
+  const snapshot = await copy.toCatchUp(relayUrl, pubkey, { firstOpen: true })
+  if (!snapshot) return null
+  const events = new Map<string, SignedEvent>()
+  for (const filter of filters) for (const event of snapshot.held(filter) ?? []) events.set(event.id, event)
+  return [...events.values()]
+}
 
 /** For the page-open timing: whether the copy held anything when this page load read it, `undefined` when not known. */
 export const copyKeptAtOpen = (): boolean | undefined => copy.keptAtOpen()

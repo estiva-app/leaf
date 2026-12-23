@@ -1,6 +1,8 @@
 import { CONTINUE_LABEL, isRecoverable, RETRY_LABEL, SHELL_COPY, type ShellState } from '@estiva-app/identity'
 import { EntryShell } from '@estiva-app/ui'
+import { useEffect } from 'react'
 import { APP_TITLE } from '../config'
+import { savedScreen } from '../lib/savedScreen'
 
 export interface AuthShellProps {
   state: ShellState
@@ -20,7 +22,13 @@ export interface AuthShellProps {
  * fills the window; mid-session `SessionGate` draws it in place of the page.
  */
 export function AuthShell({ state, onContinue, tapFrameSrc }: AuthShellProps) {
-  const logo = <h1 className="text-h3 text-text-primary">{APP_TITLE}</h1>
+  // Never under a page as it was last seen, and never kept as one (`savedScreen`).
+  useEffect(() => savedScreen.reveal(), [])
+  const logo = (
+    <h1 data-sign-in="" className="text-h3 text-text-primary">
+      {APP_TITLE}
+    </h1>
+  )
   if (tapFrameSrc) {
     return (
       <EntryShell

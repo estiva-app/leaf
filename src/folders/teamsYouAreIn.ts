@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { teamMembersOf, type TeamMember } from '@estiva-app/conversation'
+import type { QueryFn } from '@estiva-app/interop'
 import type { SignedEvent } from '@estiva-app/protocol'
 import { queryAll, viewerPubkey } from '../relay/bridge'
 
@@ -22,9 +23,9 @@ export interface TeamsRosters {
  * shows someone outside (PRI-5), so that costs no read of its own. **Throws when the read failed**: a failed read is
  * not "in no team".
  */
-export async function readTeamsRosters(teams: readonly string[], viewer: string): Promise<TeamsRosters> {
+export async function readTeamsRosters(teams: readonly string[], viewer: string, read: QueryFn = queryAll): Promise<TeamsRosters> {
   if (teams.length === 0) return { yours: new Set(), members: new Map() }
-  const events: SignedEvent[] = await queryAll([
+  const events: SignedEvent[] = await read([
     { kinds: [KIND_ROSTER], '#d': [...teams] },
     { kinds: [...ROSTER_COMMANDS], '#h': [...teams], limit: ROSTER_COMMANDS_LIMIT },
   ])

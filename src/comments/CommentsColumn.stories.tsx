@@ -90,7 +90,7 @@ const meta = {
   parameters: { layout: 'fullscreen' },
   // The relay's answers, handed in: the page's threads, and the names on them. Miky is reading.
   beforeEach: () => {
-    mocked(useThreads).mockReturnValue({ threads: THREADS, reactionsOmitted: 0, reactionsCut: false, failed: false, readAt: NOW, reread: () => {} })
+    mocked(useThreads).mockReturnValue({ threads: THREADS, reactionsOmitted: 0, reactionsCut: false, failed: false, readAt: NOW, current: true, reread: () => {} })
     mocked(viewerPubkey).mockReturnValue(MIKY)
     mocked(query).mockImplementation(async (filters) => (filters.some((f) => Array.isArray(f.kinds) && f.kinds.includes(0)) ? PROFILES : []))
   },

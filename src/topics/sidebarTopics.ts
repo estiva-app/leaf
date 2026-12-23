@@ -1,4 +1,4 @@
-import { byActivity, isArchived, resolveForeignRoots, type ForeignObject, type ReadTopic, type TopicsRead } from '@estiva-app/interop'
+import { byActivity, isArchived, resolveForeignRoots, type ForeignObject, type ProjectionCache, type QueryFn, type ReadTopic, type TopicsRead } from '@estiva-app/interop'
 import { KIND } from '@estiva-app/protocol'
 import { isListed } from '../folders/tree'
 import { projections as manifests, resolveQuery } from '../relay/manifests'
@@ -6,10 +6,19 @@ import { projections as manifests, resolveQuery } from '../relay/manifests'
 /** The kinds a topic lists that Leaf opens: its pages, and Ship's projects and issues. */
 const OPENS = new Set<number>([KIND.DOCUMENT, 30850, 30851])
 
+/** Where files are read from: the relay, or the copy on this device until it answers (LEAFO-5). */
+export interface FileSource {
+  query: QueryFn
+  manifests: ProjectionCache
+}
+const fromRelay: FileSource = { query: resolveQuery, manifests }
+
 /** One of your topics as the sidebar draws it: its title, and the files it lists that Leaf opens. */
 export interface SidebarTopic {
   address: string
   title: string
+  /** Its team's id, from its root (§6.2). */
+  folder?: string
   /** In the topic's one order, as every app lists them (TOPI-5). Empty when it lists nothing Leaf opens. */
   files: ForeignObject[]
 }
@@ -40,11 +49,15 @@ export function listedThatLeafOpens(topic: ReadTopic, listedHere: ListedHere = n
  * Listed files, read: the tree's copy when it holds one, the rest in one batched read. Archived ones are kept, for the
  * caller to leave out or put behind a link; a file nobody lists any more, or one not there, is `null`.
  */
-export async function readListedFiles(addresses: readonly string[], inTree: (address: string) => ForeignObject | null): Promise<(address: string) => ForeignObject | null> {
+export async function readListedFiles(
+  addresses: readonly string[],
+  inTree: (address: string) => ForeignObject | null,
+  from: FileSource = fromRelay,
+): Promise<(address: string) => ForeignObject | null> {
   const outside = addresses.filter((address) => !inTree(address))
   const resolved = new Map<string, ForeignObject>()
   if (outside.length > 0)
-    for (const file of await resolveForeignRoots(outside, resolveQuery, manifests, { archivedWith: true }))
+    for (const file of await resolveForeignRoots(outside, from.query, from.manifests, { archivedWith: true }))
       if (file.address && isListed(file)) resolved.set(file.address, file)
   return (address) => inTree(address) ?? resolved.get(address) ?? null
 }
@@ -93,12 +106,14 @@ export async function readSidebarTopics(
   inTree: (address: string) => ForeignObject | null,
   /** This tab's own adds and removes since the read: they win over the read. */
   listedHere: ListedHere = new Map(),
+  from: FileSource = fromRelay,
 ): Promise<SidebarTopic[]> {
   const listedOf = (topic: ReadTopic) => listedThatLeafOpens(topic, listedHere)
-  const fileAt = await readListedFiles([...new Set(topics.flatMap(listedOf))], inTree)
+  const fileAt = await readListedFiles([...new Set(topics.flatMap(listedOf))], inTree, from)
   return topics.map((topic) => ({
     address: topic.address,
     title: topicTitleOf(topic),
+    folder: topic.folder,
     files: listedOf(topic).flatMap((address) => {
       const file = fileAt(address)
       return file && !isArchived(file) ? [file] : []

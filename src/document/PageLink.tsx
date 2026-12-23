@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import { InlineChip, LinkCard, LinkChip, LinkRow } from '@estiva-app/ui'
+import { FieldLine, InlineChip, LinkCard, LinkChip, LinkRow } from '@estiva-app/ui'
 import type { ReferenceViewProps } from '@estiva-app/ui/editor'
 import { decodeNpub } from '@estiva-app/protocol'
 import { knownName } from '../comments/people'
@@ -64,5 +64,15 @@ function PageRow({ uri, href, editing }: Required<Pick<ReferenceViewProps, 'edit
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-card-changes-what-a-files-app-shares.md
  */
 function PageCard({ uri, href }: Pick<ReferenceViewProps, 'uri' | 'href'>) {
-  return <LinkCard link={useCardLinkState(uri, href)} />
+  const { link, note } = useCardLinkState(uri, href)
+  return (
+    <>
+      <LinkCard link={link} />
+      {note && (
+        <FieldLine tone="error" className="mt-1">
+          {note}
+        </FieldLine>
+      )}
+    </>
+  )
 }

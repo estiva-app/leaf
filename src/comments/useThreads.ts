@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { KIND_COMMENT } from '@estiva-app/conversation'
 import { viewerPubkey } from '../relay/bridge'
 import { relayClient } from '../relay/client'
+import { fromCopy, useCopiedHere } from '../relay/copyReads'
+import { readsAgain } from '../relay/readAgain'
 import { COMMENT_KINDS, readThreads, type Commented, type Thread, type Threads } from './comments'
 
 /** The column's threads: `null` while the first read is out, and whether that read failed. */
@@ -11,6 +13,8 @@ export interface ThreadsState {
   reactionsOmitted: number
   reactionsCut: boolean
   failed: boolean
+  /** The relay has given them: until then they are the copy's, or none. */
+  current: boolean
   /** When they were read, in ms: the "now" a card's "2 minutes ago" is said from. */
   readAt: number
   /** Read again now: after your own write, so it shows without waiting for the relay to echo it. */
@@ -24,14 +28,17 @@ export interface ThreadsState {
  * the tab's one connection (its Folder, kinds `1111`, `40003`, `9101`, `7` and
  * `5`), and the threads are read again, so it shows
  * without a reload. Other files' comments in the Folder are passed by.
+ *
+ * With `copyFirst`, an initiative's page, they are the copy's on this device until the relay has answered (LEAFO-5).
  */
-export function useThreads(doc: Partial<Commented>): ThreadsState {
+export function useThreads(doc: Partial<Commented>, { copyFirst = false }: { copyFirst?: boolean } = {}): ThreadsState {
   const { address, folder } = doc
   // A converted file's forms (ATO-4), as one key: a new array each render must not read again.
   const formsKey = doc.forms?.join(' ') ?? ''
   const [read, setRead] = useState<Threads | null>(null)
   const [readAt, setReadAt] = useState(0)
   const [failed, setFailed] = useState(false)
+  const [refused, setRefused] = useState(false)
   const [tick, setTick] = useState(0)
   const reread = useCallback(() => setTick((n) => n + 1), [])
 
@@ -47,13 +54,19 @@ export function useThreads(doc: Partial<Commented>): ThreadsState {
       },
       (error: unknown) => {
         console.warn('[relay] comments read failed', error)
-        if (live) setFailed(true)
+        if (!live) return
+        setFailed(true)
+        setRefused(!readsAgain(error))
       },
     )
     return () => {
       live = false
     }
   }, [address, folder, formsKey, tick])
+
+  const copy = useCopiedHere(copyFirst && address && folder && !read ? address : undefined, async () => ({ threads: await readThreads({ address: address!, folder: folder! }, fromCopy.query), at: Date.now() }))
+  // Only an answer that says nothing of who may read leaves the copy's drawn.
+  const kept = !read && !refused ? copy : undefined
 
   // What the watch matches by `e`: a resolution or a reaction names a comment or a reply by its id, and a take-back names the reaction's.
   const ids = useRef(new Set<string>())
@@ -91,5 +104,6 @@ export function useThreads(doc: Partial<Commented>): ThreadsState {
     }
   }, [address, folder, formsKey, reread])
 
-  return { threads: read?.threads ?? null, reactionsOmitted: read?.reactionsOmitted ?? 0, reactionsCut: read?.reactionsCut ?? false, failed, readAt, reread }
+  const shown = read ?? kept?.threads
+  return { threads: shown?.threads ?? null, reactionsOmitted: shown?.reactionsOmitted ?? 0, reactionsCut: shown?.reactionsCut ?? false, failed, readAt: read ? readAt : (kept?.at ?? 0), current: read !== null, reread }
 }

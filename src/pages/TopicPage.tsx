@@ -40,9 +40,10 @@ import { Members } from './Members'
 import { heldTopics, loadTopics } from '../document/fileTopics'
 import { viewerPubkey } from '../relay/bridge'
 import { addToTopic, joinTopic, leaveTopic } from '../topics/joinTopic'
-import { useTopicPlace } from '../topics/topicMembers'
-import { useHeldTopics } from '../topics/topicReads'
+import { readTopicPlace, useTopicPlace } from '../topics/topicMembers'
+import type { StillRead } from '../folders/copiedTree'
 import { useReportFailure } from '@/lib/failureReports'
+import { savedScreen } from '@/lib/savedScreen'
 import { listedInOf } from './DocumentMenu'
 import { archivedNoticeOf } from './archive'
 
@@ -59,6 +60,7 @@ export function TopicPage({
   folders,
   inTree,
   treeRead,
+  stillRead,
 }: {
   d: string
   /** The teams as the tree read them, for the topic's team's name. */
@@ -67,8 +69,10 @@ export function TopicPage({
   inTree: (address: string) => ForeignObject | null
   /** The tree is read, or could not be: what the topic lists is read then. */
   treeRead: boolean
+  /** What of the copy on this device may still be drawn until the relay answers (LEAFO-5). */
+  stillRead?: StillRead
 }) {
-  const { state, retry } = useTopicPage(d, inTree, treeRead)
+  const { state, retry, topic: read, waiting } = useTopicPage(d, inTree, treeRead, stillRead)
   // The workspace's people, for each row's face and "who changed it last" (as the cards read them).
   const directory = useDirectory()
   const standing = useStanding()
@@ -89,6 +93,11 @@ export function TopicPage({
   }, [address, title, peekUrl, sendsOn])
   useTabTitle(page && !sendsOn ? page.title : undefined)
 
+  // Deleted, or no longer theirs: the next tab does not open on what it showed.
+  useEffect(() => {
+    if (state === 'unavailable') savedScreen.drop()
+  }, [state])
+
   useReportFailure(state === 'failed' || page?.files === 'failed' ? 'not-loaded' : undefined)
   // The team whose list names it, by address or id; its `h` only when none does: a move leaves the `h` behind (SHI-64).
   const listedIn = page ? listedInOf(page, folders) : undefined
@@ -101,10 +110,15 @@ export function TopicPage({
     (your level, for Leave) is the one the topics read holds.
   */
   const { showToast } = useToast()
-  const heldRead = useHeldTopics()
-  const topic = page && typeof heldRead === 'object' ? heldRead.topics.find((candidate) => candidate.address === page.address) : undefined
-  const { place, reload: reloadPlace } = useTopicPlace(topic && !sendsOn ? topic : undefined)
-  const members = useMemo(() => (place ? new Map(place.listed.map((listed) => [listed.pubkey, listed])) : undefined), [place])
+  const topic = page ? read : undefined
+  const { place, kept, reload: reloadPlace } = useTopicPlace(topic && !sendsOn ? topic : undefined)
+  const listing = place ?? kept
+  const members = useMemo(() => (listing ? new Map(listing.listed.map((listed) => [listed.pubkey, listed])) : undefined), [listing])
+  /** The topic and its people as the relay has them, for a change made while the page still shows the copy's; `undefined` when they could not be read. */
+  const current = async (address: string) => {
+    await heldTopics.ensure(loadTopics)
+    return heldTopics.snapshot().value?.topics.find((candidate) => candidate.address === address)
+  }
   const me = viewerPubkey()
   const nameOf = (pubkey: string) => directory[pubkey]?.displayName ?? 'Someone'
   const pill = page && topic && !sendsOn && (
@@ -119,8 +133,13 @@ export function TopicPage({
       // Who made it: the key in its address.
       roles={[{ pubkey: page.address.split(':')[1] ?? '', role: 'Author' }]}
       onSetMine={async (member) => {
+        const now = await current(topic.address)
+        if (!now) {
+          showToast({ label: `Nothing changed: “${page.title}” could not be read. Try again.`, type: 'error' })
+          return false
+        }
         if (member) {
-          const joined = await joinTopic(topic)
+          const joined = await joinTopic(now)
           // As Explore initiatives' Join says it (Peek's words; lands at Important, a level chosen before stays).
           if (!joined.ok) {
             showToast({ label: `Nothing changed: “${page.title}” could not be joined. ${joined.reason}`, type: 'error' })
@@ -130,7 +149,7 @@ export function TopicPage({
           else showToast({ label: `You joined ${page.title}. Notifications: ${joined.level === 'all' ? 'Everything' : 'Important'}.`, type: 'success' })
         } else {
           // Ship's Leave from its Members: Not following, said only when refused.
-          const left = await leaveTopic(topic)
+          const left = await leaveTopic(now)
           if (!left.ok) {
             showToast({ label: `Nothing changed: “${page.title}” could not be left. ${left.reason}`, type: 'error' })
             return false
@@ -140,8 +159,14 @@ export function TopicPage({
         return true
       }}
       onAdd={async (pubkeys) => {
+        // An Add follows the person's leave: from the relay's own list, never the copy's.
+        const events = place?.events ?? (await readTopicPlace(topic).then((read) => read.events, () => undefined))
+        if (!events) {
+          showToast({ label: `Nothing changed: the members of “${page.title}” could not be read. Try again.`, type: 'error' })
+          return false
+        }
         for (const pubkey of pubkeys) {
-          const added = await addToTopic(topic, pubkey, place?.events ?? [])
+          const added = await addToTopic(topic, pubkey, events)
           if (!added.ok) {
             showToast({ label: `Nothing changed: ${nameOf(pubkey)} could not be added to “${page.title}”. ${added.reason}`, type: 'error' })
             await reloadPlace()
@@ -169,7 +194,7 @@ export function TopicPage({
       topic
     />
   )
-  return <TopicPageView state={state} sendsOn={sendsOn} team={team} directory={directory} members={pill || undefined} comments={comments} conversation={conversation} onRetry={retry} />
+  return <TopicPageView state={state} sendsOn={sendsOn} team={team} directory={directory} members={pill || undefined} comments={comments} conversation={conversation} waiting={waiting} onRetry={retry} />
 }
 
 /**
@@ -184,6 +209,7 @@ export function TopicPageView({
   members,
   comments,
   conversation,
+  waiting,
   onRetry,
 }: {
   state: TopicPageState
@@ -199,6 +225,8 @@ export function TopicPageView({
   comments: { open: boolean; onOpenChange: (open: boolean) => void }
   /** The initiative's conversation, drawn in that column. */
   conversation?: ReactNode
+  /** What is drawn is the copy's on this device: the relay's is still read, or its read failed on the way. */
+  waiting?: 'reading' | 'failed'
   onRetry: () => void
 }) {
   const page = typeof state === 'object' ? state : null
@@ -231,7 +259,7 @@ export function TopicPageView({
     <div className="flex min-h-0 flex-1 [contain:size]">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* As a document and Home say it (Miky, 18 December, LFB-23): the page, or what it lists, is on its way. */}
-        <WaitingLine loading={state !== 'failed' && (!page || files === 'loading' || files === undefined)} />
+        <WaitingLine loading={state !== 'failed' && (!page || files === 'loading' || files === undefined || waiting !== undefined)} again={waiting === 'failed'} />
         <Panel
           title={page?.title ?? 'Initiative'}
           header={
@@ -262,7 +290,7 @@ export function TopicPageView({
           bodyClassName="px-6 py-5"
         >
           {/* The page's whole width, 24px in and 20px down, as Ship's and Peek's lists (Katerina, 23 November: "not compact, fix Leaf"). */}
-          <div data-topic-page className="flex w-full flex-col gap-4">
+          <div data-topic-page data-loaded={page && !sendsOn && typeof files === 'object' ? '' : undefined} className="flex w-full flex-col gap-4">
             {state === 'failed' ? (
               // The initiative's ◎, as Ship's page that did not load (review, B2).
               <EmptyState icon={<KindIcon kind="topic" />} scope="page" message="This initiative didn’t load." action={{ label: 'Try again', onClick: onRetry }} />

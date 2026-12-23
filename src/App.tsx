@@ -39,7 +39,7 @@ import { isRowOnly } from './relay/rowOnly'
 import { useReferencePage } from './document/referencePicker'
 import { sendKeptTexts } from './document/keptText'
 import { profileOf } from './document/save'
-import { useRecent } from './home/useRecent'
+import { useHomeRows } from './home/useRecent'
 import { FilePage } from './pages/FilePage'
 import { useSidebarFold } from './frame/folds'
 import { useFileByAddress } from './pages/useFileByAddress'
@@ -61,6 +61,7 @@ import { useTabTitle } from './tabTitle'
 import { TopicsSection } from './topics/TopicsSection'
 import { useInitiativeLitUnder } from './topics/openedFrom'
 import { useSidebarTopics } from './topics/useSidebarTopics'
+import { useShownTree, useStillRead } from './folders/copiedTree'
 import { useReportFailure } from '@/lib/failureReports'
 import { refusalCause, type RefusalCause } from '@estiva-app/conversation'
 import { TeamsReadContext } from './comments/readers'
@@ -106,7 +107,9 @@ function Frame() {
   const relayState = useRelayState()
   const route = routeOf(usePathname())
   const workspace = useWorkspace()
-  const recent = useRecent(workspace.folders, route.page === 'home')
+  // Until the relay has answered, the sidebar, Home and an initiative's page are drawn from the copy (LEAFO-5).
+  const stillRead = useStillRead(workspace)
+  const home = useHomeRows(workspace, route.page === 'home', stillRead)
   const { showToast } = useToast()
   // New document open: `true` from the sidebar or Home; a page's "New document inside", under it (LFB-8).
   const [making, setMaking] = useState<boolean | NewDocumentUnder>(false)
@@ -146,18 +149,19 @@ function Frame() {
 
   const { folders, children, opened, setOpen, setFolderOpen } = workspace
   const linkWords = useLinkWords()
-  const groups = useMemo(
-    // Drawn again when the manifests are read: a row's link takes its word from them (LIN-5).
-    () => groupsOf(folders, { children, opened, setOpen, setFolderOpen }, linkWords.words),
-    [folders, children, opened, setOpen, setFolderOpen, linkWords.words],
-  )
   // Which teams you are in: those first, the rest folded under Other teams (Katerina, 23 November, as Peek's Teams column).
   const rosters = useTeamsRosters(useMemo(() => folders?.map(({ folder }) => folder.id), [folders]))
   const yours = rosters?.yours
+  const drawn = useShownTree(workspace, rosters, stillRead, signedIn)
+  const groups = useMemo(
+    // Drawn again when the manifests are read: a row's link takes its word from them (LIN-5).
+    () => groupsOf(drawn.folders, { children: drawn.children, opened, setOpen, setFolderOpen }, linkWords.words),
+    [drawn, opened, setOpen, setFolderOpen, linkWords.words],
+  )
   // Every page's comment boxes: which teams are private, and who is in each (PRI-12).
   const teamsRead = useMemo(() => ({ teams: folders?.map(({ folder }) => folder), members: rosters?.members }), [folders, rosters])
   // Private teams (PRI-5): one you are not in offers its members, whom to ask.
-  const privateTeams = useMemo(() => new Set((folders ?? []).filter(({ folder }) => folder.private).map(({ folder }) => folder.id)), [folders])
+  const privateTeams = useMemo(() => new Set((drawn.folders ?? []).filter(({ folder }) => folder.private).map(({ folder }) => folder.id)), [drawn.folders])
   const [membersOf, setMembersOf] = useState<string>()
   const reading = workspace.folders === null || workspace.folders.some((f) => f.contents === null && !f.failed)
   // Your topics, read once the Folders are, so the page's text is not behind them (LTN-2).
@@ -168,7 +172,7 @@ function Frame() {
   const removed = useRemoved()
   useAskWhenRefused(signedIn)
   // Explore topics and a topic's page read every topic themselves; every other page, only yours (ALO-20).
-  const topics = useSidebarTopics(signedIn && (!reading || workspace.failed), readByTree, route.page === 'topics' || route.page === 'topic')
+  const topics = useSidebarTopics(signedIn && (!reading || workspace.failed), readByTree, route.page === 'topics' || route.page === 'topic', stillRead)
   const listedDocument = route.page === 'document' ? findDocument(folders, children, route.d) : null
   // Another app's address for a file, with Leaf's host (`/issue/<slug>-<d>`): the manifests say which file it names.
   // A document's own link is read by its `d` at once, beside the tree, so its text shows before the tree is read
@@ -335,7 +339,7 @@ function Frame() {
         relay={RELAY_URL}
         state={relayState}
         name={me.name}
-        recent={workspace.failed ? (workspace.retrying ? 'retrying' : 'failed') : recent}
+        {...home}
         onNew={takers.length ? () => setMaking(true) : undefined}
       />
     ) : route.page === 'topics' ? (
@@ -344,9 +348,10 @@ function Frame() {
       <TopicPage
         key={route.d}
         d={route.d}
-        folders={workspace.folders || workspace.failed ? summaries : undefined}
+        folders={drawn.folders ? drawn.folders.map((f) => f.folder) : workspace.failed ? [] : undefined}
         inTree={readByTree}
         treeRead={!reading || workspace.failed}
+        stillRead={stillRead}
       />
     ) : unlisted && route.page === 'document' && dOf(unlisted.address) === route.d && !open ? (
       <EmptyState
@@ -395,9 +400,9 @@ function Frame() {
             )}
             <TeamsTree
               groups={groups}
-              {...(yours ? { yours } : {})}
-              failed={!!workspace.failed || removed}
-              retrying={workspace.retrying && !removed}
+              {...(drawn.rosters ? { yours: drawn.rosters.yours } : {})}
+              failed={drawn.failed || removed}
+              retrying={drawn.retrying && !removed}
               selected={litUnder ? undefined : current}
               selectedParent={!litUnder && under ? fileKey(under.file) : undefined}
               openTeam={litUnder ? undefined : open?.folder.folder.id}

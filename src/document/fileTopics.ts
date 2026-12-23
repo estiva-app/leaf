@@ -163,7 +163,7 @@ export async function loadYourTopics(): Promise<YourTopicsRead> {
 }
 
 /** Each topic's team remembered before it is drawn, so a link to one inside a private team carries no title (PRI-5). */
-function withTopicTeams<R extends { topics: readonly { address: string; folder: string }[] }>(read: R): R {
+export function withTopicTeams<R extends { topics: readonly { address: string; folder: string }[] }>(read: R): R {
   rememberFileTeams(read.topics.map((topic) => ({ address: topic.address, team: topic.folder })))
   return read
 }

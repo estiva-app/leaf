@@ -1,4 +1,4 @@
-import { AttachedCard, LinkRow } from '@estiva-app/ui'
+import { AttachedCard, FieldLine, LinkRow } from '@estiva-app/ui'
 import { useCardLinkState } from '../document/linked'
 
 /**
@@ -11,10 +11,15 @@ import { useCardLinkState } from '../document/linked'
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-link-on-words-counts-toward-the-card.md
  */
 export function CommentCard({ uri, compact = false, opensAt, onRemove }: { uri: string; compact?: boolean; opensAt?: string; onRemove?: () => void }) {
-  const link = useCardLinkState(uri, opensAt)
+  const { link, note } = useCardLinkState(uri, opensAt)
   return (
     <div data-card={compact ? 'compact' : 'detailed'} data-card-value={uri.replace(/^nostr:/i, '')}>
       {compact ? <LinkRow link={link} /> : <AttachedCard link={link} onRemove={onRemove} />}
+      {note && (
+        <FieldLine tone="error" className="mt-1">
+          {note}
+        </FieldLine>
+      )}
     </div>
   )
 }

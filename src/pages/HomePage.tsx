@@ -19,6 +19,8 @@ export interface HomePageProps {
   name?: string
   /** The pages you touched last: `null` while read, `'failed'` when they could not be, `'retrying'` while read again. */
   recent?: Recent
+  /** The rows are the copy's on this device: the relay's are still read, or failed on the way and are read again. */
+  waiting?: 'reading' | 'retrying'
   /** New document: opens its dialog. */
   onNew?: () => void
   /** Now, in ms: what "2 minutes ago" counts from. A story or a test fixes it. */
@@ -51,7 +53,7 @@ function placeAndWho(r: HomeRow): string {
  * into the frame's `main`, with no box around them: `main` is a flex column,
  * so one takes the room left and centres in it both ways, as its own page says.
  */
-export function HomePage({ relay, state, name, recent = null, onNew, now }: HomePageProps) {
+export function HomePage({ relay, state, name, recent = null, waiting, onNew, now }: HomePageProps) {
   // Home is drawn afresh each time it opens, so "now" is when it opened.
   const [opened] = useState(() => Date.now())
   // A card's link takes its word from the manifests, drawn again once they are read (LIN-5).
@@ -84,10 +86,10 @@ export function HomePage({ relay, state, name, recent = null, onNew, now }: Home
   return (
     <div className="flex min-h-0 flex-1 [contain:size]">
       <div className="flex min-w-0 flex-1 flex-col">
-        <WaitingLine loading={recent === null} />
+        <WaitingLine loading={recent === null || waiting !== undefined} again={waiting === 'retrying'} />
         <Panel title="Home" bodyClassName="px-6 py-5">
           {/* The page's whole width, 24px in and 20px down, as Ship's and Peek's lists (Katerina, 23 November: "not compact, fix Leaf"). */}
-          <div className="flex w-full flex-col gap-2">
+          <div data-loaded={recent !== null && waiting === undefined && state !== 'failed' ? '' : undefined} className="flex w-full flex-col gap-2">
             <SectionHeader title="Recent" hover="none" />
             {recent === null ? (
               <SkeletonList rows={4} />

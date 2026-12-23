@@ -118,5 +118,5 @@ export function threadsOn(file: ForeignObject): ThreadsState {
       resolved: false,
     },
   ]
-  return { threads, reactionsOmitted: 0, reactionsCut: false, failed: false, readAt: Date.now(), reread: () => {} }
+  return { threads, reactionsOmitted: 0, reactionsCut: false, failed: false, readAt: Date.now(), current: true, reread: () => {} }
 }
