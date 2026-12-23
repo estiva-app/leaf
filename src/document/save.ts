@@ -12,6 +12,8 @@ import {
   stageTagFor,
   textOf,
   type ForeignObject,
+  type ProjectionCache,
+  type QueryFn,
   type WriteChangeResult,
 } from '@estiva-app/interop'
 import {
@@ -92,8 +94,8 @@ export async function readDocuments(naddrs: readonly string[]): Promise<Record<s
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/the-old-way-goes-once-miky-has-looked.md
  */
-export async function readFileRows(addresses: readonly string[]): Promise<Record<string, ForeignObject>> {
-  const read = await resolveForeignRoots(addresses, query, manifests, { archivedWith: true })
+export async function readFileRows(addresses: readonly string[], from: { query: QueryFn; manifests: ProjectionCache } = { query, manifests }): Promise<Record<string, ForeignObject>> {
+  const read = await resolveForeignRoots(addresses, from.query, from.manifests, { archivedWith: true })
   // The relay's file kinds come by the list read, their text unread: any other kind keeps its own body-slot rule.
   markRowOnly(read.filter((file) => isFileKind(file.address)))
   return Object.fromEntries(read.flatMap((file) => (file.address ? [[file.address, file] as const] : [])))

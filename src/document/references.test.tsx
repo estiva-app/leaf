@@ -7,8 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const reads = vi.hoisted(() => ({ answers: [] as ((options?: { archivedWith?: boolean }) => Promise<Record<string, unknown>>)[] }))
 vi.mock('@estiva-app/interop', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@estiva-app/interop')>()),
-  resolveForeignObjects: (...args: unknown[]) => reads.answers.shift()!(args[4] as { archivedWith?: boolean } | undefined),
+  // The copy on this device holds none of these files.
+  resolveForeignObjects: (...args: unknown[]) =>
+    (args[1] as { copy?: true }).copy ? Promise.resolve({}) : reads.answers.shift()!(args[4] as { archivedWith?: boolean } | undefined),
 }))
+vi.mock('../relay/copyReads', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../relay/copyReads')>()
+  return { ...real, fromCopy: { ...real.fromCopy, query: Object.assign(async () => [], { copy: true }) } }
+})
 vi.mock('../relay/bridge', () => ({ query: vi.fn(async () => []), publish: vi.fn(), viewerPubkey: () => 'c4'.repeat(32) }))
 
 import { CommentCard } from '../comments/CommentCard'

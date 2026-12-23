@@ -19,6 +19,7 @@ import {
   type RootState,
   type Thread as FoldedThread,
 } from '@estiva-app/conversation'
+import type { QueryFn } from '@estiva-app/interop'
 import {
   blockRunTag,
   buildDeletion,
@@ -142,9 +143,9 @@ export interface Threads {
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-reply-on-a-page-keeps-its-threads-place.md
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-conversation-is-one-shared-thing-and-only-its-colours-are-the-apps.md
  */
-export async function readThreads(doc: Commented): Promise<Threads> {
+export async function readThreads(doc: Commented, ask: QueryFn = query): Promise<Threads> {
   const forms = doc.forms ?? [doc.address]
-  const comments = (await query([{ kinds: [KIND_COMMENT], '#A': [...forms], limit: 500 }])).filter((e) => e.kind === KIND_COMMENT)
+  const comments = (await ask([{ kinds: [KIND_COMMENT], '#A': [...forms], limit: 500 }])).filter((e) => e.kind === KIND_COMMENT)
   const { roots, replies, missingRoots } = groupThreads(comments)
   // A comment that names this document by `A` but is about another (§6.4) is not this column's, nor are its replies.
   const on = roots.filter((e) => isCommentOn(e, forms))
@@ -153,7 +154,7 @@ export async function readThreads(doc: Commented): Promise<Threads> {
   // Everything the reads by `#e` return goes to the fold with the comments.
   const read: SignedEvent[] = []
   const recording = async (filters: Record<string, unknown>[]): Promise<SignedEvent[]> => {
-    const answer = await query(filters)
+    const answer = await ask(filters)
     read.push(...answer)
     return answer
   }

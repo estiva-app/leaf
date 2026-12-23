@@ -3,6 +3,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { heldTopics, heldYourTopics, listedInTab, loadTopics, loadYourTopics } from '../document/fileTopics'
 import { createReadAgain, readsAgain } from '../relay/readAgain'
 import { useRemoved } from '../relay/removed'
+import { useCopied } from '../relay/copyReads'
+import type { StillRead } from '../folders/copiedTree'
+import { copiedSidebarTopics } from './copiedTopics'
 import { fiveNewest, readSidebarTopics, TOPICS_SHOWN, yourTopics, type SidebarTopic } from './sidebarTopics'
 import { useHeldTopics, useHeldTopicsFailure, useMuted, useTopicActivity, useTopicsOnReturn, type ReadFailure } from './topicReads'
 import { joinedOrLeftSince, useYourTopics, useYourTopicsFailure, useYourTopicsRead } from './yourTopics'
@@ -26,6 +29,8 @@ export type SidebarTopicsState = SidebarTopic[] | 'loading' | 'failed' | 'retryi
  * is used rather than read again. The five wait for the mute list's first answer, so a muted topic is never drawn and
  * then taken out. Each one's files are drawn again when this tab adds a file to a topic or removes one.
  *
+ * Until they are drawn, the five as the copy on this device has them stand in their place (LEAFO-5).
+ *
  * With nothing drawn, whichever of its reads failed on the way is asked again until it answers. Once the five are drawn
  * a failed read waits for the next return to the tab, so they stay put while you work. Removed from the workspace, they
  * go at once, and the teams with them (LFB-39).
@@ -36,6 +41,8 @@ export function useSidebarTopics(
   ready: boolean,
   inTree: (address: string) => ForeignObject | null,
   pageReadsEveryTopic = false,
+  /** What of the copy may still be drawn; absent, nothing is drawn from it. */
+  stillRead?: StillRead,
 ): SidebarTopicsState {
   const fromEvery = ready && pageReadsEveryTopic
   const removed = useRemoved()
@@ -114,11 +121,19 @@ export function useSidebarTopics(
   // needs, would take the line away and put it back a moment later. So would the teams coming back, which are read
   // whole again (`ready` is false meanwhile): what is drawn stays through that too.
   const retrying = failure !== undefined && readsAgain(failure.error)
+  const copy = useCopied(copiedSidebarTopics, stillRead !== undefined)
+  const kept = useMemo(
+    () =>
+      stillRead &&
+      copy?.filter((topic) => stillRead(topic.folder)).map((topic) => ({ ...topic, files: topic.files.filter((file) => stillRead(file.folder)) })),
+    [copy, stillRead],
+  )
   const [saidSo, setSaidSo] = useState(false)
   if (retrying && !saidSo) setSaidSo(true)
 
   if (removed) return 'failed'
   if (drawn) return drawn
   if (failure && !retrying) return 'failed'
+  if (kept?.length) return kept
   return retrying || saidSo ? 'retrying' : 'loading'
 }

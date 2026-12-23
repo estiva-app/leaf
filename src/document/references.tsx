@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useReducer } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
-import { createPeopleCache, resolveForeignObjects, resolveForeignRoots, type ForeignObject } from '@estiva-app/interop'
+import { createPeopleCache, resolveForeignObjects, resolveForeignRoots, type ForeignObject, type PeopleCache, type ProjectionCache, type QueryFn } from '@estiva-app/interop'
 import { FILE_KINDS, KIND, readAbsence, referenceToPointer } from '@estiva-app/protocol'
 import { query } from '../relay/bridge'
+import { fromCopy } from '../relay/copyReads'
 import { projections as manifests } from '../relay/manifests'
+import { readsAgain } from '../relay/readAgain'
 import { unavailableLinks } from './linkMemory'
 
 /** What each reference names: the file, `null` when it cannot be read, absent while it is being read. */
@@ -29,12 +31,61 @@ function answered(uris: readonly string[], found: Record<string, ForeignObject |
   for (const uri of uris) {
     known[keyOf(uri)] = found[uri] ?? null
     failing.delete(uri)
+    refused.delete(keyOf(uri))
     const readable = !!found[uri] && !found[uri]!.unreachable
     unavailableLinks.note(uri, readable)
     if (readable) deleted.delete(keyOf(uri))
     else empty.push(uri)
   }
   askWhetherDeleted(empty)
+}
+
+/** Where files are read from: the relay, or the copy on this device until it answers (LEAFO-5). */
+interface Source {
+  query: QueryFn
+  manifests: ProjectionCache
+  people: PeopleCache
+}
+const fromRelay: Source = { query, manifests, people }
+
+/**
+ * What the copy on this device has of each file the relay has not answered for yet, by {@link keyOf}: only a file it
+ * can draw. A pick made on one is held until the relay's answer (`useFileChoices`).
+ */
+const kept: Record<string, ForeignObject> = {}
+const askedCopy = new Set<string>()
+/** The files whose last read the relay refused, by {@link keyOf}: what the copy has of them is not drawn. */
+const refused = new Set<string>()
+const copies = new WeakSet<ForeignObject>()
+
+/** Whether this is the copy's file: the relay has not said yet what it is now. */
+export function isFromCopy(file: ForeignObject): boolean {
+  return copies.has(file)
+}
+
+/** Read each file from the copy, once per tab and each on its own, so one the copy lacks does not cost the others. */
+function readKept(uris: readonly string[]): void {
+  for (const uri of uris) {
+    const key = keyOf(uri)
+    if (askedCopy.has(key)) continue
+    askedCopy.add(key)
+    void readNow([uri], fromCopy).then(
+      (found) => {
+        const file = found[uri]
+        if (!file || file.unreachable || file.deleted || known[key]) return
+        copies.add(file)
+        kept[key] = file
+        for (const listener of listeners) listener()
+      },
+      // Not in the copy: the link waits for the relay.
+      () => undefined,
+    )
+  }
+}
+
+/** Ask the relay for a file drawn from the copy now, unless its read is out already. */
+export function readSoon(uri: string): void {
+  if (!reading.has(keyOf(uri))) void rereadReference(uri)
 }
 
 /** References a trusted deletion names, by {@link keyOf}: "Issue deleted", not "Issue not available" (SPEC §13.6.1, deleted is not not-permitted). */
@@ -95,11 +146,12 @@ function pubkeysOf(object: ForeignObject): string[] {
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-relay-advertises-the-list-read-apart-from-the-switch.md
  */
-async function readListed(uris: readonly string[]): Promise<Resolved> {
+async function readListed(uris: readonly string[], from: Source): Promise<Resolved> {
   const addresses = uris.map(keyOf)
-  const objects = await resolveForeignRoots(addresses, query, manifests, { archivedWith: true, children: true })
+  // Not from the copy: it never knows a file's own files are all there, and a card's count of them must not start wrong.
+  const objects = await resolveForeignRoots(addresses, from.query, from.manifests, { archivedWith: true, children: from === fromRelay })
   const named = [...new Set(objects.flatMap((object) => [object, ...(object.children ?? [])].flatMap(pubkeysOf)))]
-  const found = named.length ? await people.viaRelay(query)(named).catch(() => ({})) : {}
+  const found = named.length ? await from.people.viaRelay(from.query)(named).catch(() => ({})) : {}
   const byAddress = new Map(
     objects.map((object) => [
       object.address,
@@ -109,23 +161,23 @@ async function readListed(uris: readonly string[]): Promise<Resolved> {
   // One the list read leaves out (deleted, or in a team this reader is not in) by its full read, which costs little when
   // the relay holds nothing to send: it still names the file's app and kind, "Issue · you can't open it", not a blank.
   const left = uris.filter((uri) => !byAddress.has(keyOf(uri)))
-  const full = left.length ? await readFull(left) : {}
+  const full = left.length ? await readFull(left, from) : {}
   return Object.fromEntries(uris.map((uri) => [uri, byAddress.get(keyOf(uri)) ?? full[uri] ?? null]))
 }
 
 /** The files `uris` name, each with its every change and comments: interop's full read, as every card read before ALO-24. */
-async function readFull(uris: readonly string[]): Promise<Resolved> {
-  return resolveForeignObjects(uris, query, people.viaRelay(query), manifests, { archivedWith: true })
+async function readFull(uris: readonly string[], from: Source): Promise<Resolved> {
+  return resolveForeignObjects(uris, from.query, from.people.viaRelay(from.query), from.manifests, { archivedWith: true })
 }
 
 /**
  * The files `uris` name: a project, issue or document by the list read ({@link readListed}); anything else (a topic,
  * an event) by its full read. A card draws no text, and one the list read leaves out is read in full.
  */
-async function readNow(uris: readonly string[]): Promise<Resolved> {
+async function readNow(uris: readonly string[], from: Source = fromRelay): Promise<Resolved> {
   const listed = uris.filter((uri) => LISTED_KINDS.some((kind) => keyOf(uri).startsWith(`${kind}:`)))
   const rest = uris.filter((uri) => !listed.includes(uri))
-  const [full, current] = await Promise.all([rest.length ? readFull(rest) : {}, listed.length ? readListed(listed) : {}])
+  const [full, current] = await Promise.all([rest.length ? readFull(rest, from) : {}, listed.length ? readListed(listed, from) : {}])
   return { ...full, ...current }
 }
 
@@ -197,12 +249,32 @@ function readQuietly(): void {
  * what was known.
  */
 export async function rereadReference(uri: string): Promise<void> {
+  await currentFile(uri)
+}
+
+/** The file as the relay holds it now, `null` when there is none for this reader; `undefined` when it could not be reached. */
+export async function currentFile(uri: string): Promise<ForeignObject | null | undefined> {
+  let found: Resolved
   try {
-    answered([uri], await readNow([uri]))
+    found = await readNow([uri])
   } catch {
-    return
+    return undefined
   }
+  answered([uri], found)
   for (const listener of listeners) listener()
+  return found[uri] ?? null
+}
+
+/** A file as it is drawn: the relay's answer, else the copy's while it is read or cannot be reached. */
+function shownOf(uri: string): ForeignObject | null | undefined {
+  const key = keyOf(uri)
+  const answer = known[key]
+  // Not reached is not an answer of nothing: what the copy has stays, and is read again quietly.
+  if (answer === undefined || (answer === null && failing.has(uri))) {
+    if (answer === undefined && unavailableLinks.has(uri)) return null
+    return (refused.has(key) ? undefined : kept[key]) ?? answer
+  }
+  return answer
 }
 
 /** The files a page's references name, read once per tab and shared by every chip and card. */
@@ -235,11 +307,13 @@ export function useReferences(uris: readonly string[]): Resolved {
     }
     if (missing.length === 0) return () => void (live = false)
     for (const key of asked) known[key] = undefined
+    readKept(missing)
     // With its parent's archive too: an issue in an archived project is read-only, so its card offers no pickers.
     // A project, issue or document as it is now, with every card asking in this moment (ALO-24).
     const read = readFiles(missing)
       .then((found) => answered(missing, found))
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (!readsAgain(error)) for (const key of asked) refused.add(key)
         // Read again rather than say "cannot be read" for a dropped connection: a row or a card waits on it, not only a chip.
         if (attempt < RETRIES) {
           for (const key of asked) delete known[key]
@@ -265,7 +339,7 @@ export function useReferences(uris: readonly string[]): Resolved {
   }, [key, attempt])
   // A new object on every draw, so a chip reading it through context draws again when a read lands. One this device
   // last found not available says so from the first paint while it is read, rather than a placeholder that shrinks.
-  return Object.fromEntries((key ? key.split('\n') : []).map((uri) => [uri, known[keyOf(uri)] === undefined && unavailableLinks.has(uri) ? null : known[keyOf(uri)]]))
+  return Object.fromEntries((key ? key.split('\n') : []).map((uri) => [uri, shownOf(uri)]))
 }
 
 const References = createContext<Resolved>({})

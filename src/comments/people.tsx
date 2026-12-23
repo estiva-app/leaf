@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { KIND_MEMBERSHIP_LIST, mentionablePeople, namedProfilesOf, ownersOf, personOfFrom, rosterOf, type NamedProfile, type OwnerOf, type PersonOf } from '@estiva-app/conversation'
 import { Avatar, type AgentOf } from '@estiva-app/ui'
 import type { MentionPerson } from '@estiva-app/ui/editor'
+import type { SignedEvent } from '@estiva-app/protocol'
 import { query, viewerPubkey } from '../relay/bridge'
+import { copied, fromCopy, useCopied } from '../relay/copyReads'
 
 /**
  * Who `@` and `!@` offer in a comment: the workspace's people, by the rule
@@ -50,12 +52,23 @@ export function knownName(pubkey: string): string | undefined {
 // The read out now: the page's text and its comments column open together, and ask once between them.
 let reading: Promise<void> | null = null
 
+/** What the read of every profile and the roster says of the workspace's people. */
+function knownFrom(events: SignedEvent[], members: ReadonlySet<string> | null): Known {
+  const profiles = namedProfilesOf(events)
+  return { offered: mentionablePeople(profiles.values(), members, viewerPubkey()), profiles, members }
+}
+
+const EVERY_PROFILE = { kinds: [0], limit: 500 }
+const ROSTER = { kinds: [KIND_MEMBERSHIP_LIST], limit: 1 }
+
+/** The same people as the copy on this device has them, for names and faces drawn before the relay answers (LEAFO-5). */
+const copiedPeople = copied(async () => knownFrom(await fromCopy.query([EVERY_PROFILE]), rosterOf(await fromCopy.query([ROSTER]))))
+
 /** Read the roster and every profile into `known`, or join the read already out. */
 function readPeople(): Promise<void> {
-  reading ??= Promise.all([query([{ kinds: [0], limit: 500 }]), query([{ kinds: [KIND_MEMBERSHIP_LIST], limit: 1 }]).then(rosterOf, () => null)])
+  reading ??= Promise.all([query([EVERY_PROFILE]), query([ROSTER]).then(rosterOf, () => null)])
     .then(([events, members]) => {
-      const profiles = namedProfilesOf(events)
-      known = { offered: mentionablePeople(profiles.values(), members, viewerPubkey()), profiles, members }
+      known = knownFrom(events, members)
     })
     .finally(() => {
       reading = null
@@ -102,6 +115,11 @@ export function useMentionPeople(): { people: MentionPerson[]; nameOf: (pubkey: 
     }),
     [found],
   )
+}
+
+/** Every person and agent this page's read of the profiles names, by key. */
+export function useProfiles(): ReadonlyMap<string, NamedProfile> {
+  return usePeople().profiles
 }
 
 /** Who each agent works for, from the page's read of every profile: `undefined` for a person, the owner for an agent. */
@@ -155,7 +173,7 @@ export function useDirectory(): Record<string, DirectoryPerson> {
   return useMemo(() => directoryOf(found.profiles, found.members), [found])
 }
 
-/** The last answer at once, then this page's own read of the roster and every profile. */
+/** The last answer at once, or the copy's when there is none, then this page's own read of the roster and every profile. */
 function usePeople(): Known {
   const [found, setFound] = useState<Known>(known)
   useEffect(() => {
@@ -170,5 +188,7 @@ function usePeople(): Known {
       live = false
     }
   }, [])
-  return found
+  const none = found.profiles.size === 0
+  const copy = useCopied(copiedPeople, none)
+  return none && copy ? copy : found
 }

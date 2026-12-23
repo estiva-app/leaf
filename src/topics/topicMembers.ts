@@ -1,9 +1,10 @@
 import { personOfFrom, placeFilters, placeListing, type Listed, type PersonOf, type Place } from '@estiva-app/conversation'
-import type { FolderSummary, ReadTopic } from '@estiva-app/interop'
-import { heldFolders, readFolders } from '../folders/workspace'
+import { listFolders, type FolderSummary, type QueryFn, type ReadTopic } from '@estiva-app/interop'
+import { foldersUnderWay, heldFolders, readFolders } from '../folders/workspace'
 import { parseProfile, type SignedEvent } from '@estiva-app/protocol'
 import { useCallback, useEffect, useState } from 'react'
 import { queryAll, viewerPubkey } from '../relay/bridge'
+import { fromCopy, useCopiedHere } from '../relay/copyReads'
 
 const KIND_ROSTER = 39002
 const ROSTER_COMMANDS: readonly number[] = [9000, 9001, 9021, 9022, 9007]
@@ -26,19 +27,22 @@ let directory: { at: number; keys: string[]; ownerOf: PersonOf } | undefined
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-membership-change-names-the-person-it-is-about.md
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-agents-owner-is-a-member-of-the-files-their-agent-writes.md
  */
-async function readDirectory(): Promise<{ keys: string[]; ownerOf: PersonOf }> {
+async function readDirectory(): Promise<People> {
   if (directory && Date.now() - directory.at < DIRECTORY_MS) return directory
-  const profiles = await queryAll([{ kinds: [0] }])
-  const keys = [...new Set(profiles.map((event) => event.pubkey))]
-  directory = {
-    at: Date.now(),
-    keys,
+  directory = { at: Date.now(), ...peopleOf(await queryAll([{ kinds: [0] }])) }
+  return directory
+}
+
+type People = { keys: string[]; ownerOf: PersonOf }
+
+function peopleOf(profiles: readonly SignedEvent[]): People {
+  return {
+    keys: [...new Set(profiles.map((event) => event.pubkey))],
     ownerOf: personOfFrom(newestEach(profiles).map((event) => {
       const { bot, owner } = parseProfile(event)
       return { pubkey: event.pubkey, ...(bot ? { bot: true } : {}), ...(owner ? { owner } : {}) }
     })),
   }
-  return directory
 }
 
 /** Each key's newest profile: an owner tag taken off a later profile is gone (§6.5). */
@@ -128,13 +132,17 @@ export async function readTopicMembers(topics: readonly ReadTopic[]): Promise<Ma
 
 /**
  * Each private team's front, mapped to its team: the pairing the relay signs on the team's `kind:39000` (SPEC §3), from
- * the team list Leaf already holds; read again only when it names none of these topics' teams (not read yet, or a team
- * made since). A failed read maps nothing, and an Everyone topic then reads as before.
+ * the team list Leaf already holds, or the sidebar's, on its way as the page opens; read again only when that names
+ * none of these topics' teams (a team made since). A failed read maps nothing, and an Everyone topic then reads as before.
  */
 async function frontsOf(folders: readonly string[]): Promise<ReadonlyMap<string, string>> {
   const knows = (list: readonly FolderSummary[]) => folders.every((id) => list.some((folder) => folder.id === id || folder.front === id))
+  if (!heldFolders()) await foldersUnderWay()
   const held = heldFolders()
-  const listed = held && knows(held) ? held : await readFolders().then(() => heldFolders() ?? [], () => [] as FolderSummary[])
+  return frontsIn(held && knows(held) ? held : await readFolders().then(() => heldFolders() ?? [], () => [] as FolderSummary[]))
+}
+
+function frontsIn(listed: readonly FolderSummary[]): ReadonlyMap<string, string> {
   return new Map(listed.flatMap((folder) => (folder.private && folder.front ? [[folder.front, folder.id] as const] : [])))
 }
 
@@ -152,13 +160,24 @@ function topicPlaceOf(topic: { address: string; folder: string }, fronts: Readon
  * same `placeListing` Explore counts with, and the events an Add needs to follow a leave. A failed read rejects.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-place-lists-who-chose-a-level-and-its-teams-members.md
  */
-export async function readTopicPlace(topic: { address: string; folder: string }): Promise<{ listed: Listed[]; events: SignedEvent[] }> {
+export async function readTopicPlace(topic: { address: string; folder: string }): Promise<TopicPlace> {
+  return placeRead(topic, await frontsOf([topic.folder]), await readDirectory(), queryAll)
+}
+
+/** {@link readTopicPlace} as the copy on this device has it, for the pill until the relay answers (LEAFO-5). */
+async function readCopiedPlace(topic: { address: string; folder: string }): Promise<TopicPlace> {
+  const [teams, profiles] = await Promise.all([listFolders(fromCopy.query), fromCopy.queryAll([{ kinds: [0] }])])
+  return placeRead(topic, frontsIn(teams), peopleOf(profiles), fromCopy.queryAll)
+}
+
+type TopicPlace = { listed: Listed[]; events: SignedEvent[] }
+
+async function placeRead(topic: { address: string; folder: string }, fronts: ReadonlyMap<string, string>, { keys: people, ownerOf }: People, read: QueryFn): Promise<TopicPlace> {
   const me = viewerPubkey()
   if (!me) throw new Error('Sign in to read who is in an initiative.')
-  const place = topicPlaceOf(topic, await frontsOf([topic.folder]))
-  const { keys: people, ownerOf } = await readDirectory()
+  const place = topicPlaceOf(topic, fronts)
   const filters = (placeFilters(place, me, people) as Filter[]).filter((filter) => !(filter.kinds as number[]).includes(KIND_APP_DATA))
-  const events = await queryAll(filters)
+  const events = await read(filters)
   const roster = events.filter((event) => event.kind === KIND_ROSTER || ROSTER_COMMANDS.includes(event.kind))
   const listing = events.filter((event) => event.kind === KIND_FOLDER_STATE || event.kind === KIND_FOLDER_COMMAND)
   const own = events.filter((event) => !roster.includes(event) && !listing.includes(event))
@@ -167,13 +186,15 @@ export async function readTopicPlace(topic: { address: string; folder: string })
 
 /**
  * One initiative's place, read when its page opens and again after a Join, Leave or Add (as Ship's `useTopicPlace`):
- * `undefined` until read, and while a read fails — the pill then draws nothing rather than a wrong count.
+ * `undefined` until read, and while a read fails — the pill then draws nothing rather than a wrong count. `kept` is the
+ * copy's until `place` is read: for drawing only.
  */
 export function useTopicPlace(topic: { address: string; folder: string } | undefined): {
-  place: Awaited<ReturnType<typeof readTopicPlace>> | undefined
+  place: TopicPlace | undefined
+  kept: TopicPlace | undefined
   reload: () => Promise<void>
 } {
-  const [answer, setAnswer] = useState<{ key: string; value: Awaited<ReturnType<typeof readTopicPlace>> }>()
+  const [answer, setAnswer] = useState<{ key: string; value: TopicPlace }>()
   const address = topic?.address
   const folder = topic?.folder
   const key = address && folder ? `${address} ${folder}` : ''
@@ -200,5 +221,7 @@ export function useTopicPlace(topic: { address: string; folder: string } | undef
       console.warn('[topics] members:', error)
     }
   }, [address, folder])
-  return { place: answer?.key === key ? answer.value : undefined, reload }
+  const place = answer?.key === key ? answer.value : undefined
+  const kept = useCopiedHere(topic && !place ? key : undefined, () => readCopiedPlace(topic!))
+  return { place, kept: place ? undefined : kept, reload }
 }

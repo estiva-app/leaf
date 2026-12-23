@@ -61,8 +61,8 @@ function change(field: string, value: string, prev?: string): SignedEvent {
 }
 const newestText = () => events.filter((e) => e.kind === 1851 && tag(e, 'field') === 'description').at(-1)
 
-/** What the device keeps of words typed: whose copy of what they read it holds (`deviceCopy.ts`) is not that. */
-const wordsHere = () => Object.keys(localStorage).filter((key) => key !== 'leaf-device-copy-owner')
+/** What the device keeps of words typed: whose copy of what they read it holds (`deviceCopy.ts`) and when files changed (`timesCopy.ts`) are not that. */
+const wordsHere = () => Object.keys(localStorage).filter((key) => key !== 'leaf-device-copy-owner' && key !== 'leaf.timesCopy')
 
 beforeEach(() => {
   localStorage.clear()

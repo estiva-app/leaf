@@ -1,9 +1,12 @@
 import { isArchived, type ForeignObject } from '@estiva-app/interop'
+import type { FileTimes, SignedEvent } from '@estiva-app/protocol'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { nameOf, onSaved, readFileRows } from '../document/save'
 import { summaryText } from '../document/summary'
 import { isDocument, isListed, titleOf, typeOf } from '../folders/tree'
-import type { WorkspaceFolder } from '../folders/useWorkspace'
+import { copiedTree, type StillRead } from '../folders/copiedTree'
+import type { Workspace, WorkspaceFolder } from '../folders/useWorkspace'
+import { copied, eventsHeld, fromCopy, timesHeld, useCopied } from '../relay/copyReads'
 import { query, viewerPubkey } from '../relay/bridge'
 import { isFileKind, times } from '../relay/fileReads'
 import { createReadAgain } from '../relay/readAgain'
@@ -70,8 +73,8 @@ function pageRowOf(file: ForeignObject, place: string, folderId: string): Page {
 }
 
 /** `rows`, each that names its current changes given its newest text change too, from the times read. */
-export async function withEdits(rows: Page[]): Promise<Page[]> {
-  const edits = await editsOf(rows.filter((row) => row.changes))
+export async function withEdits(rows: Page[], changed: Changed = changedByRelay): Promise<Page[]> {
+  const edits = await editsOf(rows.filter((row) => row.changes), changed)
   return rows.map((row) => (edits.has(row.address) ? { ...row, changes: [...new Set([...(row.changes ?? []), ...edits.get(row.address)!])] } : row))
 }
 
@@ -96,18 +99,32 @@ export function otherRowOf(file: ForeignObject | null, folders: WorkspaceFolder[
 /** The fields whose change raises another app's file on Home. */
 const EDITS = ['title', 'summary', 'description'] as const
 
+type Changed = (filters: Record<string, unknown>[]) => Promise<FileTimes[]>
+/** When files changed, from the relay: none when it fails, and a row then ranks by the changes it names. */
+const changedByRelay: Changed = (filters) => times(filters).catch(() => [])
+
+/** What Home reads its rows from: the relay, or the copy on this device until it answers (LEAFO-5). */
+interface HomeReads {
+  query(filters: Record<string, unknown>[]): Promise<SignedEvent[]>
+  /** The changes of and comments on the files drawn, by {@link recentFilters}. */
+  events(filters: Record<string, unknown>[]): Promise<SignedEvent[]>
+  files(addresses: readonly string[]): ReturnType<typeof readFileRows>
+  changed: Changed
+}
+const fromRelay: HomeReads = { query, events: query, files: (addresses) => readFileRows(addresses), changed: changedByRelay }
+
 /**
  * The other apps' files whose title, summary or text you changed (in any app, Miky at LTX-2's kickoff), read by
  * their addresses in one request, and kept when Leaf writes their text. Empty for someone signed out.
  */
-async function othersOf(folders: WorkspaceFolder[], me: string | null): Promise<Page[]> {
+async function othersOf(folders: WorkspaceFolder[], me: string | null, from: HomeReads = fromRelay): Promise<Page[]> {
   if (!me) return []
-  const targets = textTargets(await query([ownSavesFilter(me)]))
+  const targets = textTargets(await from.query([ownSavesFilter(me)]))
   if (targets.length === 0) return []
-  const read = await readFileRows(targets)
+  const read = await from.files(targets)
   const rows = targets.map((t) => otherRowOf(read[t] ?? null, folders)).filter((row): row is Page => row !== null)
   // A row read by the list read names no text change (§6.13): its newest edits come from the times read.
-  const edits = await editsOf(rows.filter((row) => row.changes && read[row.address] && isRowOnly(read[row.address]!)))
+  const edits = await editsOf(rows.filter((row) => row.changes && read[row.address] && isRowOnly(read[row.address]!)), from.changed)
   return rows.map((row) => (edits.has(row.address) ? { ...row, changes: [...new Set([...(row.changes ?? []), ...edits.get(row.address)!])] } : row))
 }
 
@@ -118,14 +135,14 @@ async function othersOf(folders: WorkspaceFolder[], me: string | null): Promise<
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-relay-may-answer-when-a-file-changed-without-the-change.md
  */
-export async function editsOf(rows: Pick<Page, 'address'>[]): Promise<Map<string, string[]>> {
+export async function editsOf(rows: Pick<Page, 'address'>[], changed: Changed = changedByRelay): Promise<Map<string, string[]>> {
   if (rows.length === 0) return new Map()
   const byKind = new Map<number, string[]>()
   for (const { address } of rows) {
     const [kind, , d] = address.split(':')
     byKind.set(Number(kind), [...(byKind.get(Number(kind)) ?? []), d])
   }
-  const answers = await times([...byKind].map(([kind, ds]) => ({ fields: 'times', kinds: [kind], '#d': ds }))).catch(() => [])
+  const answers = await changed([...byKind].map(([kind, ds]) => ({ fields: 'times', kinds: [kind], '#d': ds })))
   const edits = new Map<string, string[]>()
   for (const file of answers) {
     const newest = EDITS.flatMap((field) => {
@@ -135,6 +152,79 @@ export async function editsOf(rows: Pick<Page, 'address'>[]): Promise<Map<string
     if (newest.length) edits.set(file.a, newest)
   }
   return edits
+}
+
+/**
+ * Home's rows ranked, from the pages the tree lists and the other apps' files whose text you changed. Your pages'
+ * changes are read beside the other apps' files, not after them, and your pages still list when those files or their
+ * changes could not be read.
+ */
+async function readRows(pages: Page[], folders: WorkspaceFolder[], me: string | null, from: HomeReads): Promise<RecentRow[]> {
+  const eventsOf = async (rows: Page[]) => (rows.length === 0 ? [] : from.events(recentFilters(rows)))
+  const [own, more] = await Promise.all([
+    withEdits(pages, from.changed).then(async (rows) => ({ rows, events: await eventsOf(rows) })),
+    othersOf(folders, me, from).then(
+      async (rows) => ({ rows, events: await eventsOf(rows) }),
+      () => ({ rows: [] as Page[], events: [] as SignedEvent[] }),
+    ),
+  ])
+  return rankRecent([...own.rows, ...more.rows], [...own.events, ...more.events], me)
+}
+
+/** A row of the copy's, with the team that lists it: it goes when the relay no longer lists that team. */
+interface CopiedRow extends HomeRow {
+  listedIn: string
+}
+
+/**
+ * Home's rows as the copy on this device has them, read once per page load: drawn until the relay has answered. The
+ * comments on the pages are the ones held, whether or not the relay was asked about this same list of pages: it grows
+ * with every page made. A name the copy does not hold is drawn as one still being read.
+ */
+const copiedRows = copied(async (): Promise<CopiedRow[]> => {
+  const { folders } = await copiedTree.read()
+  const pages = pagesOf(folders)
+  // A team the copy cannot give would leave its pages out, and the rows would jump when the relay answers.
+  if (!pages) throw new Error('a team is not in the copy')
+  const me = viewerPubkey()
+  const rows = await readRows(pages, folders, me, {
+    query: fromCopy.query,
+    events: eventsHeld,
+    files: (addresses) => readFileRows(addresses, fromCopy),
+    changed: timesHeld,
+  })
+  const nameOfHeld = fromCopy.people.viaRelay(fromCopy.query)
+  return Promise.all(
+    rows.map(async (row) => {
+      const byName = await nameOfHeld([row.by]).then((found) => found[row.by]?.displayName ?? null, () => null)
+      const listedIn = folders.find(({ contents }) => contents?.files.some((file) => file.address === row.address))?.folder.id
+      return { ...row, byName, listedIn: listedIn ?? row.folderId }
+    }),
+  )
+})
+
+/** The name `rows` draw this person by, if they do. */
+const nameIn = (rows: Recent, pubkey: string): string | null => (Array.isArray(rows) ? (rows.find((row) => row.by === pubkey)?.byName ?? null) : null)
+
+/** Home's rows as they are drawn, and what the relay's are doing meanwhile, when the ones drawn are the copy's. */
+export interface HomeRows {
+  recent: Recent
+  waiting?: 'reading' | 'retrying'
+}
+
+/**
+ * {@link useRecent}'s rows, and until the relay has given them, the copy's (LEAFO-5): while they are read, and while a
+ * read that failed on the way is made again. A read the relay refused draws nothing of the copy.
+ */
+export function useHomeRows(workspace: Pick<Workspace, 'folders' | 'failed' | 'retrying'>, shown: boolean, stillRead: StillRead): HomeRows {
+  const read = useRecent(workspace.folders, shown)
+  const recent = workspace.failed ? (workspace.retrying ? 'retrying' : 'failed') : read
+  const copy = useCopied(copiedRows, shown)
+  const kept = useMemo(() => copy?.filter((row) => stillRead(row.listedIn) && stillRead(row.folderId)), [copy, stillRead])
+  // The relay's rows come before their people's names: until those are read, the copy's.
+  const named = useMemo(() => (Array.isArray(recent) && copy ? recent.map((row) => (row.byName ? row : { ...row, byName: nameIn(copy, row.by) })) : recent), [recent, copy])
+  if (!kept?.length || (recent !== null && recent !== 'retrying')) return { recent: named }
+  return { recent: kept, waiting: recent ?? 'reading' }
 }
 
 /**
@@ -166,22 +256,11 @@ export function useRecent(folders: WorkspaceFolder[] | null, shown: boolean): Re
     let live = true
     const key = pages.map((p) => p.address).join(' ')
     const me = viewerPubkey()
-    // Your pages' changes are read beside the other apps' files, not after them, and your pages still list when
-    // those files or their changes could not be read.
-    const pageEvents = pages.length === 0 ? Promise.resolve({ rows: pages, events: [] }) : withEdits(pages).then(async (rows) => ({ rows, events: await query(recentFilters(rows)) }))
-    const others = othersOf(folders, me).then(
-      async (others) => ({ others, events: others.length === 0 ? [] : await query(recentFilters(others)) }),
-      () => ({ others: [] as Page[], events: [] }),
-    )
-    const read = Promise.all([pageEvents, others]).then(([own, more]) => ({
-      files: [...own.rows, ...more.others],
-      events: [...own.events, ...more.events],
-    }))
-    void read.then(
-      async ({ files, events }) => {
-        const rows = rankRecent(files, events, me)
+    void readRows(pages, folders, me, fromRelay).then(
+      async (rows) => {
         if (!live) return
-        setRecent(rows.map((r) => ({ ...r, byName: null })))
+        // The names already drawn stay while they are read again.
+        setRecent((was) => rows.map((r) => ({ ...r, byName: nameIn(was, r.by) })))
         setReadFor(key)
         drawnFor.current = key
         // Your own rows carry your name too, as Katerina's story has them; no name is "Someone", as the page says it.

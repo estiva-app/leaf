@@ -76,7 +76,7 @@ import { PageLink } from '../document/PageLink'
 import { CommentCard } from './CommentCard'
 import { linksIn, MAX_LINKS_ASKED } from '@estiva-app/interop'
 import { placeComment, referenceOfValue } from './commentBody'
-import { linkReferenceOf, links, useKnownLinks } from './links'
+import { askLinks, linkReferenceOf, links, useKnownLinks } from './links'
 import { PartView } from './PartView'
 import { whenOf } from '../home/recent'
 import {
@@ -103,8 +103,9 @@ import { uploadFile } from '../relay/blobs'
 import { FileCard } from './CommentFiles'
 import { heldFields, releaseHeld, useHeldTyping } from '../auth/heldTyping'
 import { useOpenThreads } from '../launcher/openPage'
-import { knownName, useMentionPeople, useShownAs, type ShownAs } from './people'
+import { knownName, useMentionPeople, useProfiles, useShownAs, type ShownAs } from './people'
 import { useThreads } from './useThreads'
+import { WaitingLine } from '../pages/WaitingLine'
 import { useMarkRead } from './useMarkRead'
 import { BoxReadersContext, useBoxReaders } from './readers'
 import { useReportFailure } from '@/lib/failureReports'
@@ -188,7 +189,21 @@ function useNames(pubkeys: readonly string[]): { names: Record<string, string>; 
         })
     }
   }, [key])
-  return faces
+  // Until each profile's own read lands, as the read of every profile has it: the copy's first, on a reopened page.
+  const profiles = useProfiles()
+  return useMemo(() => {
+    const names = { ...faces.names }
+    const pictures = { ...faces.pictures }
+    const bots = { ...faces.bots }
+    for (const pk of key ? key.split(',') : []) {
+      const profile = profiles.get(pk)
+      if (!profile || pk in names) continue
+      names[pk] = profile.name
+      if (profile.picture && !(pk in pictures)) pictures[pk] = profile.picture
+      if (profile.bot) bots[pk] = true
+    }
+    return { names, pictures, bots }
+  }, [faces, profiles, key])
 }
 
 // Ship's `/` Insert rows (Miky, 16 October), after the shared Format section. An edit drops File and Urgent itself.
@@ -709,7 +724,7 @@ function CommentWords({
   const resolveLink = useKnownLinks(comment.event.tags)
   // Asked again on each change to the answers, so a read that failed is retried; one already answered or out costs nothing.
   useEffect(() => {
-    void links.ask(linksIn(blocks).slice(0, MAX_LINKS_ASKED)).catch(() => {})
+    askLinks(linksIn(blocks))
   }, [blocks, resolveLink])
   // The files its app links name, read as its chips are: a link draws as its file only once that file is read (LTX-6).
   const linked = useReferences(linksIn(blocks).flatMap((url) => {
@@ -1158,7 +1173,7 @@ export function CommentsColumn({
   onHoverAnchor,
   litThread = null,
 }: CommentsColumnProps) {
-  const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread } = useThreads(doc)
+  const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread, current } = useThreads(doc, { copyFirst: topic })
   // A page only a private team reads: its boxes warn of a mention of someone outside it (PRI-12).
   const readers = useBoxReaders(doc.folder)
   // Comments and replies drawn at once, before the relay answers: past the per-minute limit one waits up to a minute and
@@ -1176,7 +1191,8 @@ export function CommentsColumn({
     return result
   }
   useReportFailure(failed ? 'not-loaded' : undefined)
-  const reading = topic && !hidden && threads !== null
+  // Marked read only from the relay's own answer: the copy's may lack what was written since.
+  const reading = topic && !hidden && threads !== null && current
   // Under its address and `file:<d>` (§11.6, ATO-4): the id is every form's, so a read here counts in every app.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-files-unread-state-is-keyed-file-and-its-id.md
   useMarkRead(reading && doc.address ? Object.keys(fileReadMarkers(doc.address, 0)) : [], reading ? newestAt(threads.flatMap((t) => (t.root ? [t.root] : []))) : undefined)
@@ -1488,6 +1504,8 @@ export function CommentsColumn({
             }
             onPointerLeave={onHoverAnchor ? () => setOverCard(null) : undefined}
           >
+          {/* The copy's threads, while a read of the relay's that failed is made again (LEAFO-5). */}
+          <WaitingLine loading={false} again={failed && readThreads !== null && !current} />
           <ConversationLayout
             threads="under"
             // Placement: the full height of the column the page puts it in, a `flex flex-col` box (Ship's way).

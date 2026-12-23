@@ -1,9 +1,13 @@
-import { isArchived, type Archive, type FileLook, type ForeignObject, type ReadTopic, type TopicsRead } from '@estiva-app/interop'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { isArchived, type Archive, type FileLook, type ForeignObject, type ReadTopic } from '@estiva-app/interop'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { heldTopics, listedInTab, loadTopics, readTopicsAgain } from '../document/fileTopics'
+import type { StillRead } from '../folders/copiedTree'
+import { useCopiedHere } from '../relay/copyReads'
+import { createReadAgain, readsAgain } from '../relay/readAgain'
 import { answeredAgain } from '../relay/readsWaiting'
-import { dOf } from '../route'
-import { listedThatLeafOpens, readListedFiles, topicTitleOf } from './sidebarTopics'
+import { readCopiedTopic } from './copiedTopics'
+import { topicTitleOf } from './sidebarTopics'
+import { readTopicFiles, topicOfD, type ListedFiles } from './topicFiles'
 import { topicInPeek } from './topicLinks'
 
 /** A topic's page as Leaf draws it (LTN-3): its title, summary, team, where its conversation is, and what it lists. */
@@ -24,7 +28,7 @@ export interface TopicPageData {
    * What it lists that Leaf opens, in the topic's one order (TOPI-5); the archived ones apart. Each with the look
    * somebody chose for it on this topic, by address: absent, it is drawn as its own app says ({@link lookOf}).
    */
-  files: { live: ForeignObject[]; archived: ForeignObject[]; looks: ReadonlyMap<string, FileLook> } | 'loading' | 'failed'
+  files: ListedFiles | 'loading' | 'failed'
 }
 
 /**
@@ -43,12 +47,6 @@ export type TopicPageState = TopicPageData | 'loading' | 'failed' | 'unavailable
 const subscribe = (listener: () => void) => heldTopics.subscribe(listener)
 const snapshot = () => heldTopics.snapshot()
 
-/** The one topic a `d` names in the read; none when two authors hold it, as a link names only one. */
-export function topicOfD(read: TopicsRead, d: string): ReadTopic | undefined {
-  const held = read.topics.filter((topic) => dOf(topic.address) === d)
-  return held.length === 1 ? held[0] : undefined
-}
-
 /**
  * A topic's page, from the tab's one held read of every topic the sidebar and Add to topic draw from, so a topic opened
  * from the sidebar reads nothing more for itself. Asked for at once, not after the Folders as the sidebar's is, so a
@@ -56,13 +54,17 @@ export function topicOfD(read: TopicsRead, d: string): ReadTopic | undefined {
  * whose copies are taken as they are, and the rest is read in one batch: read before the tree, a listed Ship project
  * was read twice, 0.53 MB more on QA-1's cold open (4 Nov). A topic the read held at open does not have is read for
  * once more before the page says it is not available.
+ *
+ * Until the relay has answered, the page and what it lists are the copy's (LEAFO-5), and `waiting` says so.
  */
 export function useTopicPage(
   d: string,
   inTree: (address: string) => ForeignObject | null,
   /** The Folders are read (or failed): what it lists is read only then, so a file the tree reads is not read twice. */
   treeRead: boolean,
-): { state: TopicPageState; retry: () => void } {
+  /** What of the copy may still be drawn; absent, nothing is drawn from it. */
+  stillRead?: StillRead,
+): { state: TopicPageState; retry: () => void; topic?: ReadTopic; waiting?: 'reading' | 'failed' } {
   const held = useSyncExternalStore(subscribe, snapshot)
   const listedHere = useSyncExternalStore(listedInTab.subscribe, listedInTab.snapshot)
   const lookup = useRef(inTree)
@@ -91,23 +93,39 @@ export function useTopicPage(
   }, [held.value, topic, heldAtOpen])
 
   const [attempt, setAttempt] = useState(0)
-  const [files, setFiles] = useState<{ topic: ReadTopic; listedHere: unknown; attempt: number; files: TopicPageData['files'] }>()
+  // A read of what it lists that failed on the way is made again on its own; `waits` says it will be.
+  const [tries, setTries] = useState(0)
+  const [again] = useState(createReadAgain)
+  useEffect(() => () => again.stop(), [again])
+  const [files, setFiles] = useState<{ topic: ReadTopic; listedHere: unknown; attempt: number; files: TopicPageData['files']; waits?: boolean }>()
   useEffect(() => {
     if (!topic || !treeRead) return
     let live = true
-    const addresses = listedThatLeafOpens(topic, listedHere)
-    readListedFiles(addresses, (address) => lookup.current(address))
-      .then((fileAt) => {
-        const all = addresses.flatMap((address) => fileAt(address) ?? [])
-        const looks = new Map(topic.listed.flatMap((entry) => (entry.address && entry.look ? [[entry.address, entry.look] as const] : [])))
-        const shown = { live: all.filter((file) => !isArchived(file)), archived: all.filter(isArchived), looks }
-        if (live) setFiles({ topic, listedHere, attempt, files: shown })
+    readTopicFiles(topic, (address) => lookup.current(address), listedHere)
+      .then((shown) => {
+        if (!live) return
+        again.answered('files')
+        setFiles({ topic, listedHere, attempt, files: shown })
       })
-      .catch(() => live && setFiles({ topic, listedHere, attempt, files: 'failed' }))
+      .catch((error: unknown) => {
+        if (live) setFiles({ topic, listedHere, attempt, files: 'failed', waits: again.failed('files', error, () => setTries((n) => n + 1)) })
+      })
     return () => {
       live = false
     }
-  }, [topic, listedHere, attempt, treeRead])
+  }, [topic, listedHere, attempt, tries, treeRead, again])
+
+  const answer = topic && files && files.topic === topic && files.listedHere === listedHere && files.attempt === attempt ? files : undefined
+  const shownFiles = answer?.files ?? 'loading'
+  // Not read yet, or not reached: neither says anything of who may read, so the copy's rows stay.
+  const fromHere = shownFiles === 'loading' || !!answer?.waits
+  const copy = useCopiedHere(stillRead && (!topic || fromHere) ? d : undefined, () => readCopiedTopic(d))
+  const kept = copy && stillRead?.(copy.topic.folder) ? copy : undefined
+  const keptFiles = useMemo<ListedFiles | undefined>(() => {
+    if (!kept || !stillRead) return undefined
+    const mine = (all: ForeignObject[]) => all.filter((file) => stillRead(file.folder))
+    return { live: mine(kept.files.live), archived: mine(kept.files.archived), looks: kept.files.looks }
+  }, [kept, stillRead])
 
   const retry = () => {
     answeredAgain()
@@ -120,24 +138,32 @@ export function useTopicPage(
 
   if (!topic) {
     if (held.value && (!heldAtOpen || readAgain === 'landed')) return { state: 'unavailable', retry }
-    return { state: (held.error && !held.value) || readAgain === 'failed' ? 'failed' : 'loading', retry }
+    const failure = !held.value ? held.error : undefined
+    // A read that failed on the way says nothing of who may read: the copy's page stays, saying it waits.
+    if (kept && keptFiles && !held.value && (!failure || readsAgain(failure)))
+      return { state: pageOf(kept.topic, keptFiles), retry, topic: kept.topic, waiting: failure ? 'failed' : 'reading' }
+    return { state: failure || readAgain === 'failed' ? 'failed' : 'loading', retry }
   }
+  // Drawn from what was read for this topic and this tab's adds; a newer ask is still on its way until then.
+  const drawn = fromHere && keptFiles ? keptFiles : shownFiles
+  const waiting = shownFiles === 'loading' ? 'reading' : fromHere && keptFiles ? 'failed' : undefined
+  return { state: pageOf(topic, drawn), retry, topic, ...(waiting ? { waiting } : {}) }
+}
+
+/** A topic as its page draws it, with what it lists. */
+function pageOf(topic: ReadTopic, files: TopicPageData['files']): TopicPageData {
   const title = topicTitleOf(topic)
   const summary = topic.object.slots.subtitle?.value?.trim()
   const peekUrl = topicInPeek(topic.object.openUrl, topic.address, title)
   return {
-    state: {
-      address: topic.address,
-      title,
-      ...(summary ? { summary } : {}),
-      folder: topic.folder,
-      archived: isArchived(topic.object),
-      ...(topic.object.archived ? { archive: topic.object.archived } : {}),
-      space: topic.space,
-      ...(peekUrl ? { peekUrl } : {}),
-      // Drawn from what was read for this topic and this tab's adds; a newer ask is still on its way until then.
-      files: files && files.topic === topic && files.listedHere === listedHere && files.attempt === attempt ? files.files : 'loading',
-    },
-    retry,
+    address: topic.address,
+    title,
+    ...(summary ? { summary } : {}),
+    folder: topic.folder,
+    archived: isArchived(topic.object),
+    ...(topic.object.archived ? { archive: topic.object.archived } : {}),
+    space: topic.space,
+    ...(peekUrl ? { peekUrl } : {}),
+    files,
   }
 }

@@ -11,7 +11,7 @@ import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
  */
 const OPENED_KEY = 'leaf.tree.open'
 
-function keptOpen(): string[] {
+export function keptOpen(): string[] {
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(OPENED_KEY) ?? '[]')
     return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []

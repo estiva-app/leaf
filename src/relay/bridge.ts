@@ -11,6 +11,7 @@ import { keepRelayAnswer, keepWholeList, noteAsked, openDeviceCopy } from './dev
 import { answeredAgain, heardAnswer, heardBusy, heardNoAnswer, waiting } from './readsWaiting'
 import { heardMember, heardReadRefused } from './removed'
 import { WRITE_WAIT, answering } from './writeWait'
+import { timesCopy } from './timesCopy'
 
 /**
  * The relay's HTTP bridge, for reads and writes that are one request each: the
@@ -52,10 +53,12 @@ function bridge(): Held | null {
   relay.onAsked = (filters) => noteAsked(url, pubkey, filters)
   relay.onAnswer = (filters, events, askedAt) => keepRelayAnswer(url, pubkey, filters, events, askedAt)
   relay.onWhole = (filter, events, askedAt) => keepWholeList(url, pubkey, filter, events, askedAt)
-  held = { relay, signer, pubkey }
+  // The same reads, kept nowhere: what is newer than a kept times answer, which only that answer's rows hold.
+  const unkept = answering(new ListReadRelay(url, signer, { onRefused: heardRefusal, fetch: hearingBusy, ...WRITE_WAIT }))
+  held = { relay, unkept, signer, pubkey }
   return held
 }
-type Held = { relay: Relay; signer: Signer; pubkey: string }
+type Held = { relay: Relay; unkept: Relay; signer: Signer; pubkey: string }
 
 /**
  * The relay's transport, hearing whether the server is busy: the client asks a busy server again quietly, and a page
@@ -112,7 +115,7 @@ let busyRounds = 0
  * said "Could not load" within about a second, at every relay deploy.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-busy-relay-says-it-is-busy.md
  */
-async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
+async function waitingOut<T>(read: (relay: Relay, held: Held) => Promise<T>): Promise<T> {
   const asked = bridge()
   if (!asked) throw notSignedIn()
   const giveUpAt = Date.now() + WAIT_OUT_MS
@@ -126,7 +129,7 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
       if (!b || b.pubkey !== asked.pubkey) throw notSignedIn()
       const askedAt = Date.now()
       try {
-        const value = await read(b.relay)
+        const value = await read(b.relay, b)
         heardMember(askedAt)
         busyRounds = 0
         answeredAgain()
@@ -222,9 +225,21 @@ export async function query(filters: Record<string, unknown>[]): Promise<SignedE
   return waitingOut((relay) => relay.query(filters))
 }
 
-/** The times read (SPEC §6.13, `"fields": "times"`), as interop's activity read takes it; only where the relay offers it. */
+/**
+ * The times read (SPEC §6.13, `"fields": "times"`), as interop's activity read takes it; only where the relay offers it.
+ * A question asked before is answered from the rows this device keeps, caught up by what is new, as Peek's is.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-times-answer-only-grows-so-a-copy-asks-only-what-is-new.md
+ */
 export async function queryTimes(filters: Record<string, unknown>[]): Promise<FileTimes[]> {
-  return waitingOut((relay) => relay.queryTimes(filters))
+  // A read that fails throws, so it waits out a busy relay above as every read does.
+  const answered = async (read: Promise<SignedEvent[]>) => ({ ok: true, events: await read })
+  return waitingOut((relay, { unkept, pubkey }) =>
+    timesCopy.read(RELAY_URL!, pubkey, filters, {
+      whole: (asking) => relay.queryTimes(asking),
+      plain: (asking) => answered(unkept.query(asking)),
+      rosters: (teams) => answered(relay.query([{ kinds: [39002], '#d': teams }])),
+    }),
+  )
 }
 
 // The same reader's times read rides on the query (interop's `QueryFn.times`): a file the list read leaves out, a
