@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Extension } from '@tiptap/core'
 import type { Editor, JSONContent } from '@tiptap/react'
 import {
@@ -307,7 +307,7 @@ function Box({
   scope,
   people,
   onSend,
-  autoFocus,
+  onEditor,
   onSent,
   editing,
   closed,
@@ -325,7 +325,8 @@ function Box({
   scope: { here: readonly ReferableComment[]; rest: readonly ReferableComment[] }
   people: BoxPeople
   onSend: (written: Written) => Promise<WriteResult>
-  autoFocus?: boolean
+  /** Handed the box's editor once it is made, and null as it goes. */
+  onEditor?: (editor: Editor | null) => void
   /** Called once the box has let go of an accepted send. */
   onSent?: () => void
   /** The comment being edited, and how to stop: Save is `onSend`. `typed`: the words held through a sign-in ending, to open with instead. */
@@ -419,7 +420,8 @@ function Box({
         upload={upload}
         send={send}
         under={under}
-        autoFocus={autoFocus || !!edit}
+        autoFocus={!!edit}
+        onEditor={onEditor}
         onSent={onSent ? () => onSent() : undefined}
         closed={closed !== undefined ? { reason: closed } : undefined}
         about={about}
@@ -1345,10 +1347,33 @@ export function CommentsColumn({
 
   const { address, folder } = doc
   const commented = useMemo(() => (address && folder ? { address, folder } : null), [address, folder])
+  // One box for the page, whatever a new comment is on. A box drawn anew would open from the draft, which holds a sent
+  // comment's words until the relay answers, and keep them after it did (LFB-35). ⌘K's words (`draftNonce`) are read from
+  // the draft, so they are a new box.
+  const boxId = `${address ?? ''}|${draftNonce}`
+  const boxEditor = useRef<Editor | null>(null)
+  const boxNow = useRef({ boxId, draft })
+  useLayoutEffect(() => {
+    boxNow.current = { boxId, draft }
+  })
+  // A place chosen, or back after a refusal: the box takes the caret, after what is written in it.
+  const place = draft && closed === undefined ? JSON.stringify(draft) : null
+  useEffect(() => {
+    if (!place) return
+    const frame = requestAnimationFrame(() => void boxEditor.current?.commands.focus('end'))
+    return () => cancelAnimationFrame(frame)
+  }, [boxId, place])
   const send = async (written: Written): Promise<WriteResult> => {
-    if (!commented) return { ok: false, reason: NO_TEAM }
-    const result = await sendShown((drawn) => postComment(commented, written, draft ?? undefined, drawn))
-    if (result.ok) reread()
+    const result: WriteResult = commented ? await sendShown((drawn) => postComment(commented, written, draft ?? undefined, drawn)) : { ok: false, reason: NO_TEAM }
+    if (result.ok) {
+      reread()
+      return result
+    }
+    // Refused: the kit puts the words back in the box, above anything written since, and says why. What they were on comes
+    // back with them, unless something is being written on another place by now.
+    // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-refused-action-is-undone-and-your-text-comes-back.md
+    const now = boxNow.current
+    if (now.boxId === boxId && now.draft !== draft && (!now.draft || boxEditor.current?.isEmpty)) onDraft(draft)
     return result
   }
   const reply = async (thread: Thread, written: Written): Promise<WriteResult> => {
@@ -1492,18 +1517,19 @@ export function CommentsColumn({
             // The reaction horizon said out loud (SPEC §6.6): past it, a comment with reactions looks like one nobody reacted to.
             below={(reactionsOmitted > 0 || reactionsCut) && <ReactionHorizon limit={REACTION_HORIZON} omitted={reactionsOmitted} cut={reactionsCut} />}
             box={
-              // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
               <Box
-                key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}`}
+                key={boxId}
+                onEditor={(made) => {
+                  boxEditor.current = made
+                }}
                 placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : highlight ? 'Comment on this signal…' : 'Comment on this document…'}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
                 people={people}
                 onSend={send}
                 showsAtOnce
-                // Back to the whole document once the box has let go of what it sent, so the next box opens empty.
+                // Back to the whole document once the box has let go of what it sent.
                 onSent={backToWhole}
-                autoFocus={!!draft && closed === undefined}
                 closed={closed}
                 about={draft ? { view: draftAboutOf(draft, editor, placeOf), remove: { label: 'Comment on the whole document instead', onRemove: backToWhole } } : undefined}
               />
