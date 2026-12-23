@@ -165,6 +165,7 @@ function PlainPage({ file, comments }: { file: ForeignObject; comments: Shown })
         <div className="flex flex-none flex-col">
           <CommentsColumn
             doc={{ address: file.address, folder: file.folder, ...(file.forms ? { forms: file.forms } : {}) }}
+            plain
             addressable={false}
             editor={null}
             docBody={noBody}

@@ -679,6 +679,9 @@ describe('a file no app the workspace added opens (fb6e45f8)', () => {
     const strip = screen.getByRole('toolbar', { name: 'Page actions' })
     expect([...strip.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Hide comments'])
     expect(await screen.findByRole('textbox', { name: /comment/i })).toBeTruthy()
+    // It shows no text, so nothing asks for words to select or calls it a document.
+    expect(await screen.findByText('No comments yet.')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Select words|this document/)
   })
 
   it('says it was deleted, or archived, with no way back offered and no box to comment in', async () => {
