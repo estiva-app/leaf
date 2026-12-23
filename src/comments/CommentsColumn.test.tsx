@@ -759,7 +759,7 @@ describe('a comment on a selection (LEAF-7)', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/not sent/i)
   })
 
-  it('leaves words ⌘K drafted since on the whole document when an earlier comment is refused', async () => {
+  it('does not move the new box ⌘K opened since onto the place of an earlier comment that is refused', async () => {
     relay.events = []
     const { rerender } = render(<Drafting block={PARAGRAPH} draftNonce={0} />)
     await waitFor(() => expect(aboutTheBox()).toEqual(['part', 'On the paragraph']))
