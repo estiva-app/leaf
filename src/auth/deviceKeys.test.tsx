@@ -71,6 +71,7 @@ vi.mock('./estivaId', () => ({
   endSessionSignedOutOfEstivaId: session.end,
   sessionEnded: session.ended,
   subscribeSessionEnded: session.subscribe,
+  comeBack: () => undefined,
 }))
 vi.mock('./boot', () => ({ enterFromShell: () => Promise.resolve() }))
 vi.mock('../lib/heardFailures', () => ({ heardFailure: () => {} }))

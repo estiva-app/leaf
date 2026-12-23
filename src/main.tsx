@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { AuthShell } from './auth/AuthShell'
 import { bootAuth, enterFromShell } from './auth/boot'
-import { followOtherTabs, keepOwnDrafts } from './auth/estivaId'
+import { comeBack, followOtherTabs, keepOwnDrafts } from './auth/estivaId'
 import { SessionGate } from './auth/SessionGate'
 import { checkKeyWhileSignedOut } from './auth/deviceKeys'
 import { ErrorBoundary } from '@estiva-app/ui'
@@ -27,8 +27,9 @@ void (async () => {
   const boot = await bootAuth()
   if (boot.kind === 'leaving') return
   if (boot.kind === 'shell') {
-    // Signed out: on Safari, the copy of the key in Leaf's frame is wiped too (PEEKS-7).
-    checkKeyWhileSignedOut()
+    // Back by itself once its person signs in again in any app (PEEKS-32); on Safari, a sign-out wipes the key in Leaf's
+    // frame too (PEEKS-7).
+    checkKeyWhileSignedOut('reason' in boot.state ? comeBack(boot.state.reason) : undefined)
     root.render(
       <StrictMode>
         <ErrorBoundary label="app" fallbackClassName="h-screen flex flex-col">

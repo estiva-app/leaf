@@ -1,6 +1,7 @@
 import {
   decideAfterRenewal,
   decideBoot,
+  SignedInAsSomeoneElse,
   type BootAction,
   type BootObservation,
   type Renewal,
@@ -94,6 +95,11 @@ async function act(action: BootAction, observation: BootObservation): Promise<Bo
         return { kind: 'app' }
       } catch (cause) {
         clearQuery()
+        if (cause instanceof SignedInAsSomeoneElse) {
+          // Leaf went back by itself and met another person: their click decides, on the page this one was on (PEEKS-32).
+          landOn(cause.returnTo)
+          return { kind: 'shell', state: { phase: 'authenticating', reason: 'session_expired' } }
+        }
         stashShellReason('exchange_failed')
         return shell('exchange_failed', cause)
       }

@@ -4,6 +4,7 @@
  * whose redirect is Leaf's root; the tab must land on the link again, not Home.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SignedInAsSomeoneElse } from '@estiva-app/identity'
 
 const state = vi.hoisted(() => ({
   returnTo: '/' as string | null,
@@ -11,6 +12,8 @@ const state = vi.hoisted(() => ({
   canRenew: false,
   renewal: 'renewed' as 'renewed' | 'refused' | 'unreachable',
   leftFor: [] as string[],
+  // Leaf went back by itself and another person is signed in.
+  someoneElse: false,
 }))
 
 vi.mock('./estivaId', () => ({
@@ -21,7 +24,10 @@ vi.mock('./estivaId', () => ({
     const error = params.get('error') ?? undefined
     return code || error ? { code, error } : null
   },
-  completeSignIn: async () => ({ token: {}, returnTo: state.returnTo }),
+  completeSignIn: async () => {
+    if (state.someoneElse) throw new SignedInAsSomeoneElse(state.returnTo ?? '/')
+    return { token: {}, returnTo: state.returnTo }
+  },
   clearQuery: () => window.history.replaceState({}, '', window.location.pathname),
   currentToken: () => null,
   heldToken: () => ({}),
@@ -51,6 +57,15 @@ describe('finishing sign-in', () => {
   it('lands on the link the person opened, query and all', async () => {
     state.returnTo = LINK
     expect(await bootAuth()).toEqual({ kind: 'app' })
+    expect(here()).toBe(LINK)
+  })
+
+  it('asks for the passkey on that link when Leaf went back by itself and met somebody else (PEEKS-32)', async () => {
+    state.returnTo = LINK
+    state.someoneElse = true
+    const result = await bootAuth()
+    state.someoneElse = false
+    expect(result).toEqual({ kind: 'shell', state: { phase: 'authenticating', reason: 'session_expired' } })
     expect(here()).toBe(LINK)
   })
 })
