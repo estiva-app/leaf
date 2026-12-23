@@ -48,6 +48,8 @@ const copy = createDeviceCopy({
   caughtUpAt: createCaughtUpAt({ storageKey: 'leaf.caughtUpAt', storage: pageStorage }),
   // What this device remembers of the links it drew belongs to the same person.
   forget: () => forgetLinkMemory(),
+  // For the page-open timing (`copyHeldAtOpen`).
+  noteHeldAtOpen: true,
 })
 
 /** Keep a copy for this person on this relay, from now on; another person's copy on this device goes first. */
@@ -59,14 +61,17 @@ export const openDeviceCopy = (relayUrl: string, pubkey: string): void => copy.o
  */
 const isTheirs = (relayUrl: string, pubkey: string): boolean => copy.keepingFor() === snapshotScope(relayUrl, pubkey)
 
-/** Keep the relay's answer to one request this person's reader made: what it sent, and what it no longer has. */
-export function keepRelayAnswer(relayUrl: string, pubkey: string, filters: Record<string, unknown>[], events: SignedEvent[]): void {
-  if (isTheirs(relayUrl, pubkey)) copy.keep(filters, events)
+/**
+ * Keep the relay's answer to one request this person's reader made: what it sent, and what it no longer has.
+ * `askedAt` is when it was asked (`askClock`): an older answer never undoes a newer one.
+ */
+export function keepRelayAnswer(relayUrl: string, pubkey: string, filters: Record<string, unknown>[], events: SignedEvent[], askedAt?: number): void {
+  if (isTheirs(relayUrl, pubkey)) copy.keep(filters, events, askedAt)
 }
 
 /** Keep a list this person's reader read to its end: the copy then answers it whole. */
-export function keepWholeList(relayUrl: string, pubkey: string, filter: Record<string, unknown>, events: SignedEvent[]): void {
-  if (isTheirs(relayUrl, pubkey)) copy.keepWholeList(filter, events)
+export function keepWholeList(relayUrl: string, pubkey: string, filter: Record<string, unknown>, events: SignedEvent[], askedAt?: number): void {
+  if (isTheirs(relayUrl, pubkey)) copy.keepWholeList(filter, events, askedAt)
 }
 
 /** The person's own words behind a ciphertext the copy holds (read marks, the mute list): it always decrypts to the same text. */
@@ -78,6 +83,12 @@ export const readFromCopy = (filters: Record<string, unknown>[]): Promise<Signed
 
 /** For the page-open timing: whether the copy held anything when this page load read it, `undefined` when not known. */
 export const copyKeptAtOpen = (): boolean | undefined => copy.keptAtOpen()
+/** For the page-open timing: how much of what this page load asked for the copy had, and whether it ever let data go. */
+export const copyHeldAtOpen = (): ReturnType<typeof copy.heldAtOpen> => copy.heldAtOpen()
+/** This person's reader asks these now: they count in {@link copyHeldAtOpen} even when no answer comes. */
+export function noteAsked(relayUrl: string, pubkey: string, filters: Record<string, unknown>[]): void {
+  if (isTheirs(relayUrl, pubkey)) copy.noteAsked(filters)
+}
 
 /** The sign-in ended, or was never there: every copy on this device goes. Never throws; waits about a second at most. */
 export const clearDeviceCopy = (): Promise<void> => copy.clear()
