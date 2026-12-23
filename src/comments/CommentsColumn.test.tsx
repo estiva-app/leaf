@@ -668,6 +668,72 @@ describe('a comment on a selection (LEAF-7)', () => {
     expect(e.tags.filter((t) => t[0] === 'block')).toHaveLength(1)
   })
 
+  /*
+    LFB-35: a comment on chosen words was sent, and the box for the whole document opened holding its words: the kit keeps
+    a sent comment in the draft until the relay answers (PEEKS-18), and Leaf drew a new box from that draft. The next
+    comment then repeated them.
+  */
+  /** The next publish waits; the returned call answers it. */
+  const answerLater = () => {
+    let answer!: (result: { ok: boolean; reason?: string }) => void
+    publish.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    return (result: { ok: boolean; reason?: string }) => act(async () => answer(result))
+  }
+
+  it('empties the box once a comment on selected words is sent, before and after the relay answers, and the next comment holds only its own words', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open([], PAGE)
+    await commentOnSelection('wrote this')
+    write('Comment on these words…', 'Which draft?')
+    const answer = answerLater()
+    sendWithEnter('Comment on these words…')
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
+    expect(aboutTheBox()).toBeNull()
+    expect(box('Comment on this document…').editor.getText()).toBe('')
+    await answer({ ok: true })
+    expect(box('Comment on this document…').editor.getText()).toBe('')
+
+    // The same words again: a new place each time it is chosen, so the box takes the caret.
+    await commentOnSelection('wrote this')
+    await waitFor(() => expect(aboutTheBox()).toEqual(['here', 'wrote this']))
+    await waitFor(() => expect(box('Comment on these words…').contains(document.activeElement)).toBe(true))
+    write('Comment on these words…', 'And this?')
+    sendWithEnter('Comment on these words…')
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(2))
+    expect(publish.mock.calls[1][0].content).toBe('And this?')
+  })
+
+  it('puts a refused comment back in the box on the words it was for, says why, and sends it on them again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open([], PAGE)
+    await commentOnSelection('wrote this')
+    write('Comment on these words…', 'Which draft?')
+    const answer = answerLater()
+    sendWithEnter('Comment on these words…')
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
+    await answer({ ok: false, reason: 'restricted: not a channel member' })
+    await waitFor(() => expect(aboutTheBox()).toEqual(['here', 'wrote this']))
+    expect(box('Comment on these words…').editor.getText()).toBe('Which draft?')
+    expect(screen.getByRole('alert').textContent).toMatch(/not sent/i)
+    sendWithEnter('Comment on these words…')
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(2))
+    expect(publish.mock.calls[1][0].tags).toContainEqual(['quote', 'wrote this'])
+  })
+
+  it('leaves the place chosen since when an earlier comment is refused', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open([], PAGE)
+    await commentOnSelection('wrote this')
+    write('Comment on these words…', 'Which draft?')
+    const answer = answerLater()
+    sendWithEnter('Comment on these words…')
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
+    await commentOnSelection('Katerina owns')
+    await waitFor(() => expect(aboutTheBox()).toEqual(['here', 'Katerina owns']))
+    await answer({ ok: false, reason: 'restricted: not a channel member' })
+    expect(aboutTheBox()).toEqual(['here', 'Katerina owns'])
+  })
+
   it('✕ on the strip goes back to the whole document, and the thread open before comes back without taking the caret', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const onFirst = comment([['block', FIRST]], 'Too long?')

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Extension } from '@tiptap/core'
 import type { Editor, JSONContent } from '@tiptap/react'
 import {
@@ -1345,10 +1345,30 @@ export function CommentsColumn({
 
   const { address, folder } = doc
   const commented = useMemo(() => (address && folder ? { address, folder } : null), [address, folder])
+  // A new place to comment on is a new box, which takes the focus: its draft keeps what was written. Its own send is not:
+  // the box goes back to the whole document as the same box. A new one would open from the draft, which holds the sent
+  // words until the relay answers, and keep them after it did (LFB-35).
+  const placeKey = (on: Anchor | null) => `${address ?? ''}|${on ? JSON.stringify(on) : ''}`
+  const place = placeKey(draft)
+  const [shownBox, setShownBox] = useState({ place, n: 0 })
+  if (shownBox.place !== place) setShownBox({ place, n: shownBox.n + 1 })
+  const boxNow = useRef(shownBox)
+  useLayoutEffect(() => {
+    boxNow.current = shownBox
+  })
+  /** On to `next` in the box that is open. */
+  const sameBoxOn = (next: Anchor | null) => {
+    setShownBox((now) => ({ ...now, place: placeKey(next) }))
+    onDraft(next)
+  }
   const send = async (written: Written): Promise<WriteResult> => {
-    if (!commented) return { ok: false, reason: NO_TEAM }
-    const result = await sendShown((drawn) => postComment(commented, written, draft ?? undefined, drawn))
+    const sentFrom = shownBox.n
+    const post = async (): Promise<WriteResult> => (commented ? sendShown((drawn) => postComment(commented, written, draft ?? undefined, drawn)) : { ok: false, reason: NO_TEAM })
+    const result = await post()
     if (result.ok) reread()
+    // Refused: the kit puts the words back in the box, so what they were on comes back with them, unless another place was chosen since.
+    // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-refused-action-is-undone-and-your-text-comes-back.md
+    else if (draft && boxNow.current.n === sentFrom && boxNow.current.place === placeKey(null)) sameBoxOn(draft)
     return result
   }
   const reply = async (thread: Thread, written: Written): Promise<WriteResult> => {
@@ -1492,17 +1512,19 @@ export function CommentsColumn({
             // The reaction horizon said out loud (SPEC §6.6): past it, a comment with reactions looks like one nobody reacted to.
             below={(reactionsOmitted > 0 || reactionsCut) && <ReactionHorizon limit={REACTION_HORIZON} omitted={reactionsOmitted} cut={reactionsCut} />}
             box={
-              // A new place to comment on is a new box, which takes the focus: its draft keeps what was written.
               <Box
-                key={`${address ?? ''}|${draft ? JSON.stringify(draft) : ''}|${draftNonce}`}
+                key={`${shownBox.n}|${draftNonce}`}
                 placeholder={draft ? (draft.quote ? 'Comment on these words…' : draft.blocks.length === 1 ? 'Comment on this block…' : 'Comment on these blocks…') : topic ? 'Start a conversation…' : highlight ? 'Comment on this signal…' : 'Comment on this document…'}
                 draftKey={draftKeys.object(address ?? '')}
                 scope={pageScope}
                 people={people}
                 onSend={send}
                 showsAtOnce
-                // Back to the whole document once the box has let go of what it sent, so the next box opens empty.
-                onSent={backToWhole}
+                // Back to the whole document once the box has let go of what it sent.
+                onSent={() => {
+                  setQuiet(active)
+                  sameBoxOn(null)
+                }}
                 autoFocus={!!draft && closed === undefined}
                 closed={closed}
                 about={draft ? { view: draftAboutOf(draft, editor, placeOf), remove: { label: 'Comment on the whole document instead', onRemove: backToWhole } } : undefined}
