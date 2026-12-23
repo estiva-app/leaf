@@ -324,7 +324,7 @@ describe('an archived file is read-only, its comments included (PEEKM-8)', () =>
     render(<ToastProvider><FilePage file={archived(doc(), project.address)} loading={false} /></ToastProvider>)
     expect(await screen.findByText(/^Archived with its project “Leaf edits any file's text” by /)).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: 'Open project' }))
-    expect(opened).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/ship\.estiva\.app\//), '_blank', 'noopener')
+    expect(opened).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/ship\.estiva\.app\//), '_blank', 'noopener,noreferrer')
   })
 
   it('the ⋯ menu of a page archived itself offers Unarchive and Delete, not Archive or Move', async () => {

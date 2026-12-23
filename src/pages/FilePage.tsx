@@ -106,7 +106,7 @@ export function FilePage({
         scope="page"
         icon={<KindIcon kind={thingKindOf(file.kind)} />}
         message={`${typeOf(file)}: ${titleOf(file)}`}
-        action={opener && file.appName ? { label: `Open in ${file.appName}`, onClick: () => window.open(opener, '_blank', 'noopener') } : undefined}
+        action={opener && file.appName ? { label: `Open in ${file.appName}`, onClick: () => window.open(opener, '_blank', 'noopener,noreferrer') } : undefined}
       />
     )
     // A highlight marked from a Leaf page opens on it, beside its words (HIGH-4).
@@ -670,5 +670,5 @@ function openAbove(href: string): void {
   if (href.startsWith('/')) navigate(href)
   // Another app's address comes from a manifest any member may publish until WOR-2: a new tab, as Open in does, so
   // a planted one never takes this signed-in tab.
-  else window.open(href, '_blank', 'noopener')
+  else window.open(href, '_blank', 'noopener,noreferrer')
 }

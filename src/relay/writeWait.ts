@@ -1,3 +1,4 @@
+import { isStartingOver } from '@estiva-app/identity'
 import { RATE_LIMITED_WRITE_WAIT_MS, type RelayOptions, type SignedEvent } from '@estiva-app/protocol'
 
 /**
@@ -54,7 +55,8 @@ export function aChangeWaits(): boolean {
 }
 
 function warnWhileWaiting(event: Event): void {
-  if (!aChangeWaits()) return
+  // Not when the page goes because somebody signed out: Cancel would keep it.
+  if (!aChangeWaits() || isStartingOver()) return
   event.preventDefault()
   // Older browsers ask only when a value is set; the words are the browser's own.
   ;(event as BeforeUnloadEvent).returnValue = ''

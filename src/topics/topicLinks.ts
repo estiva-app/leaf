@@ -1,3 +1,4 @@
+import { ID_CONFIG } from '../config'
 import { KIND_BARE_FILE, objectRef, type ForeignObject } from '@estiva-app/interop'
 import { heldTopics, heldYourTopics } from '../document/fileTopics'
 import { dOf } from '../route'
@@ -42,12 +43,14 @@ function parsed(url: string | undefined): URL | undefined {
 
 /**
  * Whether a link is on a host beside this one, under the same parent domain (`peek.estiva.app` from
- * `leaf.estiva.app`): the only place a page may send the reader without a click.
+ * `leaf.estiva.app`): the only place a page may send the reader without a click. Never Estiva ID,
+ * whose pages act on the sign-in.
  */
-export function isSiblingHost(url: string, here: string): boolean {
+export function isSiblingHost(url: string, here: string, identity = ID_CONFIG?.base): boolean {
   const parent = here.split('.').slice(1).join('.')
   if (!parent.includes('.')) return false
   const host = new URL(url).hostname
+  if (identity && host === new URL(identity).hostname) return false
   return host !== here && host.endsWith(`.${parent}`) && host.split('.').length === here.split('.').length
 }
 

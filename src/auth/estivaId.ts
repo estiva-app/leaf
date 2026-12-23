@@ -1,9 +1,13 @@
-import { createEstivaId, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
+import { createEstivaId, leaveSignOutNote, type Renewal, type ShellReason, type StoredToken } from '@estiva-app/identity'
 import { waitingOn } from '@estiva-app/platform'
 import { forgetHeldSends, leavingToSignIn } from '@estiva-app/ui'
 import { ID_CONFIG } from '../config'
 import { clearDeviceCopy } from '../relay/deviceCopy'
-import { SIGNED_OUT_KEY, forgetHeldTyping, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
+import { draftsBelongTo } from '@estiva-app/conversation'
+import { forgetIfSignedOutSince, forgetKept } from './forgetKept'
+import { forgetTyped } from './forgetTyped'
+import { SIGNED_OUT_KEY, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
+import { KEY_PREFIX, TOKEN_KEY } from './sessionKey'
 
 /**
  * Signing in with Estiva ID, the way Ship does: `@estiva-app/identity` holds the
@@ -16,8 +20,6 @@ import { SIGNED_OUT_KEY, forgetHeldTyping, holdTyping, holdTypingFor, signedOutS
  * - Since AUT-5 (Ship's AUT-4) a sign-in that ends while Leaf is open asks for
  *   the passkey on the page, and two tabs share one renewal.
  */
-const KEY_PREFIX = 'leaf.estiva-id'
-const TOKEN_KEY = `${KEY_PREFIX}.token`
 const client = ID_CONFIG
   ? createEstivaId({
       base: ID_CONFIG.base,
@@ -96,6 +98,8 @@ const endedListeners = new Set<() => void>()
 
 function endSession(given: ShellReason): void {
   if (ended) return
+  // A sign-in ended by a sign-out only the note told of: that clears here, and holds nothing either.
+  if (given === 'session_expired') forgetIfSignedOutSince()
   // A renewal refused because another tab signed out while it was out is that sign-out, whichever this tab hears first.
   const reason = given === 'session_expired' && signedOutSinceLoad() ? 'no_session' : given
   // Before the screen takes the page's place, while what was typed is still there to read; not for a sign-out.
@@ -129,6 +133,19 @@ export function sessionEnded(): ShellReason | null {
 export function subscribeSessionEnded(listener: () => void): () => void {
   endedListeners.add(listener)
   return () => endedListeners.delete(listener)
+}
+
+/**
+ * The unsent comments kept here are this person's from now on, and anybody else's go (LEAFO-12). Called before the
+ * app's code opens the device copy, whose owner mark says whose they were.
+ */
+export function keepOwnDrafts(): void {
+  try {
+    const person = client?.storedToken()?.pubkey
+    if (person) draftsBelongTo(window.localStorage, person, window.localStorage.getItem('leaf-device-copy-owner'))
+  } catch {
+    // Blocked storage keeps no draft.
+  }
 }
 
 /**
@@ -187,11 +204,13 @@ export async function beginSignIn(options: { silent?: boolean } = {}): Promise<v
 
 /**
  * Leave for Estiva ID to end the session there; nothing held from an ending stays on the device, nor the copy of what
- * this reader read, with the links they found not available and the shapes their cards drew at. The comment box's
- * drafts still do, until the next stage, "Sign-out means out".
+ * this reader read, with the links they found not available and the shapes their cards drew at, nor the comment
+ * box's drafts (LEAFO-12).
  */
 export function beginSignOut(): void {
-  forgetHeldTyping()
+  // First, so a tab closed during the clear has signed the person out all the same.
+  if (ID_CONFIG) leaveSignOutNote(ID_CONFIG.base)
+  forgetTyped()
   // Before the token goes, so the other tabs read its removal as a sign-out and hold nothing.
   try {
     localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
@@ -199,7 +218,10 @@ export function beginSignOut(): void {
     // Blocked storage: the other tabs hear nothing either.
   }
   // The copy goes first, waiting about a second at most, so a browser whose storage is stuck never keeps anyone signed in.
-  void clearDeviceCopy().then(() => client?.beginSignOut())
+  void clearDeviceCopy().then(() => {
+    forgetKept()
+    client?.beginSignOut()
+  })
 }
 
 export async function completeSignIn(): Promise<{ token: StoredToken; returnTo: string }> {

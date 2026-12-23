@@ -49,6 +49,8 @@ export default defineConfig({
   // code (PROD-4). The repo is public, so they show nothing new.
   build: {
     sourcemap: true,
+    // The signed-out page is a page of its own: it starts none of the app (LEAFO-12).
+    rollupOptions: { input: { main: 'index.html', signedOut: 'signed-out.html' } },
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

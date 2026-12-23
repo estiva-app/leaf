@@ -1,9 +1,10 @@
+import './auth/forgetFirst'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { AuthShell } from './auth/AuthShell'
 import { bootAuth, enterFromShell } from './auth/boot'
-import { followOtherTabs } from './auth/estivaId'
+import { followOtherTabs, keepOwnDrafts } from './auth/estivaId'
 import { SessionGate } from './auth/SessionGate'
 import { checkKeyWhileSignedOut } from './auth/deviceKeys'
 import { ErrorBoundary } from '@estiva-app/ui'
@@ -33,6 +34,7 @@ void (async () => {
     )
     return
   }
+  keepOwnDrafts()
   const { App } = await import('./App')
   followOtherTabs()
   // Before a page opens on words a tab closed on (LFB-31).
