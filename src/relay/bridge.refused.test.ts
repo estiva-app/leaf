@@ -32,6 +32,7 @@ import { useRemoved } from './removed'
 
 afterEach(() => {
   heard.length = 0
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -58,8 +59,15 @@ it('a read refused as no member says the reader was removed, until a read is ans
   answering(403, { error: 'relay_membership_required' })
   await expect(query([{ kinds: [30840] }])).rejects.toThrow()
   await vi.waitFor(() => expect(result.current).toBe(true))
-  answering(200, [])
-  await query([{ kinds: [30842] }])
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 })
+  let land: (answer: Response) => void = () => {}
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (land = resolve))))
+  const next = query([{ kinds: [30842] }])
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+  // Asking is not an answer.
+  expect(result.current).toBe(true)
+  land(new Response('[]', { status: 200 }))
+  await next
   await vi.waitFor(() => expect(result.current).toBe(false))
 })
 
