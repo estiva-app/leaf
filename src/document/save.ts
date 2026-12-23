@@ -11,7 +11,6 @@ import {
   resolveManifest,
   stageTagFor,
   textOf,
-  writeChange,
   type ForeignObject,
   type WriteChangeResult,
 } from '@estiva-app/interop'
@@ -38,6 +37,7 @@ import {
 import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, personOfFrom, type FileText, type PersonOf } from '@estiva-app/conversation'
 import type { DocumentAsks } from '@estiva-app/ui/editor'
 import { changeWriter, publish, query as relayQuery, viewerPubkey } from '../relay/bridge'
+import { writeChange } from '../relay/writeChange'
 import { holdWhileChanging } from '../relay/writeWait'
 import { isFileKind } from '../relay/fileReads'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'

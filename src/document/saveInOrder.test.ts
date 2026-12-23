@@ -30,6 +30,7 @@ vi.mock('../relay/bridge', () => ({
   },
 }))
 import { saveCardChoice, saveField, saveText, savedTextId, setDeleted, noteRead, onMerged } from './save'
+import { reportRefusalsTo } from '../lib/failureReports'
 
 const OWNER = 'b'.repeat(64)
 const THEM = 'c'.repeat(64)
@@ -81,6 +82,39 @@ describe('a passage marked while its words are still being saved (HIGH-4)', () =
     const [sent] = relay.sent
     expect(tag(sent!, 'value')).toBe(typed)
     expect(pin).toBe(sent!.id)
+  })
+})
+
+describe('a save that loses a race (LFB-13)', () => {
+  const heard: string[] = []
+  beforeEach(() => {
+    heard.length = 0
+    reportRefusalsTo((code) => heard.push(code))
+    return () => reportRefusalsTo(null)
+  })
+
+  it('is reported once when it could not be written after all, and the words are still in the page', async () => {
+    const file = opened(doc(['p1', 'One']))
+    const theirChange = theirs('description', doc(['p1', 'One'], ['p2', 'Theirs']), ROOT.id, FORMAT)
+    // Someone saves again each time this one is about to land.
+    relay.refuseWith = `conflict: description follows ${theirChange.id}`
+    const from = { content: file.slots.body.value, format: FORMAT }
+    const result = await saveText(file as never, { content: doc(['p1', 'One, mine']), format: FORMAT }, from)
+    expect(result).toEqual({ ok: false, reason: 'Could not save. Your text is still here.' })
+    expect(relay.sent.length).toBeGreaterThan(1)
+    expect(heard).toEqual(['conflict'])
+  })
+
+  it('and is merged onto the newer text is no error', async () => {
+    const file = opened(doc(['p1', 'One'], ['p2', 'Two']))
+    theirs('description', doc(['p1', 'One'], ['p2', 'Two, theirs']), ROOT.id, FORMAT)
+    const from = { content: file.slots.body.value, format: FORMAT }
+    const result = await saveText(file as never, { content: doc(['p1', 'One, mine'], ['p2', 'Two']), format: FORMAT }, from)
+    expect(result.ok).toBe(true)
+    const kept = tag(relay.events.at(-1)!, 'value')!
+    expect(kept).toContain('One, mine')
+    expect(kept).toContain('Two, theirs')
+    expect(heard).toEqual([])
   })
 })
 

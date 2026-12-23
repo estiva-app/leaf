@@ -8,7 +8,6 @@ import {
   planListInTopic,
   planRemoveFromTopic,
   readTopics,
-  writeChange,
   readYourTopics,
   resolveForeignRoots,
   topicsOfFile,
@@ -21,6 +20,7 @@ import { createRetryingRead } from '@estiva-app/platform'
 import type { PublishResult } from '@estiva-app/protocol'
 import { nip44 } from '../auth/nip44'
 import { changeWriter, query as relayQuery, queryAll, viewerPubkey } from '../relay/bridge'
+import { writeChange } from '../relay/writeChange'
 import { projections as manifests, resolveQuery as query } from '../relay/manifests'
 import { currentPrev, times } from '../relay/fileReads'
 import { answeredAgain } from '../relay/readsWaiting'
