@@ -89,6 +89,34 @@ it('what the relay answered is there when Leaf is opened again as the same perso
   expect(copy.copyKeptAtOpen()).toBe(true)
 })
 
+it('an answer that arrives late does not bring back a page a newer one left out', async () => {
+  signIn(QA1)
+  const { bridge, copy } = await openTab()
+  const list = (...pages: string[]) => ({ kinds: [30842], '#d': pages, fields: 'newest' })
+  let land = () => {}
+  answer = () => new Promise((resolve) => (land = () => resolve(new Response(JSON.stringify([PAGE, { ...PAGE, id: '2'.repeat(64), tags: [['d', 'gone']] }])))))
+  const late = bridge.query([list('salaries', 'gone')])
+  await vi.advanceTimersByTimeAsync(1_000)
+  answer = async () => new Response('[]')
+  await Promise.all([bridge.query([list('gone')]), vi.advanceTimersByTimeAsync(1_000)])
+  land()
+  await saved()
+  await late
+
+  expect(await copy.readFromCopy([list('salaries')])).toEqual([PAGE])
+  expect((await copy.readFromCopy([list('gone')])) ?? []).toEqual([])
+})
+
+it('a reopen left while a page it never had still loads does not say the copy had everything', async () => {
+  await tabWithAPage()
+  const { bridge, copy } = await openTab()
+  await Promise.all([bridge.query([PAGES]), saved()])
+  answer = () => new Promise(() => {})
+  void bridge.query([{ kinds: [30842], authors: [QA2] }])
+  await saved()
+  expect(copy.copyHeldAtOpen()).toEqual({ had: 'some', letGo: false })
+})
+
 it('signing out wipes it before the tab leaves, and an answer still on its way is not kept', async () => {
   const { bridge, signInCode } = await tabWithAPage()
   let land = () => {}
