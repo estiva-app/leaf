@@ -44,6 +44,7 @@ import { projections as manifests, resolveQuery as query } from '../relay/manife
 import { markRowOnly } from '../relay/rowOnly'
 import { documentPath } from '../route'
 import { refusalCause, refusalSentence } from '@estiva-app/conversation'
+import { heardLostRace } from '../lib/failureReports'
 
 /** A save that gave up: going too fast or a busy server in their few words (Miky, 8 Dec), anything else as before. */
 const notSaved = (result: unknown): string => {
@@ -452,6 +453,8 @@ async function writeInOrder(
       current: async (asked) => (await openFile(query, pointer, { text: asked === TEXT_FIELD }))?.fields[asked]?.event,
     }))
     if (result.ok && field !== TEXT_FIELD) heldOf(file.address).prevs[field] = result.id
+    // Given up on: refused as a race each time, or what it had to follow could not be read.
+    if (!result.ok && 'refused' in result && /^(still refused after \d+ tries: )?conflict:/.test(result.refused)) heardLostRace()
     return result
   } catch (error) {
     return { ok: false, refused: error instanceof Error ? error.message : String(error) }

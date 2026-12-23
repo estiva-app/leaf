@@ -19,8 +19,8 @@ export function reportRefusalsTo(next: ((code: string) => void) | null): void {
 
 /**
  * Refusals the write itself answers, so they are not reported: `conflict` is the relay naming a newer change to a
- * field (§6.2), and the change writer reads it and sends the change again after it. One it cannot answer ends as
- * "Not saved", which is reported as a failure (LFB-13: saves that went through sent LEAF-6; Ship's SHI-63).
+ * field (§6.2), and the change writer reads it and sends the change again after it (LFB-13: saves that went through sent
+ * LEAF-6; Ship's SHI-63). One it could not answer is reported once it gives up: {@link heardLostRace}.
  */
 const ANSWERED = new Set(['conflict'])
 
@@ -32,6 +32,15 @@ export function heardRefusal(code: string): void {
   if (ANSWERED.has(code)) return
   try {
     refusals?.(code)
+  } catch {
+    /* the write's own answer stands */
+  }
+}
+
+/** Hears a save that gave up on a `conflict`: the page says "Could not save" in the text itself, which reports nothing. */
+export function heardLostRace(): void {
+  try {
+    refusals?.('conflict')
   } catch {
     /* the write's own answer stands */
   }
