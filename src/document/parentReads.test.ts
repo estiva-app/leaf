@@ -6,6 +6,7 @@
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/the-old-way-goes-once-miky-has-looked.md
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { withAddedApps } from '../test/addedApps'
 import { buildDocument, encodeNaddr, KIND, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 
 const relay = vi.hoisted(() => ({ events: [] as SignedEvent[] }))
@@ -49,7 +50,7 @@ beforeEach(async () => {
   query.mockImplementation(async (filters: Record<string, unknown>[]) => relayAnswer(relay.events, filters))
   // A ⟵ B ⟵ C, and A renamed a few times and then archived.
   relay.events = [
-    signed(buildManifest(LEAF, 1_700_000_000_000)),
+    ...withAddedApps([signed(buildManifest(LEAF, 1_700_000_000_000))]),
     page('A'),
     page('B', addr('A')),
     page('C', addr('B')),

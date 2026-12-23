@@ -76,6 +76,11 @@ describe('the sidebar’s Topics', () => {
     draw('failed')
     expect(screen.getByText('Couldn’t load your initiatives. Reload to try again.')).toBeTruthy()
     expect(rows()).toEqual(['Explore initiatives'])
+    cleanup()
+    // Dropped on the way, it is read again on its own: nothing asks the person to reload (LFB-37).
+    draw('retrying')
+    expect(screen.getByText('Couldn’t load your initiatives. Trying again.')).toBeTruthy()
+    expect(rows()).toEqual(['Explore initiatives'])
   })
 
   it('lights a file clicked under an initiative there, and opens that initiative and no other', () => {

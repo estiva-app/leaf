@@ -1,4 +1,5 @@
 import { BODY_SLOT, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
+import { withAddedApps } from '../test/addedApps'
 import { blockIds, descriptionTextToBlockDocument, serializeBlockDocument, type PublishResult, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 import { ToastProvider } from '@estiva-app/ui'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -42,7 +43,7 @@ vi.mock('../relay/bridge', () => ({
       : filters[0]?.kinds?.[0] === 30850 || (filters[0]?.kinds?.[0] === 30842 && !filters[0]['#a'])
       ? roots.filter((e) => e.kind === filters[0].kinds![0])
       : filters[0]?.kinds?.[0] === 31990
-      ? manifests.filter((m) => m.tags.some((t) => t[0] === 'k' && filters[0]['#k']?.includes(t[1])))
+      ? withAddedApps(manifests.filter((m) => !filters[0]['#k'] || m.tags.some((t) => t[0] === 'k' && filters[0]['#k']?.includes(t[1]))))
       : filters[0]?.kinds?.[0] === 1851 && filters[0]['#a']?.includes(`30842:${'a'.repeat(64)}:page-1`)
         ? changes
         : [],

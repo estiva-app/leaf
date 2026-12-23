@@ -43,7 +43,7 @@ export function TopicsSection({
   // Peek's row, word for word and with its icon, a list with a magnifier (Katerina, 16 November, her pick A; 18 November:
   // "Explore initiatives along with the icon we used in Peek"). Until then it had none (Miky, 6 Nov).
   const explore = <NavItem href={EXPLORE_TOPICS_PATH} label="Explore initiatives" icon={<IconListSearch size={16} stroke={1.5} aria-hidden />} active={exploreNow} />
-  useReportFailure(topics === 'failed' ? 'not-loaded' : undefined)
+  useReportFailure(topics === 'failed' || topics === 'retrying' ? 'not-loaded' : undefined)
   // As many placeholder rows as it shows, then the way in, as Ship's sidebar while it reads (review of 23 November, C12).
   if (topics === 'loading')
     return (
@@ -53,12 +53,13 @@ export function TopicsSection({
       </NavTree>
     )
   // In Peek's words for its Initiatives column (Katerina, 18 November: "everywhere a topic is mentioned, we should use Initiatives").
-  if (topics === 'failed')
+  // Read again on its own, it says so in the teams' words, not "Reload to try again." (LFB-37).
+  if (topics === 'failed' || topics === 'retrying')
     return (
       <NavTree title="Initiatives">
         {/* Lined up with the section's title, as the spec draws it, now that a row follows. */}
         <div className="px-2 py-1">
-          <EmptyState scope="section" message="Couldn’t load your initiatives. Reload to try again." />
+          <EmptyState scope="section" message={`Couldn’t load your initiatives. ${topics === 'retrying' ? 'Trying again.' : 'Reload to try again.'}`} />
         </div>
         {explore}
       </NavTree>

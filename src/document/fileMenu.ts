@@ -12,7 +12,6 @@ import {
   planMoveFromFolders,
   readMoveRefusal,
   resolveFolderContents,
-  writeChange,
   type FolderRef,
   type MoveRefusal,
   type FolderSummary,
@@ -23,6 +22,7 @@ import { isListed, titleOf } from '../folders/tree'
 import { ownFailure } from '../folders/workspace'
 import { manifestContent } from '../manifest'
 import { changeWriter, publish, query, viewerPubkey } from '../relay/bridge'
+import { writeChange } from '../relay/writeChange'
 import { unlessNoAnswer } from '../relay/readsWaiting'
 import { holdWhileChanging } from '../relay/writeWait'
 import { projections as manifests } from '../relay/manifests'

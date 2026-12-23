@@ -3,6 +3,7 @@
  * whether the unarchive is written in the page's own Folder or in another one, as a Ship project's is.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { withAddedApps } from '../test/addedApps'
 import { relayAnswer } from '../test/listRead'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ForeignObject } from '@estiva-app/interop'
@@ -89,7 +90,7 @@ afterEach(() => {
 
 describe('an open page whose save merged onto someone else’s', () => {
   it('shows the merged text with nothing arriving live, and ignores a merge of another page', async () => {
-    relay.events = [signed(buildManifest(LEAF, 1_700_000_000_000)), page('C', HERE)]
+    relay.events = [...withAddedApps([signed(buildManifest(LEAF, 1_700_000_000_000))]), page('C', HERE)]
     const { result } = await opens((await readDocument(naddrOf('C')))!)
     relay.events.push(signed({ kind: 1851, pubkey: LEAF, created_at: 1_760_000_300, tags: [['a', addr('C')], ['field', 'description'], ['value', 'Mine merged onto theirs'], ['h', HERE]], content: '' }))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -108,7 +109,7 @@ describe('an open page whose save merged onto someone else’s', () => {
 
 describe('an open page whose read again the relay refuses', () => {
   it('keeps the page as it shows it, and the refusal does not escape unhandled (LEAF-G)', async () => {
-    relay.events = [signed(buildManifest(LEAF, 1_700_000_000_000)), page('C', HERE)]
+    relay.events = [...withAddedApps([signed(buildManifest(LEAF, 1_700_000_000_000))]), page('C', HERE)]
     const opened = (await readDocument(naddrOf('C')))!
     const unhandled: unknown[] = []
     const heard = (reason: unknown) => void unhandled.push(reason)
@@ -133,7 +134,7 @@ describe('an open page whose read again the relay refuses', () => {
 
 describe('an open page archived with the page above it', () => {
   it('opens again without a reload when that page, in the same Folder, is unarchived', async () => {
-    relay.events = [signed(buildManifest(LEAF, 1_700_000_000_000)), page('A', HERE), page('B', HERE, addr('A')), archive('A', 'true', HERE, 1_760_000_100)]
+    relay.events = [...withAddedApps([signed(buildManifest(LEAF, 1_700_000_000_000))]), page('A', HERE), page('B', HERE, addr('A')), archive('A', 'true', HERE, 1_760_000_100)]
     const opened = (await readDocument(naddrOf('B')))!
     expect(opened.archived?.with).toBe(addr('A'))
     const { result } = await opens(opened)
@@ -142,7 +143,7 @@ describe('an open page archived with the page above it', () => {
   })
 
   it('opens again without a reload when that page’s unarchive is written in another Folder', async () => {
-    relay.events = [signed(buildManifest(LEAF, 1_700_000_000_000)), page('A', THERE), page('B', HERE, addr('A')), archive('A', 'true', THERE, 1_760_000_100)]
+    relay.events = [...withAddedApps([signed(buildManifest(LEAF, 1_700_000_000_000))]), page('A', THERE), page('B', HERE, addr('A')), archive('A', 'true', THERE, 1_760_000_100)]
     const opened = (await readDocument(naddrOf('B')))!
     expect(opened.archived?.with).toBe(addr('A'))
     const { result } = await opens(opened)

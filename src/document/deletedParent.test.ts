@@ -6,6 +6,7 @@
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-file-is-archived-with-the-closest-archived-file-above-it.md
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { withAddedApps } from '../test/addedApps'
 import { buildDocument, encodeNaddr, KIND, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 import { relayAnswer, timesAnswer } from '../test/listRead'
 
@@ -56,7 +57,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('a page under a parent archived and then deleted reads as archived with that parent, found by the times read', async () => {
   // A ⟵ C: A is archived, then deleted, so the list read no longer answers it.
-  events = [signed(buildManifest(LEAF, 1_700_000_000_000)), page('A'), page('C', addr('A')), change('A', 'archived', 1_760_000_100), change('A', 'deleted', 1_760_000_200)]
+  events = [...withAddedApps([signed(buildManifest(LEAF, 1_700_000_000_000))]), page('A'), page('C', addr('A')), change('A', 'archived', 1_760_000_100), change('A', 'deleted', 1_760_000_200)]
   const c = await readDocument(naddrOf('C'))
   expect(c?.archived?.with).toBe(addr('A'))
 })
