@@ -52,6 +52,8 @@ const rename = (d: string, title: string, pubkey = THEM) =>
 let relay: 'answers' | 'silent' | 'busy' | 'refuses'
 /** A silent relay's answers come once this does. */
 let held: Promise<void> | undefined
+/** The questions a relay that answers the rest is too busy for. */
+let busyWith: (filter: Record<string, unknown>) => boolean
 let disk: ReturnType<typeof memorySnapshotStorage>
 
 function respond(init?: RequestInit): Promise<Response> {
@@ -62,6 +64,7 @@ function respond(init?: RequestInit): Promise<Response> {
   const filters = JSON.parse(init.body as string) as Record<string, unknown>[]
   // Not a read: the read state Leaf keeps, which nothing here looks at.
   if (!Array.isArray(filters)) return Promise.resolve(new Response(JSON.stringify({ accepted: true, message: '' })))
+  if (filters.some(busyWith)) return Promise.resolve(new Response(JSON.stringify({ error: 'busy' }), { status: 503 }))
   return Promise.resolve(new Response(JSON.stringify(filters.every((f) => f.fields === 'times') ? { times: timesAnswer(events, filters) } : { events: relayAnswer(events, filters) })))
 }
 
@@ -100,6 +103,7 @@ beforeEach(() => {
   events = []
   next = 0
   held = undefined
+  busyWith = () => false
   signIn(ME)
   vi.stubGlobal('WebSocket', class { addEventListener() {} removeEventListener() {} send() {} close() {} })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (new URL(url, 'https://leaf.estiva.app').origin === 'https://estiva.estiva.app' ? respond(init) : new Promise(() => {}))))
@@ -129,6 +133,10 @@ const main = () => within(screen.getByRole('main'))
 const recent = () => main().getAllByRole('link').map((row) => row.textContent ?? '')
 /** Longer than any read waits before it is made again. */
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+/** In steps: an answer is read between them, as it is while a clock runs. */
+const minutes = async (many: number) => {
+  for (let n = 0; n < many * 12; n++) await wait(5_000)
+}
 
 it('Home and the sidebar show their rows before the relay has answered', async () => {
   await openedBefore('/', 'Launch plan')
@@ -142,11 +150,12 @@ it('Home and the sidebar show their rows before the relay has answered', async (
   expect(screen.getAllByText('Sales').length).toBeGreaterThan(0)
 })
 
-it('the sidebar shows its initiatives though this device lost track of when their files last changed', async () => {
+it('Home and the sidebar still show their rows when this device lost track of when files last changed', async () => {
   await openedBefore('/', 'Website relaunch')
   localStorage.removeItem('leaf.timesCopy')
   relay = 'silent'
   await open('/')
+  await waitFor(() => expect(recent()[0]).toContain('Launch plan'))
   await waitFor(() => expect(screen.getByText('Website relaunch')).toBeTruthy())
 })
 
@@ -182,6 +191,31 @@ it('nothing from the copy stays once the relay says the person was removed from 
   await wait(3000)
   await waitFor(() => expect(screen.queryByText('Launch plan')).toBeNull())
   expect(screen.queryByText('Website relaunch')).toBeNull()
+})
+
+it('and nothing is left in the copy for the next open, though the relay is silent by then', async () => {
+  await openedBefore('/', 'Launch plan')
+  relay = 'refuses'
+  await open('/')
+  await wait(3000)
+  relay = 'silent'
+  await open('/')
+  await wait(3000)
+  expect(screen.queryByText('Launch plan')).toBeNull()
+  expect(disk.records.size).toBe(0)
+})
+
+it('a team lost while another tab was open is in no saved screen, though the copy no longer names it', async () => {
+  await openedBefore('/', 'Price list')
+  const withSales = localStorage.getItem('leaf.listedTeams')
+  events = events.filter((e) => !e.tags.some((t) => (t[0] === 'd' || t[0] === 'h') && t[1] === OTHER))
+  await openedBefore('/', 'Launch plan')
+  // A tab still showing Sales saved its screen after this one cleared them, and the copy has Sales nowhere.
+  localStorage.setItem('leaf.listedTeams', withSales!)
+  savedBefore('/')
+  await open('/')
+  await wait(3000)
+  await waitFor(() => expect(savedPages()).toEqual([]))
 })
 
 it('nor does a screen saved for the next tab, whichever page it was, once the person was removed', async () => {
@@ -233,6 +267,38 @@ it("an initiative's page shows what it lists and its conversation before the rel
   await waitFor(() => expect(main().getByText('Launch plan')).toBeTruthy())
   await waitFor(() => expect(screen.getByText('Shall we ship on Friday?')).toBeTruthy())
   await waitFor(() => expect(screen.getByText('QA-2')).toBeTruthy())
+})
+
+it("what an initiative lists stays while the relay is too busy to give it, and is the relay's once it does", async () => {
+  // Another team's page: the tree does not have it yet when the initiative asks.
+  await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
+  const outside = '44444444-4444-4444-8444-444444444444'
+  page(outside, 'Press list', 'f'.repeat(8) + '-0687-4be9-a096-7ab21d79fad4', 3)
+  for (const event of planListInTopic(ME, (NOW - 60) * 1000, { topic: { address: TOPIC, folder: TEAM }, file: outside })) add(event)
+  // The files a page lists are read by their authors; the initiative itself is read before, and answers.
+  busyWith = (filter) => !!filter.authors && Array.isArray(filter['#d']) && filter['#d'].includes(outside)
+  await open(`/topic/${TOPIC_D}`)
+  await minutes(2)
+  expect(main().getByText('Launch plan')).toBeTruthy()
+  expect(screen.queryByText(/didn’t load/)).toBeNull()
+  busyWith = () => false
+  await minutes(2)
+  await waitFor(() => expect(main().getByText('Press list')).toBeTruthy())
+})
+
+it('a comment written while Leaf was closed comes on its own after the relay was too busy to give the conversation', async () => {
+  await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
+  add({ kind: 1111, pubkey: THEM, created_at: NOW, content: 'Friday it is.', tags: [['A', TOPIC], ['K', '30840'], ['P', ME], ['a', TOPIC], ['k', '30840'], ['p', ME], ['h', TEAM]] })
+  busyWith = (filter) => Array.isArray(filter.kinds) && filter.kinds.length === 1 && filter.kinds[0] === 1111 && filter.limit === 500
+  await open(`/topic/${TOPIC_D}`)
+  await minutes(2)
+  expect(screen.getByText('Shall we ship on Friday?')).toBeTruthy()
+  expect(screen.queryByText('Friday it is.')).toBeNull()
+  expect(screen.getByText(/Wait a moment/)).toBeTruthy()
+  busyWith = () => false
+  await minutes(2)
+  await waitFor(() => expect(screen.getByText('Friday it is.')).toBeTruthy())
+  expect(screen.queryByText(/Wait a moment/)).toBeNull()
 })
 
 it('nothing of the last person is shown to the next one who signs in on this device', async () => {

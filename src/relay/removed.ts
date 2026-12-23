@@ -34,5 +34,8 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener)
 }
 
+/** Told when the relay says the reader was removed. */
+export const onRemoved = (listener: () => void): (() => void) => subscribe(() => removed && listener())
+
 /** Whether the reader was removed, for a screen that holds what it read before. */
 export const useRemoved = (): boolean => useSyncExternalStore(subscribe, () => removed)

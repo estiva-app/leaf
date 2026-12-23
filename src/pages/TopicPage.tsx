@@ -135,7 +135,7 @@ export function TopicPage({
       onSetMine={async (member) => {
         const now = await current(topic.address)
         if (!now) {
-          showToast({ label: `Nothing changed: “${page.title}” could not be read. Try again.`, type: 'error' })
+          showToast({ label: `Nothing changed: “${page.title}” could not be ${member ? 'joined' : 'left'}. Try again.`, type: 'error' })
           return false
         }
         if (member) {
@@ -162,7 +162,7 @@ export function TopicPage({
         // An Add follows the person's leave: from the relay's own list, never the copy's.
         const events = place?.events ?? (await readTopicPlace(topic).then((read) => read.events, () => undefined))
         if (!events) {
-          showToast({ label: `Nothing changed: the members of “${page.title}” could not be read. Try again.`, type: 'error' })
+          showToast({ label: `Nothing changed: nobody could be added to “${page.title}”. Try again.`, type: 'error' })
           return false
         }
         for (const pubkey of pubkeys) {

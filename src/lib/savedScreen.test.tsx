@@ -8,7 +8,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthShell } from '../auth/AuthShell'
 import { clearDeviceCopy, openDeviceCopy, OWNER_KEY, resetDeviceCopyForTests } from '../relay/deviceCopy'
-import { savedScreen } from './savedScreen'
+import { noteListedTeams, savedScreen } from './savedScreen'
 
 const RELAY = 'https://relay.test'
 const ME = 'a'.repeat(64)
@@ -51,6 +51,30 @@ describe('a page as it was last seen', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
+  })
+
+  // A module of its own: a tab told this saves nothing until it is loaded again.
+  it('is not saved again by a tab still showing a team another tab was told is lost', async () => {
+    vi.resetModules()
+    const fresh = await import('./savedScreen')
+    fresh.noteListedTeams(['launch', 'sales'])
+    localStorage.setItem('leaf.listedTeams', JSON.stringify(['launch']))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'leaf.listedTeams', newValue: JSON.stringify(['launch']) }))
+    history.replaceState(null, '', '/')
+    document.body.innerHTML = '<div id="root"><main><div data-loaded>Sales plan</div></main></div>'
+    const stop = fresh.savedScreen.keep()
+    await vi.advanceTimersByTimeAsync(3_500)
+    stop()
+    expect(opened('/')).toBeUndefined()
+  })
+
+  it('goes when a team listed to this tab is no longer listed', async () => {
+    noteListedTeams(['launch', 'sales'])
+    await seen('/', 'Sales plan')
+    noteListedTeams(['launch', 'sales'])
+    expect(opened('/')).toBe('Sales plan')
+    noteListedTeams(['launch'])
+    expect(opened('/')).toBeUndefined()
   })
 
   it('is on screen at once in the next tab for Home and an initiative, and not for a document', async () => {

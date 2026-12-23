@@ -7,22 +7,29 @@ import type { ForeignObject } from '@estiva-app/interop'
 import type { SignedEvent, UnsignedEvent } from '@estiva-app/protocol'
 import { addrToNaddr } from '@estiva-app/protocol'
 import { ToastProvider } from '@estiva-app/ui'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const ME = 'c4'.repeat(32)
 const SHIP = 'f3'.repeat(32)
-const play = vi.hoisted(() => ({ relay: (() => new Promise(() => {})) as () => Promise<unknown>, sent: [] as unknown[] }))
+const ANA = 'a1'.repeat(32)
+const PEOPLE = { [ME]: { displayName: 'Miky' } }
+const play = vi.hoisted(() => ({ relay: (() => new Promise(() => {})) as (addresses: string[]) => Promise<unknown>, sent: [] as unknown[] }))
 vi.mock('@estiva-app/interop', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@estiva-app/interop')>()),
-  resolveForeignRoots: (addresses: string[], query: { copy?: true }) => (query.copy ? Promise.resolve([issue(addresses[0]!, 'todo')]) : play.relay()),
+  resolveForeignRoots: (addresses: string[], query: { copy?: true }) => (query.copy ? Promise.resolve([issue(addresses[0]!, 'todo')]) : play.relay(addresses)),
   resolveForeignObjects: async () => ({}),
 }))
 vi.mock('../relay/copyReads', async (importOriginal) => {
   const real = await importOriginal<typeof import('../relay/copyReads')>()
   return { ...real, fromCopy: { ...real.fromCopy, query: Object.assign(async () => [], { copy: true }) } }
 })
+// The people a picker offers: their reading has its own tests.
+vi.mock('../comments/people', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../comments/people')>()),
+  useDirectory: () => PEOPLE,
+}))
 vi.mock('../relay/bridge', () => ({
   query: vi.fn(async () => []),
   queryAll: vi.fn(async () => []),
@@ -56,8 +63,12 @@ function issue(address: string, status: string): ForeignObject {
     noun: 'issue',
     widget: 'card',
     slots: { title: { value: 'Fix the login' }, status: { value: STATUSES.find((s) => s.value === status)!.label, field: 'status' } },
-    meta: [],
-    actions: [{ id: 'set-status', label: 'Status', control: 'select', field: 'status', current: status, options: STATUSES }],
+    meta: [{ label: 'Assignee', field: 'assignee', value: ANA, isPubkey: true }],
+    people: { [ANA]: { displayName: 'Ana' } },
+    actions: [
+      { id: 'set-status', label: 'Status', control: 'select', field: 'status', current: status, options: STATUSES },
+      { id: 'set-assignee', label: 'Assignee', control: 'pubkey', field: 'assignee', current: ANA },
+    ],
     viaRecommendation: false,
   } as unknown as ForeignObject
 }
@@ -68,19 +79,27 @@ async function cardFromTheCopy() {
   const d = `held-${++made}`
   const address = `30851:${SHIP}:${d}`
   let land!: (value: unknown) => void
-  play.relay = () => new Promise((resolve) => (land = resolve))
-  render(
-    <ToastProvider>
-      <CommentCard uri={`nostr:${addrToNaddr(address)}`} />
-    </ToastProvider>,
-  )
+  let fail!: (error: Error) => void
+  play.relay = () => new Promise((resolve, reject) => ([land, fail] = [resolve, reject]))
+  const page = (shown?: string) => <ToastProvider>{shown && <CommentCard uri={`nostr:${addrToNaddr(shown)}`} />}</ToastProvider>
+  const { rerender } = render(page(address))
   await screen.findByText('Fix the login')
-  return { answers: (status: string) => act(async () => land([issue(address, status)])) }
+  return {
+    address,
+    answers: (status: string) => act(async () => land([issue(address, status)])),
+    refuses: () => act(async () => fail(new Error('query failed: relay_membership_required'))),
+    /** The page is left, or its link replaced by another file's. */
+    shows: (other?: string) => act(async () => rerender(page(other))),
+  }
 }
 const status = () => screen.getByRole('combobox', { name: 'Status' }).textContent
 async function pick(label: string, user = userEvent.setup()) {
   await user.click(screen.getByRole('combobox', { name: 'Status' }))
   await user.click(await screen.findByRole('option', { name: label }))
+}
+async function pickMiky(user = userEvent.setup()) {
+  await user.click(screen.getByRole('combobox', { name: 'Assignee' }))
+  await user.click(await screen.findByRole('option', { name: 'Miky' }))
 }
 const tag = (event: unknown, name: string) => (event as SignedEvent).tags.find((t) => t[0] === name)?.[1]
 
@@ -100,6 +119,54 @@ it('a status picked before the relay has answered shows at once, and is sent whe
   play.relay = async () => []
   await relay.answers('todo')
   expect(play.sent.map((e) => [tag(e, 'field'), tag(e, 'value')])).toEqual([['status', 'done']])
+})
+
+it('a status and an owner picked before the relay has answered are both sent when it does', async () => {
+  const relay = await cardFromTheCopy()
+  await pick('Done')
+  await pickMiky()
+  expect(status()).toContain('Done')
+  play.relay = async () => []
+  await relay.answers('todo')
+  await waitFor(() => expect(play.sent.map((e) => [tag(e, 'field'), tag(e, 'value')])).toEqual([['status', 'done'], ['assignee', ME]]))
+})
+
+it('a status picked just before opening another page is sent once the relay answers', async () => {
+  const relay = await cardFromTheCopy()
+  await pick('Done')
+  play.relay = async () => [issue(relay.address, 'todo')]
+  await relay.shows(undefined)
+  await waitFor(() => expect(play.sent.map((e) => [tag(e, 'a'), tag(e, 'field'), tag(e, 'value')])).toEqual([[relay.address, 'status', 'done']]))
+})
+
+it('a status picked just before opening another page is not sent when somebody changed it, and a message says so', async () => {
+  const relay = await cardFromTheCopy()
+  await pick('Done')
+  play.relay = async () => [issue(relay.address, 'doing')]
+  await relay.shows(undefined)
+  // The toast, and its words for a screen reader.
+  expect(await screen.findAllByText('Not sent: changed meanwhile to In progress.')).not.toHaveLength(0)
+  expect(play.sent).toEqual([])
+})
+
+it('a pick stays with the issue it was made on when the link the card draws is replaced by another', async () => {
+  const relay = await cardFromTheCopy()
+  await pick('Done')
+  const other = relay.address + '-other'
+  play.relay = async (addresses) => addresses.map((address) => issue(address, 'todo'))
+  await relay.shows(other)
+  await waitFor(() => expect(play.sent).toHaveLength(1))
+  expect(tag(play.sent[0], 'a')).toBe(relay.address)
+  expect(status()).toContain('Todo')
+})
+
+it("a card drawn from the copy goes once the relay refuses its reader", async () => {
+  const relay = await cardFromTheCopy()
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  play.relay = () => Promise.reject(new Error('query failed: relay_membership_required'))
+  await relay.refuses()
+  await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)))
+  expect(screen.queryByText('Fix the login')).toBeNull()
 })
 
 it('a pick is not sent when somebody changed the status while Leaf was closed, and the card says what it is now', async () => {

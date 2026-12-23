@@ -1,7 +1,7 @@
 import { createLoadQuery, isArchived, listFolders, resolveFolderContents, resolveForeignRoots, topLevelFolders, type ForeignObject } from '@estiva-app/interop'
 import { useEffect, useMemo, useRef } from 'react'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
-import { savedScreen } from '../lib/savedScreen'
+import { noteListedTeams, savedScreen } from '../lib/savedScreen'
 import { viewerPubkey } from '../relay/bridge'
 import { copied, fromCopy, useCopied } from '../relay/copyReads'
 import { isFileKind } from '../relay/fileReads'
@@ -81,11 +81,16 @@ export function useStillRead({ folders, failed, retrying }: Pick<Workspace, 'fol
 
 function readTeamsOf(folders: WorkspaceFolder[] | null): StillRead {
   if (!folders) return () => true
+  const read = teamsRead(folders)
+  return (team) => team === undefined || read.has(team)
+}
+
+/** The teams the relay listed and did not refuse, each with its front. */
+function teamsRead(folders: WorkspaceFolder[]): Set<string> {
   const refused = new Set(folders.filter((f) => f.failed && !f.retrying && !f.contents).map((f) => f.folder.id))
   // Every team the reader can read, one another team lists included: the tree draws only the top ones.
   const every = heldFolders() ?? folders.map((f) => f.folder)
-  const read = new Set(every.filter((folder) => !refused.has(folder.id)).flatMap((folder) => [folder.id, ...(folder.front ? [folder.front] : [])]))
-  return (team) => team === undefined || read.has(team)
+  return new Set(every.filter((folder) => !refused.has(folder.id)).flatMap((folder) => [folder.id, ...(folder.front ? [folder.front] : [])]))
 }
 
 /** The tree as it is drawn: what the relay answered, and the copy's in the place of what it has not. */
@@ -100,12 +105,16 @@ export function useShownTree(workspace: Pick<Workspace, 'folders' | 'children' |
   const { folders, children, failed, retrying } = workspace
   // Losing a team, or the workspace, takes every saved screen: each shows it in the sidebar, Home its pages too (LEAFO-5).
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
-  const lost = useRef(new Set<string>())
+  const toldOf = useRef<CopiedTree>(undefined)
   useEffect(() => {
-    const gone = [...(copy?.folders ?? []), ...(folders ?? [])].map((f) => f.folder.id).filter((id) => !stillRead(id) && !lost.current.has(id))
-    if (!gone.length) return
-    for (const id of gone) lost.current.add(id)
-    savedScreen.clear()
+    // Refused altogether: nothing is read any more, a file in no team included.
+    if (!stillRead(undefined)) return savedScreen.clear()
+    if (!folders) return
+    if (copy && toldOf.current !== copy && copy.folders.some((f) => !stillRead(f.folder.id))) {
+      toldOf.current = copy
+      savedScreen.clear()
+    }
+    noteListedTeams([...teamsRead(folders)])
   }, [copy, folders, stillRead])
   return useMemo(() => {
     const kept = copy?.folders.filter((f) => stillRead(f.folder.id))
@@ -121,7 +130,7 @@ export function useShownTree(workspace: Pick<Workspace, 'folders' | 'children' |
       : kept
     const waiting = (of: Workspace['children'][string] | undefined) => of === undefined || of === null || of === 'retrying'
     const under = { ...children }
-    for (const [ref, files] of Object.entries(copy.children)) if (waiting(children[ref])) under[ref] = files
+    for (const [ref, files] of Object.entries(copy.children)) if (waiting(children[ref])) under[ref] = files.filter((file) => stillRead(file.scopedTo))
     const who = rosters ?? copy.rosters
     // With rows to draw, a listing that failed on the way is not said in their place: it is read again on its own.
     return { folders: shown, children: under, failed: false, retrying: false, ...(who ? { rosters: who } : {}) }

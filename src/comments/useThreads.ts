@@ -3,7 +3,7 @@ import { KIND_COMMENT } from '@estiva-app/conversation'
 import { viewerPubkey } from '../relay/bridge'
 import { relayClient } from '../relay/client'
 import { fromCopy, useCopiedHere } from '../relay/copyReads'
-import { readsAgain } from '../relay/readAgain'
+import { createReadAgain } from '../relay/readAgain'
 import { COMMENT_KINDS, readThreads, type Commented, type Thread, type Threads } from './comments'
 
 /** The column's threads: `null` while the first read is out, and whether that read failed. */
@@ -41,6 +41,9 @@ export function useThreads(doc: Partial<Commented>, { copyFirst = false }: { cop
   const [refused, setRefused] = useState(false)
   const [tick, setTick] = useState(0)
   const reread = useCallback(() => setTick((n) => n + 1), [])
+  // A read that failed on the way is made again on its own, so what was written meanwhile comes (LEAFO-5).
+  const [again] = useState(createReadAgain)
+  useEffect(() => () => again.stop(), [again])
 
   useEffect(() => {
     if (!address || !folder) return
@@ -51,18 +54,19 @@ export function useThreads(doc: Partial<Commented>, { copyFirst = false }: { cop
         setRead(next)
         setReadAt(Date.now())
         setFailed(false)
+        again.answered('threads')
       },
       (error: unknown) => {
         console.warn('[relay] comments read failed', error)
         if (!live) return
         setFailed(true)
-        setRefused(!readsAgain(error))
+        setRefused(!again.failed('threads', error, reread))
       },
     )
     return () => {
       live = false
     }
-  }, [address, folder, formsKey, tick])
+  }, [address, folder, formsKey, tick, again, reread])
 
   const copy = useCopiedHere(copyFirst && address && folder && !read ? address : undefined, async () => ({ threads: await readThreads({ address: address!, folder: folder! }, fromCopy.query), at: Date.now() }))
   // Only an answer that says nothing of who may read leaves the copy's drawn.

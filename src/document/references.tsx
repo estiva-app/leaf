@@ -5,6 +5,7 @@ import { FILE_KINDS, KIND, readAbsence, referenceToPointer } from '@estiva-app/p
 import { query } from '../relay/bridge'
 import { fromCopy } from '../relay/copyReads'
 import { projections as manifests } from '../relay/manifests'
+import { readsAgain } from '../relay/readAgain'
 import { unavailableLinks } from './linkMemory'
 
 /** What each reference names: the file, `null` when it cannot be read, absent while it is being read. */
@@ -30,6 +31,7 @@ function answered(uris: readonly string[], found: Record<string, ForeignObject |
   for (const uri of uris) {
     known[keyOf(uri)] = found[uri] ?? null
     failing.delete(uri)
+    refused.delete(keyOf(uri))
     const readable = !!found[uri] && !found[uri]!.unreachable
     unavailableLinks.note(uri, readable)
     if (readable) deleted.delete(keyOf(uri))
@@ -52,6 +54,8 @@ const fromRelay: Source = { query, manifests, people }
  */
 const kept: Record<string, ForeignObject> = {}
 const askedCopy = new Set<string>()
+/** The files whose last read the relay refused, by {@link keyOf}: what the copy has of them is not drawn. */
+const refused = new Set<string>()
 const copies = new WeakSet<ForeignObject>()
 
 /** Whether this is the copy's file: the relay has not said yet what it is now. */
@@ -245,12 +249,20 @@ function readQuietly(): void {
  * what was known.
  */
 export async function rereadReference(uri: string): Promise<void> {
+  await currentFile(uri)
+}
+
+/** The file as the relay holds it now, `null` when there is none for this reader; `undefined` when it could not be reached. */
+export async function currentFile(uri: string): Promise<ForeignObject | null | undefined> {
+  let found: Resolved
   try {
-    answered([uri], await readNow([uri]))
+    found = await readNow([uri])
   } catch {
-    return
+    return undefined
   }
+  answered([uri], found)
   for (const listener of listeners) listener()
+  return found[uri] ?? null
 }
 
 /** A file as it is drawn: the relay's answer, else the copy's while it is read or cannot be reached. */
@@ -260,7 +272,7 @@ function shownOf(uri: string): ForeignObject | null | undefined {
   // Not reached is not an answer of nothing: what the copy has stays, and is read again quietly.
   if (answer === undefined || (answer === null && failing.has(uri))) {
     if (answer === undefined && unavailableLinks.has(uri)) return null
-    return kept[key] ?? answer
+    return (refused.has(key) ? undefined : kept[key]) ?? answer
   }
   return answer
 }
@@ -300,7 +312,8 @@ export function useReferences(uris: readonly string[]): Resolved {
     // A project, issue or document as it is now, with every card asking in this moment (ALO-24).
     const read = readFiles(missing)
       .then((found) => answered(missing, found))
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (!readsAgain(error)) for (const key of asked) refused.add(key)
         // Read again rather than say "cannot be read" for a dropped connection: a row or a card waits on it, not only a chip.
         if (attempt < RETRIES) {
           for (const key of asked) delete known[key]

@@ -105,6 +105,7 @@ import { heldFields, releaseHeld, useHeldTyping } from '../auth/heldTyping'
 import { useOpenThreads } from '../launcher/openPage'
 import { knownName, useMentionPeople, useProfiles, useShownAs, type ShownAs } from './people'
 import { useThreads } from './useThreads'
+import { WaitingLine } from '../pages/WaitingLine'
 import { useMarkRead } from './useMarkRead'
 import { BoxReadersContext, useBoxReaders } from './readers'
 import { useReportFailure } from '@/lib/failureReports'
@@ -1503,6 +1504,8 @@ export function CommentsColumn({
             }
             onPointerLeave={onHoverAnchor ? () => setOverCard(null) : undefined}
           >
+          {/* The copy's threads, while a read of the relay's that failed is made again (LEAFO-5). */}
+          <WaitingLine loading={false} again={failed && readThreads !== null && !current} />
           <ConversationLayout
             threads="under"
             // Placement: the full height of the column the page puts it in, a `flex flex-col` box (Ship's way).

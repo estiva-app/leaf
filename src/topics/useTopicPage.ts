@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { heldTopics, listedInTab, loadTopics, readTopicsAgain } from '../document/fileTopics'
 import type { StillRead } from '../folders/copiedTree'
 import { useCopiedHere } from '../relay/copyReads'
-import { readsAgain } from '../relay/readAgain'
+import { createReadAgain, readsAgain } from '../relay/readAgain'
 import { answeredAgain } from '../relay/readsWaiting'
 import { readCopiedTopic } from './copiedTopics'
 import { topicTitleOf } from './sidebarTopics'
@@ -93,20 +93,33 @@ export function useTopicPage(
   }, [held.value, topic, heldAtOpen])
 
   const [attempt, setAttempt] = useState(0)
-  const [files, setFiles] = useState<{ topic: ReadTopic; listedHere: unknown; attempt: number; files: TopicPageData['files'] }>()
+  // A read of what it lists that failed on the way is made again on its own; `waits` says it will be.
+  const [tries, setTries] = useState(0)
+  const [again] = useState(createReadAgain)
+  useEffect(() => () => again.stop(), [again])
+  const [files, setFiles] = useState<{ topic: ReadTopic; listedHere: unknown; attempt: number; files: TopicPageData['files']; waits?: boolean }>()
   useEffect(() => {
     if (!topic || !treeRead) return
     let live = true
     readTopicFiles(topic, (address) => lookup.current(address), listedHere)
-      .then((shown) => live && setFiles({ topic, listedHere, attempt, files: shown }))
-      .catch(() => live && setFiles({ topic, listedHere, attempt, files: 'failed' }))
+      .then((shown) => {
+        if (!live) return
+        again.answered('files')
+        setFiles({ topic, listedHere, attempt, files: shown })
+      })
+      .catch((error: unknown) => {
+        if (live) setFiles({ topic, listedHere, attempt, files: 'failed', waits: again.failed('files', error, () => setTries((n) => n + 1)) })
+      })
     return () => {
       live = false
     }
-  }, [topic, listedHere, attempt, treeRead])
+  }, [topic, listedHere, attempt, tries, treeRead, again])
 
-  const shownFiles = topic && files && files.topic === topic && files.listedHere === listedHere && files.attempt === attempt ? files.files : 'loading'
-  const copy = useCopiedHere(stillRead && (!topic || shownFiles === 'loading') ? d : undefined, () => readCopiedTopic(d))
+  const answer = topic && files && files.topic === topic && files.listedHere === listedHere && files.attempt === attempt ? files : undefined
+  const shownFiles = answer?.files ?? 'loading'
+  // Not read yet, or not reached: neither says anything of who may read, so the copy's rows stay.
+  const fromHere = shownFiles === 'loading' || !!answer?.waits
+  const copy = useCopiedHere(stillRead && (!topic || fromHere) ? d : undefined, () => readCopiedTopic(d))
   const kept = copy && stillRead?.(copy.topic.folder) ? copy : undefined
   const keptFiles = useMemo<ListedFiles | undefined>(() => {
     if (!kept || !stillRead) return undefined
@@ -132,8 +145,9 @@ export function useTopicPage(
     return { state: failure || readAgain === 'failed' ? 'failed' : 'loading', retry }
   }
   // Drawn from what was read for this topic and this tab's adds; a newer ask is still on its way until then.
-  const drawn = shownFiles === 'loading' && keptFiles ? keptFiles : shownFiles
-  return { state: pageOf(topic, drawn), retry, topic, ...(shownFiles === 'loading' ? { waiting: 'reading' as const } : {}) }
+  const drawn = fromHere && keptFiles ? keptFiles : shownFiles
+  const waiting = shownFiles === 'loading' ? 'reading' : fromHere && keptFiles ? 'failed' : undefined
+  return { state: pageOf(topic, drawn), retry, topic, ...(waiting ? { waiting } : {}) }
 }
 
 /** A topic as its page draws it, with what it lists. */

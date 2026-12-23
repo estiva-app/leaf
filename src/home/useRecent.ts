@@ -6,7 +6,7 @@ import { summaryText } from '../document/summary'
 import { isDocument, isListed, titleOf, typeOf } from '../folders/tree'
 import { copiedTree, type StillRead } from '../folders/copiedTree'
 import type { Workspace, WorkspaceFolder } from '../folders/useWorkspace'
-import { copied, eventsHeld, fromCopy, useCopied } from '../relay/copyReads'
+import { copied, eventsHeld, fromCopy, timesHeld, useCopied } from '../relay/copyReads'
 import { query, viewerPubkey } from '../relay/bridge'
 import { isFileKind, times } from '../relay/fileReads'
 import { createReadAgain } from '../relay/readAgain'
@@ -191,7 +191,7 @@ const copiedRows = copied(async (): Promise<CopiedRow[]> => {
     query: fromCopy.query,
     events: eventsHeld,
     files: (addresses) => readFileRows(addresses, fromCopy),
-    changed: fromCopy.times,
+    changed: timesHeld,
   })
   const nameOfHeld = fromCopy.people.viaRelay(fromCopy.query)
   return Promise.all(

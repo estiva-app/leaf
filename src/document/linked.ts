@@ -8,7 +8,7 @@ import { knownName, useDirectory } from '../comments/people'
 import { viewerPubkey } from '../relay/bridge'
 import { COMMENTS_HASH, pagePath } from '../route'
 import { useCardConversation } from './cardConversation'
-import { isDeleted, isFromCopy, readSoon, rereadReference, useFile } from './references'
+import { currentFile, isDeleted, isFromCopy, readSoon, rereadReference, useFile } from './references'
 import { saveCardChoice } from './save'
 import { cardShapes } from './linkMemory'
 import { sharesText } from './writable'
@@ -144,6 +144,31 @@ function valueLabel(action: ResolvedAction, value: string, people: Record<string
   return action.options?.find((option) => option.value === value)?.label ?? (value || 'none')
 }
 
+/** A pick made on a file drawn from the copy: `shown` is what its field said then. */
+interface HeldPick {
+  actionId: string
+  value: string
+  shown: string
+}
+
+/** What becomes of held picks once the relay has given the file: the ones to send, and why any other is not. */
+function settled(file: ForeignObject | null, picks: readonly HeldPick[], people: Parameters<typeof valueLabel>[2]): { send: HeldPick[]; note?: string } {
+  const send: HeldPick[] = []
+  const changed: string[] = []
+  for (const pick of picks) {
+    const now = file && !file.unreachable && !file.archived ? file.actions.find((one) => one.id === pick.actionId) : undefined
+    if (!now) return { send: [], note: 'Not sent: this can no longer be changed here.' }
+    const current = now.current ?? ''
+    if (current === pick.value) continue
+    if (current === pick.shown) send.push(pick)
+    else changed.push(valueLabel(now, current, { ...file?.people, ...people }))
+  }
+  return { send, ...(changed.length ? { note: `Not sent: changed meanwhile to ${changed.join(', ')}.` } : {}) }
+}
+
+const NONE_HELD: { picks: readonly HeldPick[] } = { picks: [] }
+const NOT_REACHED = 'Not sent: Leaf could not reach the server. Try again.'
+
 const Acts = createContext(true)
 
 /**
@@ -161,55 +186,67 @@ export const CardActsProvider = Acts.Provider
  * refused change says why. No `onAct` where the reader may not change it.
  *
  * On a file drawn from the copy on this device a pick is held: shown at once, sent once the relay has answered (asked
- * by `readNow`), and not sent when somebody changed that field while Leaf was closed, which `note` then says, as
- * Peek's cards do (Miky, 16 Oct and 2 Dec).
+ * by `held.now`), and not sent when somebody changed that field while Leaf was closed, which `note` then says, as
+ * Peek's cards do (Miky, 16 Oct and 2 Dec). One pick per field. A card closed before the answer has its picks settled
+ * the same way from `held.current`, a dropped one said in a toast.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-card-changes-what-a-files-app-shares.md
  */
 export function useFileChoices(
   read: ForeignObject | null | undefined,
   reread?: () => Promise<void>,
-  readNow?: () => void,
+  /** Asks the relay for the file now; and gives it, for picks whose card has closed (`undefined`: not reached). */
+  held?: { of: string; now: () => void; current: () => Promise<ForeignObject | null | undefined> },
 ): { object: ForeignObject | null | undefined; note?: string; onAct?: (actionId: string, value: string) => void } {
-  const [chosen, choose] = useState<{ on: ForeignObject; actionId: string; value: string } | null>(null)
-  // Held for the read it was made on: the next read is the relay's answer.
-  const [waiting, wait] = useState<{ actionId: string; value: string; shown: string } | null>(null)
+  // Shown for the read they were made on: the next read is the relay's answer.
+  const [chosen, choose] = useState<{ on: ForeignObject; picks: readonly { actionId: string; value: string }[] } | null>(null)
+  const [holding, hold] = useState<{ of?: string; picks: readonly HeldPick[]; current?: () => Promise<ForeignObject | null | undefined> }>(NONE_HELD)
+  // A card is kept when the link it draws changes: a pick stays with the file it was made on.
+  const waiting = holding.of === held?.of ? holding.picks : NONE_HELD.picks
   const [note, setNote] = useState<string>()
   const fromCopy = !!read && isFromCopy(read)
   const directory = useDirectory()
-  const held = waiting ?? (read && chosen?.on === read ? chosen : null)
-  const object = read && held ? { ...read, actions: read.actions.map((one) => (one.id === held.actionId ? { ...one, current: held.value } : one)) } : read
+  const drawn = waiting.length ? waiting : read && chosen?.on === read ? chosen.picks : []
+  const object = read && drawn.length ? { ...read, actions: read.actions.map((one) => ({ ...one, current: drawn.find((pick) => pick.actionId === one.id)?.value ?? one.current })) } : read
   const acts = useContext(Acts) && !!viewerPubkey()
   const { showToast } = useToast()
-  const act = async (actionId: string, value: string) => {
-    if (!read) return
-    setNote(undefined)
-    if (fromCopy) {
-      // A second pick of the same field keeps the value the card first showed.
-      const shown = waiting?.actionId === actionId ? waiting.shown : (read.actions.find((one) => one.id === actionId)?.current ?? '')
-      wait({ actionId, value, shown })
-      readNow?.()
-      return
+  const save = async (file: ForeignObject, picks: readonly { actionId: string; value: string }[]) => {
+    let refused = false
+    for (const { actionId, value } of picks) {
+      const result = await saveCardChoice(file, actionId, value)
+      // The picker goes back to what the relay holds, so say why rather than let it look like a slip.
+      if (!result.ok) showToast({ label: result.reason, type: 'error', failure: 'not-saved' })
+      refused ||= !result.ok
     }
-    choose({ on: read, actionId, value })
-    const result = await saveCardChoice(read, actionId, value)
-    // The picker goes back to what the relay holds, so say why rather than let it look like a slip.
-    if (!result.ok) showToast({ label: result.reason, type: 'error', failure: 'not-saved' })
+    return !refused
+  }
+  const send = async (picks: readonly { actionId: string; value: string }[]) => {
+    if (!read) return
+    choose({ on: read, picks })
+    const saved = await save(read, picks)
     if (reread) await reread()
-    if (!result.ok || reread) choose(null)
+    if (!saved || reread) choose(null)
+  }
+  const act = (actionId: string, value: string | null) => {
+    // The kit's picker says null on its own when the choice before leaves its list, as an owner who left the workspace
+    // does: that is nobody's pick ("Unassigned" is the empty value).
+    if (!read || value === null) return
+    setNote(undefined)
+    if (!fromCopy) return void send([{ actionId, value }])
+    const now = read.actions.find((one) => one.id === actionId)?.current ?? ''
+    // A second pick of the same field keeps the value the card first showed.
+    const shown = waiting.find((pick) => pick.actionId === actionId)?.shown ?? now
+    hold({ ...held, picks: [...waiting.filter((pick) => pick.actionId !== actionId), { actionId, value, shown }] })
+    held?.now()
   }
 
-  // The relay has answered: the held pick is sent from its file, already true, or dropped with a note.
+  // The relay has answered: each held pick is sent from its file, already true, or dropped with a note.
   const answerHeld = useEffectEvent(() => {
-    if (!waiting) return
-    wait(null)
-    const now = read && !read.unreachable && !read.archived ? read.actions.find((one) => one.id === waiting.actionId) : undefined
-    if (!now) return setNote('Not sent: this can no longer be changed here.')
-    const current = now.current ?? ''
-    if (current === waiting.value) return
-    if (current !== waiting.shown) return setNote(`Not sent: changed meanwhile to ${valueLabel(now, current, { ...read?.people, ...directory })}.`)
-    void act(waiting.actionId, waiting.value)
+    const { send: due, note: why } = settled(read ?? null, waiting, directory)
+    hold(NONE_HELD)
+    if (why) setNote(why)
+    if (due.length) void send(due)
   })
-  const answer = !!waiting && read !== undefined && !fromCopy
+  const answer = waiting.length > 0 && read !== undefined && !fromCopy
   useEffect(() => {
     if (!answer) return
     let live = true
@@ -220,17 +257,34 @@ export function useFileChoices(
       live = false
     }
   }, [answer])
-  // A relay that never answers drops it too, rather than leave a pick that never goes.
+  // A relay that never answers drops them too, rather than leave a pick that never goes.
   useEffect(() => {
-    if (!waiting) return
+    if (!waiting.length) return
     const timer = setTimeout(() => {
-      wait(null)
-      setNote('Not sent: Leaf could not reach the server. Try again.')
+      hold(NONE_HELD)
+      setNote(NOT_REACHED)
     }, HELD_PICK_MS)
     return () => clearTimeout(timer)
   }, [waiting])
 
-  return { object, ...(note ? { note } : {}), ...(acts ? { onAct: (actionId: string, value: string) => void act(actionId, value) } : {}) }
+  // The card closed first, as when its reader opened another page, or draws another file now: what they picked still
+  // goes, or a toast says why not.
+  const closed = useEffectEvent(() => {
+    const { picks, current } = holding
+    if (!picks.length || !current) return
+    hold(NONE_HELD)
+    const late = new Promise<undefined>((resolve) => setTimeout(resolve, HELD_PICK_MS))
+    void Promise.race([current(), late]).then((file) => {
+      if (file === undefined) return showToast({ label: NOT_REACHED, type: 'error', failure: 'not-saved' })
+      const { send: due, note: why } = settled(file, picks, directory)
+      if (why) showToast({ label: why, type: 'error' })
+      if (file && due.length) void save(file, due)
+    })
+  })
+  const of = held?.of
+  useEffect(() => () => closed(), [of])
+
+  return { object, ...(note ? { note } : {}), ...(acts ? { onAct: act } : {}) }
 }
 
 /**
@@ -243,7 +297,7 @@ export function useFileChoices(
 export function useCardLinkState(uri: string, written?: string): { link: LinkState; note?: string } {
   const read = useFile(uri)
   useKnownSpaces()
-  const { object, note, onAct } = useFileChoices(read, () => rereadReference(uri), () => readSoon(uri))
+  const { object, note, onAct } = useFileChoices(read, () => rereadReference(uri), { of: uri, now: () => readSoon(uri), current: () => currentFile(uri) })
   const conversation = useConversation(read, written)
   const directory = useDirectory()
   const state = linkStateOf(uri, object, written, {

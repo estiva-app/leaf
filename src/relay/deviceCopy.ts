@@ -27,7 +27,8 @@ import {
 } from '@estiva-app/platform'
 import type { SignedEvent } from '@estiva-app/protocol'
 import { forgetLinkMemory } from '../document/linkMemory'
-import { savedScreen } from '../lib/savedScreen'
+import { forgetSavedScreens } from '../lib/savedScreen'
+import { onRemoved } from './removed'
 import { timesCopy } from './timesCopy'
 
 /** Bump when what Leaf reads from the copy changes meaning: a copy written under another version is dropped unread. */
@@ -53,7 +54,7 @@ const copy = createDeviceCopy({
   forget: ({ signOut }) => {
     forgetLinkMemory()
     timesCopy.clear({ signOut })
-    savedScreen.clear()
+    forgetSavedScreens()
   },
   // For the page-open timing (`copyHeldAtOpen`).
   noteHeldAtOpen: true,
@@ -109,6 +110,9 @@ export function noteAsked(relayUrl: string, pubkey: string, filters: Record<stri
 
 /** The sign-in ended, or was never there: every copy on this device goes. Never throws; waits about a second at most. */
 export const clearDeviceCopy = (): Promise<void> => copy.clear()
+// Removed from the workspace, though still signed in: the next open has nothing of it to draw either.
+// why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
+onRemoved(() => void clearDeviceCopy())
 
 /** Another tab wiped the copy: this tab stops keeping anything and clears again, for a save it had under way. */
 export const followWipeElsewhere = (event: Pick<StorageEvent, 'key' | 'newValue'>): void => copy.followWipeElsewhere(event)
