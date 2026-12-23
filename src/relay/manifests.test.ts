@@ -104,6 +104,38 @@ describe("a page's manifest, from the tab's read of every manifest", () => {
     expect(await declaredManifests()).toHaveLength(2)
   })
 
+  // The words every link Leaf writes takes its readable address from (LIN-5): Ship's word for an issue, here.
+  const issueWord = async () => (await import('../linkWords')).linkWords().byKind[30851]
+  const withIssues = () => {
+    const ship = manifest(OTHER, 'ship', 'Ship', 100, ['30851'])
+    ship.tags.push(['web', 'https://ship.example/o/<bech32>', 'naddr'], ['urls', 'https://ship.example/issue/<slug>-<d>', '30851'])
+    relay.events = [ship, manifest(LEAF, 'leaf', 'Leaf', 200, ['30842']), added(LEAF, OTHER)]
+  }
+
+  it("keeps writing readable links when a later read comes without the workspace's list", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    withIssues()
+    const { declaredManifests } = await import('./manifests')
+    await declaredManifests()
+    expect(await issueWord()).toBe('issue')
+    relay.events = relay.events.filter((e) => e.kind !== 13534)
+    vi.advanceTimersByTime(5 * 60_000 + 1)
+    expect(await declaredManifests()).toEqual([])
+    expect(await issueWord()).toBe('issue')
+  })
+
+  it('stops writing links with the words of an app the workspace removed while the tab was open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    withIssues()
+    const { declaredManifests } = await import('./manifests')
+    await declaredManifests()
+    expect(await issueWord()).toBe('issue')
+    relay.events = [...relay.events.filter((e) => e.kind !== 13534), added(LEAF)]
+    vi.advanceTimersByTime(5 * 60_000 + 1)
+    await declaredManifests()
+    expect(await issueWord()).toBeUndefined()
+  })
+
   it('sees a republished manifest once the projection cache would have asked again', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const { declaredManifests } = await import('./manifests')
