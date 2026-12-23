@@ -106,12 +106,12 @@ export function useSidebarTopics(
   }, [again, source, failure])
 
   // Said once, it stays until they are drawn or refused: a read under way again, or the next of the reads the section
-  // needs, would take the line away and put it back a moment later.
+  // needs, would take the line away and put it back a moment later. So would the teams coming back, which are read
+  // whole again (`ready` is false meanwhile): what is drawn stays through that too.
   const retrying = failure !== undefined && readsAgain(failure.error)
   const [saidSo, setSaidSo] = useState(false)
   if (retrying && !saidSo) setSaidSo(true)
 
-  if (!ready) return 'loading'
   if (drawn) return drawn
   if (failure && !retrying) return 'failed'
   return retrying || saidSo ? 'retrying' : 'loading'

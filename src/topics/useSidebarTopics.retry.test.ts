@@ -131,6 +131,30 @@ describe('your initiatives when the network drops as Leaf opens (LFB-37)', () =>
     expect(states).toEqual(['loading', 'retrying'])
   })
 
+  it('the line, then the initiatives, stay while the teams are read again after the network came back', async () => {
+    const seen: unknown[] = []
+    net.down = dropped
+    // The teams failed too, so the initiatives are read without waiting for them.
+    const { result, rerender } = renderHook(
+      ({ ready }) => {
+        const state = useSidebarTopics(ready, inTree)
+        const now = drawn(state)
+        if (JSON.stringify(seen.at(-1)) !== JSON.stringify(now)) seen.push(now)
+        return state
+      },
+      { initialProps: { ready: true } },
+    )
+    await waitFor(() => expect(result.current).toBe('retrying'))
+    net.down = undefined
+    rerender({ ready: false })
+    await wait(1_000)
+    rerender({ ready: true })
+    await wait(5_000)
+    await waitFor(() => expect(drawn(result.current)).toEqual(['First', 'Second']))
+    rerender({ ready: false })
+    expect(seen).toEqual(['loading', 'retrying', ['First', 'Second']])
+  })
+
   it('comes back when only the files they list were dropped', async () => {
     said(topic(ME, 'Third', [file(30842, 'Not in the tree')]), 1_700_001_000)
     outside.down = true
