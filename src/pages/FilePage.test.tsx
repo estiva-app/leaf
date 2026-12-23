@@ -670,13 +670,27 @@ describe('a file no app the workspace added opens (fb6e45f8)', () => {
   it.each([
     ['an issue whose app was removed', { ...shipIssue(), noun: 'issue' }, 'Issue'],
     ['a type no app describes', { ...shipIssue(), kind: 30852, namedType: 'acme.invoice', noun: 'invoice' }, 'Invoice'],
-  ])('%s shows its title and type and says so, with nothing to press', async (_, file, type) => {
+  ])('%s shows its title and type and says so, with nothing to do to it, and its comments beside it to read and answer', async (_, file, type) => {
     render(<ToastProvider><FilePage file={plain(file as ForeignObject)} loading={false} /></ToastProvider>)
     expect(await screen.findByText('No app here opens this file.')).toBeTruthy()
     expect(screen.getByText(file.slots.title!.value!)).toBeTruthy()
     expect(screen.getByText(type)).toBeTruthy()
     expect(screen.queryAllByRole('link')).toEqual([])
-    expect(screen.queryAllByRole('button')).toEqual([])
+    const strip = screen.getByRole('toolbar', { name: 'Page actions' })
+    expect([...strip.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Hide comments'])
+    expect(await screen.findByRole('textbox', { name: /comment/i })).toBeTruthy()
+  })
+
+  it('says it was deleted, or archived, with no way back offered and no box to comment in', async () => {
+    const at = 1_760_000_000
+    const { rerender } = render(<ToastProvider><FilePage file={plain({ ...shipIssue(), deleted: { by: ME, at } })} loading={false} /></ToastProvider>)
+    expect(await screen.findByText(/Deleted/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    rerender(<ToastProvider><FilePage file={plain({ ...shipIssue(), archived: { by: ME, at } })} loading={false} /></ToastProvider>)
+    expect((await screen.findAllByText(/Archived/)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Unarchive' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 })
 
