@@ -4,6 +4,7 @@ import type { ReferenceViewProps } from '@estiva-app/ui/editor'
 import { decodeNpub } from '@estiva-app/protocol'
 import { knownName } from '../comments/people'
 import { linkStateOf, useCardLinkState, useRowLinkState } from './linked'
+import { useKnownSpaces } from '../topics/topicLinks'
 import { useFile } from './references'
 
 const Names = createContext<(pubkey: string) => string | undefined>(knownName)
@@ -44,6 +45,7 @@ function FileLink({ uri, href, place, editing }: Required<Pick<ReferenceViewProp
 
 /** A link in a sentence: the kit's chip. */
 function PageChip({ uri, href, editing }: Required<Pick<ReferenceViewProps, 'editing'>> & Pick<ReferenceViewProps, 'uri' | 'href'>) {
+  useKnownSpaces()
   return <LinkChip link={linkStateOf(uri, useFile(uri), href)} preview={!editing} />
 }
 

@@ -24,7 +24,7 @@ import { naddrOf } from '../fileAddress'
 import { openerOf } from '../pages/OwnerRow'
 import { useFileByAddress } from '../pages/useFileByAddress'
 import { documentPath, dOf, navigate, pagePath, usePathname } from '../route'
-import { topicOpener } from '../topics/topicLinks'
+import { topicOpener, useKnownSpaces } from '../topics/topicLinks'
 import { unlessNoAnswer } from '../relay/readsWaiting'
 import type { ForeignObject } from '@estiva-app/interop'
 import { applyAction, creatableUnder, leafMaySign } from './creations'
@@ -123,7 +123,8 @@ function FilePreview({ address }: { address: string }) {
   const naddr = naddrOf(address)
   const { file, loading } = useFileByAddress(naddr)
   const uri = `nostr:${naddr}`
-  return <LinkCard link={loading ? { state: 'loading', kind: thingKindOf(kindOf(address)) } : linkStateOf(uri, file)} bare readOnly />
+  const isSpace = useKnownSpaces()
+  return <LinkCard link={loading ? { state: 'loading', kind: isSpace(address) ? 'space' : thingKindOf(kindOf(address)) } : linkStateOf(uri, file)} bare readOnly />
 }
 
 /** A person's DM is Peek's: on Leaf's sibling host, Peek's. */
@@ -199,6 +200,7 @@ export function LeafLauncher({ onNewDocument, newDocumentIn, ...box }: KeptLaunc
   const directory = useDirectory()
   const people = Object.entries(directory).map(([id, person]) => ({ id, name: person.displayName, ...(person.picture ? { avatarSrc: person.picture } : {}) }))
   const form = useLeafForm()
+  const isSpace = useKnownSpaces()
   const host: LauncherHost = {
     apps: APPS,
     mark: () => null,
@@ -209,7 +211,8 @@ export function LeafLauncher({ onNewDocument, newDocumentIn, ...box }: KeptLaunc
     people: /\/\/leaf\./.test(window.location.origin) ? people : [],
     openPerson,
     file: {
-      glyph: (id) => thingKindOf(kindOf(id), typeOfHit.get(id)),
+      // A team's topic wears its #, an initiative ◎, as the `[` list draws them (PEE-127).
+      glyph: (id) => (isSpace(id) ? 'space' : thingKindOf(kindOf(id), typeOfHit.get(id))),
       open: openFile,
       isOpen: (id) => pathname.includes(dOf(id)),
       preview: (id) => <FilePreview address={id} />,
