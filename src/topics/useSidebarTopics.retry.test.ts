@@ -38,6 +38,8 @@ const { resetTopicChoicesForTests } = await import('../document/fileTopics')
 const { resetTopicReadsForTests } = await import('./topicReads')
 const { resetMutedForTests } = await import('./muted')
 
+const { heardMember, heardReadRefused } = await import('../relay/removed')
+
 const dropped = () => new TypeError('Failed to fetch')
 const page = file(30842, 'Launch plan')
 const inTree = (address: string) => (address === page.address ? page : null)
@@ -50,6 +52,7 @@ beforeEach(() => {
   nip44.refuseDecrypt = false
   net.down = undefined
   net.asked = 0
+  heardMember()
   outside.down = false
   outside.asked = 0
   resetTopicChoicesForTests()
@@ -190,6 +193,25 @@ describe('your initiatives when the network drops as Leaf opens (LFB-37)', () =>
     const asked = net.asked
     await wait(120_000)
     expect(net.asked).toBe(asked)
+    expect(drawn(result.current)).toEqual(['First', 'Second'])
+  })
+})
+
+describe('your initiatives once you are removed from the workspace (LFB-39)', () => {
+  it('go at once, without a reload, and are back once the relay answers you again', async () => {
+    const { result } = renderHook(() => useSidebarTopics(true, inTree))
+    await waitFor(() => expect(drawn(result.current)).toEqual(['First', 'Second']))
+    act(() => heardReadRefused('query failed: relay_membership_required'))
+    expect(result.current).toBe('failed')
+    act(() => heardMember())
+    expect(drawn(result.current)).toEqual(['First', 'Second'])
+  })
+
+  it('stay when one team, or a wait, is all the relay refused', async () => {
+    const { result } = renderHook(() => useSidebarTopics(true, inTree))
+    await waitFor(() => expect(drawn(result.current)).toEqual(['First', 'Second']))
+    act(() => heardReadRefused('restricted: not a channel member'))
+    act(() => heardReadRefused('query failed: rate-limited: quota exceeded; retry in 3s'))
     expect(drawn(result.current)).toEqual(['First', 'Second'])
   })
 })

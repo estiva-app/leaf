@@ -26,7 +26,9 @@ vi.mock('@estiva-app/identity', async (original) => ({
   }),
 }))
 
-import { publish } from './bridge'
+import { renderHook } from '@testing-library/react'
+import { publish, query } from './bridge'
+import { useRemoved } from './removed'
 
 afterEach(() => {
   heard.length = 0
@@ -49,4 +51,14 @@ it('a write the relay takes is not heard', async () => {
   answering(200, { accepted: true, message: '' })
   expect((await publish(writing)).ok).toBe(true)
   expect(heard).toEqual([])
+})
+
+it('a read refused as no member says the reader was removed, until a read is answered (LFB-39)', async () => {
+  const { result } = renderHook(() => useRemoved())
+  answering(403, { error: 'relay_membership_required' })
+  await expect(query([{ kinds: [30840] }])).rejects.toThrow()
+  await vi.waitFor(() => expect(result.current).toBe(true))
+  answering(200, [])
+  await query([{ kinds: [30842] }])
+  await vi.waitFor(() => expect(result.current).toBe(false))
 })

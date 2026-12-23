@@ -9,6 +9,7 @@ import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
 import { keepRelayAnswer, keepWholeList, openDeviceCopy } from './deviceCopy'
 import { answeredAgain, heardAnswer, heardBusy, heardNoAnswer, waiting } from './readsWaiting'
+import { heardMember, heardReadRefused } from './removed'
 import { WRITE_WAIT, answering } from './writeWait'
 
 /**
@@ -125,6 +126,7 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
       const askedAt = Date.now()
       try {
         const value = await read(b.relay)
+        heardMember()
         busyRounds = 0
         answeredAgain()
         return value
@@ -132,6 +134,7 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
         // Why, for the report of the failure a screen draws if this read ends as one (34396209).
         heardFailure(error)
         const reason = error instanceof Error ? error.message : String(error)
+        heardReadRefused(reason)
         const now = Date.now()
         if (gotNoAnswer(error)) {
           const { againAt, giveUpAt: tabGivesUpAt } = heardNoAnswer(askedAt, now)
