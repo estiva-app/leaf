@@ -69,14 +69,14 @@ import { holdTyping, holdTypingFor } from '../auth/heldTyping'
 import { useRef, useState } from 'react'
 
 /** The page's two halves, with a block's Comment already chosen: what the handle's row does (jsdom has no layout to hover). */
-function Drafting({ block }: { block: string }) {
+function Drafting({ block, draftNonce }: { block: string; draftNonce?: number }) {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [draft, setDraft] = useState<Anchor | null>({ blocks: [block] })
   const body = useRef<HTMLDivElement | null>(null)
   return (
     <ToastProvider>
       <LiveDocument value={serializeBlockDocument(BODY)} format="blocks" changedBy={null} onCommit={async () => true} onLeftUnsaved={() => {}} onEditor={setEditor} onCommentOn={setDraft} />
-      <CommentsColumn doc={{ address: ADDRESS, folder: FOLDER }} addressable editor={editor} docBody={body} draft={draft} onDraft={setDraft} />
+      <CommentsColumn doc={{ address: ADDRESS, folder: FOLDER }} addressable editor={editor} docBody={body} draft={draft} onDraft={setDraft} draftNonce={draftNonce} />
     </ToastProvider>
   )
 }
@@ -720,7 +720,8 @@ describe('a comment on a selection (LEAF-7)', () => {
     expect(publish.mock.calls[1][0].tags).toContainEqual(['quote', 'wrote this'])
   })
 
-  it('leaves the place chosen since when an earlier comment is refused', async () => {
+  /** 'Which draft?' sent on “wrote this” and not answered yet, and “Katerina owns” chosen since; returns the answer's call. */
+  const chooseAnotherWhileSending = async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     await open([], PAGE)
     await commentOnSelection('wrote this')
@@ -730,8 +731,46 @@ describe('a comment on a selection (LEAF-7)', () => {
     await waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
     await commentOnSelection('Katerina owns')
     await waitFor(() => expect(aboutTheBox()).toEqual(['here', 'Katerina owns']))
+    return answer
+  }
+
+  it('opens an empty box on the next words chosen while a comment is still on its way', async () => {
+    const answer = await chooseAnotherWhileSending()
+    expect(box('Comment on these words…').editor.getText()).toBe('')
+    await answer({ ok: true })
+    expect(box('Comment on these words…').editor.getText()).toBe('')
+    expect(aboutTheBox()).toEqual(['here', 'Katerina owns'])
+  })
+
+  it('puts a refused comment back on its own words, with the reason, when other words were chosen since and nothing written on them', async () => {
+    const answer = await chooseAnotherWhileSending()
+    await answer({ ok: false, reason: 'restricted: not a channel member' })
+    await waitFor(() => expect(aboutTheBox()).toEqual(['here', 'wrote this']))
+    expect(box('Comment on these words…').editor.getText()).toBe('Which draft?')
+    expect(screen.getByRole('alert').textContent).toMatch(/not sent/i)
+  })
+
+  it('leaves what is being written on its place when an earlier comment is refused, and puts the refused words above it with the reason', async () => {
+    const answer = await chooseAnotherWhileSending()
+    write('Comment on these words…', 'And the photos')
     await answer({ ok: false, reason: 'restricted: not a channel member' })
     expect(aboutTheBox()).toEqual(['here', 'Katerina owns'])
+    expect(box('Comment on these words…').editor.getText()).toMatch(/^Which draft\?\s+And the photos$/)
+    expect(screen.getByRole('alert').textContent).toMatch(/not sent/i)
+  })
+
+  it('leaves words ⌘K drafted since on the whole document when an earlier comment is refused', async () => {
+    relay.events = []
+    const { rerender } = render(<Drafting block={PARAGRAPH} draftNonce={0} />)
+    await waitFor(() => expect(aboutTheBox()).toEqual(['part', 'On the paragraph']))
+    write('Comment on this block…', 'Too long?')
+    const answer = answerLater()
+    sendWithEnter('Comment on this block…')
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1))
+    rerender(<Drafting block={PARAGRAPH} draftNonce={1} />)
+    await answer({ ok: false, reason: 'restricted: not a channel member' })
+    expect(aboutTheBox()).toBeNull()
+    expect(box('Comment on this document…')).toBeTruthy()
   })
 
   it('✕ on the strip goes back to the whole document, and the thread open before comes back without taking the caret', async () => {
