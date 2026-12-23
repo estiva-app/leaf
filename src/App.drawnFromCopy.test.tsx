@@ -259,6 +259,20 @@ it('a team the person was removed from while Leaf was closed goes with its pages
   expect(screen.queryByText('Sales')).toBeNull()
 })
 
+it('an initiative lets go of a page in a team the person was removed from, before the relay has given its files', async () => {
+  for (const event of planListInTopic(ME, (NOW - 60) * 1000, { topic: { address: TOPIC, folder: TEAM }, file: PRICES })) add(event)
+  await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
+  expect(main().getByText('Price list')).toBeTruthy()
+  events = events.filter((e) => !e.tags.some((t) => (t[0] === 'd' || t[0] === 'h') && t[1] === OTHER))
+  busyWith = (filter) => Array.isArray(filter['#d']) && filter['#d'].includes(PRICES)
+  await open(`/topic/${TOPIC_D}`)
+  await waitFor(() => expect(main().getByText('Launch plan')).toBeTruthy())
+  await wait(3000)
+  expect(screen.queryByText('Sales')).toBeNull()
+  expect(main().getByText('Launch plan')).toBeTruthy()
+  expect(main().queryByText('Price list')).toBeNull()
+})
+
 it("an initiative's page shows what it lists and its conversation before the relay has answered", async () => {
   await openedBefore(`/topic/${TOPIC_D}`, 'Shall we ship on Friday?')
   relay = 'silent'
