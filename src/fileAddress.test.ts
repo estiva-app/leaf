@@ -3,6 +3,7 @@
  * relay holds, and which path Leaf's address bar shows for another app's file.
  */
 import type { SignedEvent } from '@estiva-app/protocol'
+import { withAddedApps } from './test/addedApps'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const MIKY = 'a'.repeat(64)
@@ -35,7 +36,7 @@ vi.mock('./relay/bridge', () => ({
   query: async (filters: Record<string, unknown>[]) => {
     const [filter] = filters
     asked.push(filter)
-    if ((filter.kinds as number[]).includes(31990)) return manifests
+    if ((filter.kinds as number[]).includes(31990)) return withAddedApps(manifests)
     const ds = filter['#d'] as string[]
     return held.filter((e) => (filter.kinds as number[]).includes(e.kind) && e.tags.some((t) => t[0] === 'd' && ds.includes(t[1])))
   },

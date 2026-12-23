@@ -1,4 +1,5 @@
 import { BLOCK_DOCUMENT_FORMAT, filesOf } from '@estiva-app/interop'
+import { withAddedApps } from '../test/addedApps'
 import { FILE_KINDS, type SignedEvent as NostrEvent } from '@estiva-app/protocol'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -69,7 +70,7 @@ const signal = event({
   pubkey: 'b'.repeat(64),
   tags: [['d', '22222222-0000-4000-8000-000000000004'], ['k', 'osnova.highlight'], ['set', 'title', 'Drop the role picker'], ['h', TEAM]],
 })
-const events = [manifest, team, page, project, changed(page), changed(project), artifact, signal]
+const events = [...withAddedApps([manifest]), team, page, project, changed(page), changed(project), artifact, signal]
 
 const matches = (e: NostrEvent, f: Filter) => {
   if (f.kinds && !f.kinds.includes(e.kind)) return false

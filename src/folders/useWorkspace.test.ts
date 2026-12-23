@@ -1,3 +1,4 @@
+import { withAddedApps } from '../test/addedApps'
 import { KIND_FOLDER_STATE } from '@estiva-app/interop'
 import type { SignedEvent } from '@estiva-app/protocol'
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -111,7 +112,7 @@ const changes = [
   change(pear, 'status', 'in bloom', ORCHARD),
 ]
 const world = () => [
-  hiveLog,
+  ...withAddedApps([hiveLog]),
   channelOf(APIARY, 'Apiary'),
   channelOf(ORCHARD, 'Orchard'),
   stateOf(APIARY, 'Apiary', [north, south]),

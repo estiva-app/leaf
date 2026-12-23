@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withAddedApps } from '../test/addedApps'
 import { fileReference, messageReference, refusalReason } from '@estiva-app/conversation'
 import { encodeNpub, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 
@@ -233,7 +234,7 @@ describe('what a link in a comment tags', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    relay.events = [manifest, issue(D1), issue(D2), issue(D3)]
+    relay.events = [...withAddedApps([manifest]), issue(D1), issue(D2), issue(D3)]
   })
   afterEach(() => {
     relay.hang = false
