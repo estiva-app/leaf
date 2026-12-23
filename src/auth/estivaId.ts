@@ -4,6 +4,7 @@ import { forgetHeldSends, leavingToSignIn } from '@estiva-app/ui'
 import { ID_CONFIG } from '../config'
 import { clearDeviceCopy } from '../relay/deviceCopy'
 import { draftsBelongTo } from '@estiva-app/conversation'
+import { forgetKept } from './forgetKept'
 import { forgetTyped } from './forgetTyped'
 import { SIGNED_OUT_KEY, holdTyping, holdTypingFor, signedOutSinceLoad } from './heldTyping'
 import { KEY_PREFIX, TOKEN_KEY } from './sessionKey'
@@ -133,6 +134,19 @@ export function subscribeSessionEnded(listener: () => void): () => void {
 }
 
 /**
+ * The unsent comments kept here are this person's from now on, and anybody else's go (LEAFO-12). Called before the
+ * app's code opens the device copy, whose owner mark says whose they were.
+ */
+export function keepOwnDrafts(): void {
+  try {
+    const person = client?.storedToken()?.pubkey
+    if (person) draftsBelongTo(window.localStorage, person, window.localStorage.getItem('leaf-device-copy-owner'))
+  } catch {
+    // Blocked storage keeps no draft.
+  }
+}
+
+/**
  * Follow the other tabs, which share the session in localStorage:
  *
  * - **another tab renewed:** nothing to do; the schedule and the signers read
@@ -146,7 +160,6 @@ export function followOtherTabs(): () => void {
   if (!client || typeof window === 'undefined') return () => {}
   const person = client.storedToken()?.pubkey
   holdTypingFor(person)
-  if (person) draftsBelongTo(window.localStorage, person)
   const follow = (event: StorageEvent) => {
     if (event.storageArea !== window.localStorage || (event.key !== TOKEN_KEY && event.key !== null)) return
     const token = client.storedToken()
@@ -201,7 +214,10 @@ export function beginSignOut(): void {
     // Blocked storage: the other tabs hear nothing either.
   }
   // The copy goes first, waiting about a second at most, so a browser whose storage is stuck never keeps anyone signed in.
-  void clearDeviceCopy().then(() => client?.beginSignOut())
+  void clearDeviceCopy().then(() => {
+    forgetKept()
+    client?.beginSignOut()
+  })
 }
 
 export async function completeSignIn(): Promise<{ token: StoredToken; returnTo: string }> {
