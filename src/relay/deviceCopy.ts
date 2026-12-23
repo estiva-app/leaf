@@ -85,6 +85,10 @@ export const readFromCopy = (filters: Record<string, unknown>[]): Promise<Signed
 export const copyKeptAtOpen = (): boolean | undefined => copy.keptAtOpen()
 /** For the page-open timing: how much of what this page load asked for the copy had, and whether it ever let data go. */
 export const copyHeldAtOpen = (): ReturnType<typeof copy.heldAtOpen> => copy.heldAtOpen()
+/** This person's reader asks these now: they count in {@link copyHeldAtOpen} even when no answer comes. */
+export function noteAsked(relayUrl: string, pubkey: string, filters: Record<string, unknown>[]): void {
+  if (isTheirs(relayUrl, pubkey)) copy.noteAsked(filters)
+}
 
 /** The sign-in ended, or was never there: every copy on this device goes. Never throws; waits about a second at most. */
 export const clearDeviceCopy = (): Promise<void> => copy.clear()

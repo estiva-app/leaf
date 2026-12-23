@@ -7,7 +7,7 @@ import { bindLegacySign, signOnDevice } from '../auth/deviceKeys'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
-import { keepRelayAnswer, keepWholeList, openDeviceCopy } from './deviceCopy'
+import { keepRelayAnswer, keepWholeList, noteAsked, openDeviceCopy } from './deviceCopy'
 import { answeredAgain, heardAnswer, heardBusy, heardNoAnswer, waiting } from './readsWaiting'
 import { heardMember, heardReadRefused } from './removed'
 import { WRITE_WAIT, answering } from './writeWait'
@@ -49,6 +49,7 @@ function bridge(): Held | null {
   const url = RELAY_URL
   const relay = answering(new ListReadRelay(url, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, fetch: hearingBusy, ...WRITE_WAIT }))
   openDeviceCopy(url, pubkey)
+  relay.onAsked = (filters) => noteAsked(url, pubkey, filters)
   relay.onAnswer = (filters, events, askedAt) => keepRelayAnswer(url, pubkey, filters, events, askedAt)
   relay.onWhole = (filter, events, askedAt) => keepWholeList(url, pubkey, filter, events, askedAt)
   held = { relay, signer, pubkey }
