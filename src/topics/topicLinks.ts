@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { ID_CONFIG } from '../config'
 import { KIND_BARE_FILE, objectRef, type ForeignObject } from '@estiva-app/interop'
 import { heldTopics, heldYourTopics } from '../document/fileTopics'
@@ -55,12 +56,24 @@ export function isSiblingHost(url: string, here: string, identity = ID_CONFIG?.b
 }
 
 /**
- * Whether the tab's topics reads know this topic for a space: the read of every topic, or the sidebar's of yours (ALO-20);
- * `false` before any read, and the page sends one on.
+ * Whether the tab's topics reads know this topic for a space: the read of every topic, or the sidebar's (ALO-20), which
+ * names every topic a team marks, whether or not you are in it (PEE-127); `false` before any read, and the page sends
+ * one on.
  */
 export function isKnownSpace(address: string): boolean {
-  const isIt = (topic: { address: string; space?: boolean }) => topic.address === address && !!topic.space
-  return !!(heldTopics.snapshot().value?.topics.some(isIt) || heldYourTopics.snapshot().value?.topics.some(isIt))
+  return !!(heldTopics.snapshot().value?.topics.some((topic) => topic.address === address && topic.space) || heldYourTopics.snapshot().value?.spaces.has(address))
+}
+
+const subscribeTopics = (listener: () => void) => heldTopics.subscribe(listener)
+const topicsNow = () => heldTopics.snapshot()
+const subscribeYours = (listener: () => void) => heldYourTopics.subscribe(listener)
+const yoursNow = () => heldYourTopics.snapshot()
+
+/** For a component that draws a link or a file's icon: draws again as the topics are read, since a space wears # (PEE-127). */
+export function useKnownSpaces(): typeof isKnownSpace {
+  useSyncExternalStore(subscribeTopics, topicsNow, topicsNow)
+  useSyncExternalStore(subscribeYours, yoursNow, yoursNow)
+  return isKnownSpace
 }
 
 /**

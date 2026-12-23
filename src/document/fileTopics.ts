@@ -133,7 +133,8 @@ export const listedInTab = {
 /**
  * Only your topics, newest activity first, with your mute list (ALO-20, Ship's ALO-17): interop's lean read, what the
  * sidebar draws its five from on every page, unless you joined or left a topic since it was read. Your spaces come with
- * it, marked, so a link to one you are in goes to Peek from any page; the sidebar leaves them out itself.
+ * it, marked, and the sidebar leaves them out itself; `spaces` names every team's, so a link to one goes to Peek from
+ * any page and wears its #.
  */
 export const heldYourTopics = createRetryingRead<YourTopicsRead>({ retryable: () => false })
 

@@ -4,6 +4,7 @@ import type { ForeignObject } from '@estiva-app/interop'
 import { PartCard, RichText } from '@estiva-app/ui'
 import { blockLinkOf } from '../document/blockLink'
 import { linkedKindOf } from '../document/linked'
+import { useKnownSpaces } from '../topics/topicLinks'
 import { readDocument } from '../document/save'
 import { titleOf } from '../folders/tree'
 import { useOwnerBlockLinker } from '../pages/usePathAddress'
@@ -125,17 +126,17 @@ export function PartView({ pointer }: { pointer: PartPointer }) {
  * opens the whole file.
  */
 export function PartFrame({ pointer, read }: { pointer: PartPointer; read: PartRead }) {
-  const kind = linkedKindOf(Number(pointer.address.split(':')[0]))
   const object = 'object' in read ? read.object : undefined
+  const kind = useKnownSpaces()(pointer.address) ? 'space' : linkedKindOf(object?.kind ?? Number(pointer.address.split(':')[0]))
   const place = usePlace(object, pointer.block)
   if (read.state !== 'resolved') {
     return (
       <div data-part={read.state} data-part-address={pointer.address} data-part-block={object ? pointer.block : undefined}>
-        <PartCard state={read.state} kind={object ? linkedKindOf(object.kind) : kind} href={read.state === 'unaddressable' ? place?.whole : undefined} />
+        <PartCard state={read.state} kind={kind} href={read.state === 'unaddressable' ? place?.whole : undefined} />
       </div>
     )
   }
-  const frame = { kind: linkedKindOf(read.object.kind), heading: titleOf(read.object), href: place?.href }
+  const frame = { kind, heading: titleOf(read.object), href: place?.href }
   return (
     <div data-part={read.state} data-part-address={pointer.address} data-part-block={pointer.block}>
       {/* An attachment is never cut: its card is already the thumbnail. */}

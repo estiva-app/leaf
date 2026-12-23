@@ -12,7 +12,7 @@ import { isDeleted, rereadReference, useFile } from './references'
 import { saveCardChoice } from './save'
 import { cardShapes } from './linkMemory'
 import { sharesText } from './writable'
-import { isTopicAddress, topicOpener } from '../topics/topicLinks'
+import { isKnownSpace, isTopicAddress, topicOpener, useKnownSpaces } from '../topics/topicLinks'
 
 /*
   What a link in a page or a comment stands for, as the kit's chip, row and
@@ -32,11 +32,11 @@ const KIND_WORDS: Record<number, { kind: LinkedKind; noun: string }> = {
   30842: { kind: 'page', noun: 'Document' },
 }
 
-/** The kind an `naddr` names, without asking the relay; `undefined` for anything else. */
-function kindOfUri(uri: string): number | undefined {
+/** What an `naddr` names, without asking the relay; `undefined` for anything else. */
+function pointerOf(uri: string): ReturnType<typeof referenceToPointer> | undefined {
   if (!/^nostr:naddr1/i.test(uri)) return undefined
   try {
-    return referenceToPointer(uri).kind
+    return referenceToPointer(uri)
   } catch {
     return undefined
   }
@@ -54,7 +54,10 @@ export function linkedKindOf(kind: number | undefined): LinkedKind {
 /** What a reference names, by its icon and its word, before anything has been read. */
 function unreadOf(uri: string): { kind: LinkedKind; noun: string } {
   if (/^nostr:(?:nevent1|note1)/i.test(uri)) return { kind: 'message', noun: 'Message' }
-  const kind = kindOfUri(uri)
+  const pointer = pointerOf(uri)
+  const kind = pointer?.kind
+  // A topic a team marks as its own wears #, where an initiative, the same kind of file, wears ◎ (PEE-127).
+  if (pointer && isKnownSpace(`${pointer.kind}:${pointer.pubkey}:${pointer.identifier}`)) return { kind: 'space', noun: 'Topic' }
   return (kind !== undefined && KIND_WORDS[kind]) || { kind: 'file', noun: 'File' }
 }
 
@@ -79,7 +82,8 @@ function awayOf(object: { openUrl?: string }, written?: string): string {
  * `null` an answer of nothing. `written` is the URL the text wrote for it:
  * one that cannot be read stays that URL (SPEC §13.1), so "not available" and
  * "deleted" are only for a `nostr:` reference. A file a trusted deletion names
- * says it was deleted (SPEC §13.6.1), not that it is not available.
+ * says it was deleted (SPEC §13.6.1), not that it is not available. A component that draws it subscribes with
+ * `useKnownSpaces`, as the topics may be read after it.
  */
 export function linkStateOf(
   uri: string,
@@ -93,6 +97,7 @@ export function linkStateOf(
     hrefOf: (file, top) => openerOf(file, top ? written : undefined),
     // A message's words as every app previews them: an app link reads as what it names, a `nostr:` one by its type word.
     previewText: (body, people) => openingWords(body, (pubkey) => people?.[pubkey]?.displayName ?? knownName(pubkey), { resolveLink: links.known }),
+    isSpace: isKnownSpace,
     ...more,
   })
 }
@@ -124,6 +129,7 @@ function useConversation(read: ForeignObject | null | undefined, written?: strin
 export function useRowLinkState(uri: string, written?: string): LinkState {
   const read = useFile(uri)
   const conversation = useConversation(read, written)
+  useKnownSpaces()
   return linkStateOf(uri, read, written, conversation ? { conversation } : {})
 }
 
@@ -175,6 +181,7 @@ export function useFileChoices(
  */
 export function useCardLinkState(uri: string, written?: string): LinkState {
   const read = useFile(uri)
+  useKnownSpaces()
   const { object, onAct } = useFileChoices(read, () => rereadReference(uri))
   const conversation = useConversation(read, written)
   const directory = useDirectory()
