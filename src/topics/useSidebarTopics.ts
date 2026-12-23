@@ -28,7 +28,7 @@ export type SidebarTopicsState = SidebarTopic[] | 'loading' | 'failed' | 'retryi
  *
  * With nothing drawn, whichever of its reads failed on the way is asked again until it answers. Once the five are drawn
  * a failed read waits for the next return to the tab, so they stay put while you work. Removed from the workspace, they
- * go at once, as the teams' files do (LFB-39).
+ * go at once, and the teams with them (LFB-39).
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
  */

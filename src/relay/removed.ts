@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react'
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
  */
 let removed = false
+let removedAt = 0
 const listeners = new Set<() => void>()
 
 function say(next: boolean): void {
@@ -16,12 +17,16 @@ function say(next: boolean): void {
   for (const listener of listeners) listener()
 }
 
-/** A read was answered: the reader is a member. */
-export const heardMember = (): void => say(false)
+/** A read asked at `askedAt` was answered: the reader is a member, unless a read refused since then says otherwise. */
+export function heardMember(askedAt: number): void {
+  if (askedAt > removedAt) say(false)
+}
 
 /** A read failed with `reason`: only the relay's own `relay_membership_required` says the reader was removed. */
 export function heardReadRefused(reason: string): void {
-  if (/membership[_ -]required/i.test(reason)) say(true)
+  if (!/membership[_ -]required/i.test(reason)) return
+  removedAt = Date.now()
+  say(true)
 }
 
 const subscribe = (listener: () => void) => {

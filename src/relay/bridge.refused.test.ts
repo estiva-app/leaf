@@ -62,3 +62,17 @@ it('a read refused as no member says the reader was removed, until a read is ans
   await query([{ kinds: [30842] }])
   await vi.waitFor(() => expect(result.current).toBe(false))
 })
+
+it('a slow answer to a read sent before the removal does not bring the reader back (LFB-39)', async () => {
+  const { result } = renderHook(() => useRemoved())
+  let land: (answer: Response) => void = () => {}
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (land = resolve))))
+  const slow = query([{ kinds: [30843] }])
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+  answering(403, { error: 'relay_membership_required' })
+  await expect(query([{ kinds: [30840] }])).rejects.toThrow()
+  await vi.waitFor(() => expect(result.current).toBe(true))
+  land(new Response('[]', { status: 200 }))
+  await slow
+  expect(result.current).toBe(true)
+})

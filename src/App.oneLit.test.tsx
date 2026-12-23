@@ -5,7 +5,7 @@
  */
 import { BODY_SLOT, type FolderContents, type FolderSummary, type ForeignObject } from '@estiva-app/interop'
 import { descriptionTextToBlockDocument, serializeBlockDocument, type PublishResult } from '@estiva-app/protocol'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SidebarTopic } from './topics/sidebarTopics'
@@ -56,6 +56,7 @@ const LAUNCH: SidebarTopic = { address: `30840:${ME}:launch`, title: 'Launch', f
 vi.mock('./topics/useSidebarTopics', () => ({ useSidebarTopics: () => [LAUNCH] }))
 
 const { App } = await import('./App')
+const { heardMember, heardReadRefused } = await import('./relay/removed')
 
 /* jsdom implements neither `getClientRects` nor `getBoundingClientRect` on text nodes, and ProseMirror calls them on every change. */
 beforeAll(() => {
@@ -101,5 +102,21 @@ describe('The sidebar lights one place (Katerina, 23 November)', () => {
     await waitFor(() => expect(team().getAttribute('aria-expanded')).toBe('true'))
     expect(lit()).toEqual(['Week of 2 November'])
     expect(launchFold().getAttribute('aria-expanded')).toBe('false')
+  })
+})
+
+describe('The sidebar once you are removed from the workspace (LFB-39)', () => {
+  afterEach(() => act(() => heardMember(Infinity)))
+
+  it('drops the teams and their files without a reload, and draws them again once the relay answers you', async () => {
+    render(<App />)
+    await waitFor(() => expect(team()).toBeTruthy())
+    act(() => heardReadRefused('query failed: relay_membership_required'))
+    expect(within(sidebar()).queryByRole('button', { name: 'QA' })).toBeNull()
+    expect(within(sidebar()).getByText('Your teams could not be read. Reload to try again.')).toBeTruthy()
+
+    act(() => heardMember(Infinity))
+    expect(team()).toBeTruthy()
+    expect(within(sidebar()).queryByText(/could not be read/)).toBeNull()
   })
 })

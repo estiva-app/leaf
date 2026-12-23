@@ -52,7 +52,7 @@ beforeEach(() => {
   nip44.refuseDecrypt = false
   net.down = undefined
   net.asked = 0
-  heardMember()
+  heardMember(Infinity)
   outside.down = false
   outside.asked = 0
   resetTopicChoicesForTests()
@@ -203,7 +203,7 @@ describe('your initiatives once you are removed from the workspace (LFB-39)', ()
     await waitFor(() => expect(drawn(result.current)).toEqual(['First', 'Second']))
     act(() => heardReadRefused('query failed: relay_membership_required'))
     expect(result.current).toBe('failed')
-    act(() => heardMember())
+    act(() => heardMember(Infinity))
     expect(drawn(result.current)).toEqual(['First', 'Second'])
   })
 

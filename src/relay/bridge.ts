@@ -126,7 +126,7 @@ async function waitingOut<T>(read: (relay: Relay) => Promise<T>): Promise<T> {
       const askedAt = Date.now()
       try {
         const value = await read(b.relay)
-        heardMember()
+        heardMember(askedAt)
         busyRounds = 0
         answeredAgain()
         return value
