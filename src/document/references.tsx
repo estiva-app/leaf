@@ -6,6 +6,7 @@ import { query } from '../relay/bridge'
 import { fromCopy } from '../relay/copyReads'
 import { projections as manifests } from '../relay/manifests'
 import { readsAgain } from '../relay/readAgain'
+import { followFiles } from './followFiles'
 import { unavailableLinks } from './linkMemory'
 
 /** What each reference names: the file, `null` when it cannot be read, absent while it is being read. */
@@ -14,6 +15,8 @@ export type Resolved = Record<string, ForeignObject | null | undefined>
 const people = createPeopleCache()
 /** What each file was read as, by its address (or its reference, for one that names none): see {@link keyOf}. */
 const known: Resolved = {}
+/** When each file in {@link known} was read, in ms. */
+const readAt = new Map<string, number>()
 /** A failed read is asked again this many times, after 5, 10 and 20 seconds. */
 const RETRIES = 3
 const RETRY_MS = 5000
@@ -30,6 +33,7 @@ function answered(uris: readonly string[], found: Record<string, ForeignObject |
   const empty: string[] = []
   for (const uri of uris) {
     known[keyOf(uri)] = found[uri] ?? null
+    readAt.set(keyOf(uri), Date.now())
     failing.delete(uri)
     refused.delete(keyOf(uri))
     const readable = !!found[uri] && !found[uri]!.unreachable
@@ -37,6 +41,8 @@ function answered(uris: readonly string[], found: Record<string, ForeignObject |
     if (readable) deleted.delete(keyOf(uri))
     else empty.push(uri)
   }
+  // A file read for the first time, or moved to another team, is followed where it is now.
+  following.settle()
   askWhetherDeleted(empty)
 }
 
@@ -123,6 +129,9 @@ function keyOf(uri: string): string {
   if (key === undefined) keys.set(uri, (key = addressOfReference(uri) ?? uri))
   return key
 }
+
+/** A reference that names what `key` stands for, as a link on the page spells it. */
+const spellingOf = (key: string): string => [...keys].find(([, held]) => held === key)?.[0] ?? key
 
 /** The kinds a card draws by their current fields alone, read by the list read: a topic's card draws its messages. */
 const LISTED_KINDS = FILE_KINDS.filter((kind) => kind !== KIND.FILE)
@@ -270,6 +279,24 @@ export async function currentFile(uri: string): Promise<ForeignObject | null | u
   return found[uri] ?? null
 }
 
+/** The files drawn, kept current as others change them; a read that fails keeps what was known. */
+const following = followFiles(
+  (key) => known[key] ?? kept[key],
+  (key) => readAt.get(key),
+  async (changed) => {
+    const files = changed.map(spellingOf)
+    let found: Resolved
+    try {
+      found = await readNow(files)
+    } catch (error) {
+      return !readsAgain(error)
+    }
+    answered(files, found)
+    for (const listener of listeners) listener()
+    return true
+  },
+)
+
 /** A file as it is drawn: the relay's answer, else the copy's while it is read or cannot be reached. */
 function shownOf(uri: string): ForeignObject | null | undefined {
   const key = keyOf(uri)
@@ -291,6 +318,7 @@ export function useReferences(uris: readonly string[]): Resolved {
     listeners.add(landed)
     return () => void listeners.delete(landed)
   }, [])
+  useEffect(() => following.follow([...new Set(key ? key.split('\n').map(keyOf) : [])]), [key])
   useEffect(() => {
     const all = key ? key.split('\n') : []
     // One reference per file: a second spelling of a file already asked waits for that read.
