@@ -69,6 +69,11 @@ tunnel never routed there: a Cloudflare problem, not an nginx one.
 
 - **Watch a deploy:** `journalctl -u estiva-leaf-update -f`
 - **Deploy now:** `systemctl start estiva-leaf-update`
+- **See what a browser runs:** `/version.json` names what the server has, which
+  a browser that opened Leaf before runs only from its second open on, or after
+  Reload. Each tab says its own version:
+  `document.querySelector('meta[name=app-version]').content`. A check after a
+  deploy starts with nothing kept, or reads that.
 - **Undo a bad release:** land a revert that also raises `OLDEST_KEPT` in
   `vite.config.ts`. Leaf opens from the page each device keeps, so an older image
   or a plain revert still opens the bad version once more. Never go back to a
