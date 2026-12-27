@@ -57,7 +57,8 @@ export function followFiles(
           readChanged(RETRY_MS)
         })
       },
-      Math.max(after, lastRead + GAP_MS - Date.now()),
+      // Never longer than the gap, also when the device's clock was set back.
+      Math.max(after, Math.min(GAP_MS, lastRead + GAP_MS - Date.now())),
     )
   }
 

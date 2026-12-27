@@ -169,6 +169,18 @@ describe('a card follows its file while it is drawn', () => {
     expect(screen.getByText('Won')).toBeTruthy()
   })
 
+  it('keeps following a file drawn in two places once one of them is gone', async () => {
+    const uri = aCustomer('c8', 'Proseware')
+    render(<Cards uris={[uri]} />)
+    const other = render(<Cards uris={[uri]} />)
+    await pass(4000)
+    other.unmount()
+    await pass(1000)
+    arrives(change('c8', 'stage', 'won', START + 6))
+    await pass(3000)
+    expect(screen.getByText('Won')).toBeTruthy()
+  })
+
   it('is not read again for a change to its text, which a card does not draw', async () => {
     const uri = aCustomer('c4', 'Tailspin')
     render(<Cards uris={[uri]} />)

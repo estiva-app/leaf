@@ -724,6 +724,13 @@ describe('a file another app opens, of a type Leaf was not built for (ANE-2)', (
     expect(await screen.findByRole('textbox', { name: /comment/i })).toBeTruthy()
   })
 
+  it('has no box to comment in on a topic, whose conversation is its messages', async () => {
+    const topic = customer({ kind: 30840, address: `30840:${ME}:t1`, namedType: undefined, noun: 'topic', appName: 'Peek', openUrl: 'https://peek.example/t1', slots: { title: { value: 'Standup' } } })
+    render(<ToastProvider><FilePage file={topic} loading={false} /></ToastProvider>)
+    expect(await screen.findByRole('button', { name: 'Open in Peek' })).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
   // A signal no page holds: the reading every app has built in names no app to go to.
   it('names no app for a signal that has nowhere else to open, and takes a comment', async () => {
     const signal = customer({ namedType: 'osnova.highlight', noun: 'decision', appName: 'Signal', openUrl: undefined })
