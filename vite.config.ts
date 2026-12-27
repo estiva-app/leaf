@@ -78,7 +78,7 @@ function copyReadInPage(): Plugin {
  * Undoing a release: a revert alone still opens the bad version once more, so raise this in the revert too. The kept page
  * itself is never undone by reverting it: a missing `/sw.js` removes nothing. Give `keptPage` `remove: true`, and leave it in.
  */
-const OLDEST_KEPT = 1
+const OLDEST_KEPT = 2
 
 /**
  * The app's own code is fetched with the page, not once sign-in is settled: `main.tsx` still decides when it runs, and a
