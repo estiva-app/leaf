@@ -1,9 +1,12 @@
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { copyInPageScript } from '@estiva-app/platform/copy-in-page'
+import { keptPage } from '@estiva-app/platform/kept-page'
 import { savedScreenScript } from '@estiva-app/platform/saved-screen'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { COPY_IN_PAGE } from './src/relay/deviceCopyNames'
 
 /**
  * The commit a bundle is built from, for its error reports (PROD-4): CI's
@@ -52,6 +55,29 @@ function savedScreenInPage(): Plugin {
 }
 
 /**
+ * The script that starts reading this device's copy as the page arrives: before a stylesheet can hold it up, and after
+ * the charset, which a browser looks for in a page's first 1024 bytes.
+ */
+function copyReadInPage(): Plugin {
+  const charset = '<meta charset="UTF-8" />'
+  return {
+    name: 'copy-read-in-page',
+    transformIndexHtml: (html, { filename }) => {
+      if (!filename.endsWith('/index.html')) return html
+      if (!html.includes(charset)) throw new Error('index.html has no charset to put the script after')
+      return html.replace(charset, () => `${charset}\n    <script>${copyInPageScript(COPY_IN_PAGE)}</script>`)
+    },
+  }
+}
+
+/**
+ * The oldest version of Leaf a device may still open from its kept page. Raise it by one in the release that must take
+ * everyone off every version before it: a tab opened on one of those reloads into the release, even if its own code
+ * does not run. An ordinary release leaves it alone.
+ */
+const OLDEST_KEPT = 1
+
+/**
  * The app's own code is fetched with the page, not once sign-in is settled: `main.tsx` still decides when it runs, and a
  * preloaded module does not run by itself (LEAFO-6). Without it, a reopened page waits for the code to be found.
  */
@@ -83,7 +109,15 @@ function appWithThePage(): Plugin {
 // `react` is deduped because @estiva-app/ui declares it a peer: two copies in one
 // tree is the "invalid hook call" crash, and it appears at runtime.
 export default defineConfig({
-  plugins: [react(), versionFile(), savedScreenInPage(), appWithThePage()],
+  plugins: [
+    react(),
+    versionFile(),
+    savedScreenInPage(),
+    copyReadInPage(),
+    appWithThePage(),
+    // `/signed-out.html` clears what an app keeps, so it always comes from the server.
+    keptPage({ version: RELEASE, oldest: OLDEST_KEPT, never: ['/signed-out.html'] }),
+  ],
   define: {
     'import.meta.env.VITE_LEAF_RELEASE': JSON.stringify(RELEASE),
   },

@@ -22,6 +22,7 @@ import {
   indexedDbSnapshotStorage,
   memorySnapshotStorage,
   snapshotScope,
+  type DeviceCopyPageRead,
   type IdbFactoryLike,
   type SnapshotStorage,
 } from '@estiva-app/platform'
@@ -29,19 +30,22 @@ import type { SignedEvent } from '@estiva-app/protocol'
 import { RELAY_URL } from '../config'
 import { forgetLinkMemory } from '../document/linkMemory'
 import { forgetSavedScreens } from '../lib/savedScreen'
+import { COPY_IN_PAGE } from './deviceCopyNames'
 import { onRemoved } from './removed'
 import { timesCopy } from './timesCopy'
 
 /** Bump when what Leaf reads from the copy changes meaning: a copy written under another version is dropped unread. */
 const DEVICE_COPY_VERSION = 1
 
-/** Leaf's own database, apart from Peek's and Ship's on their own addresses and from the shared copy to come. */
-const DATABASE = 'leaf-device-copy'
+const { database: DATABASE, name: PAGE_READ } = COPY_IN_PAGE
 
 /** Whose copy this device last held: somebody else signing in wipes it first. */
-export const OWNER_KEY = 'leaf-device-copy-owner'
+export const OWNER_KEY = COPY_IN_PAGE.ownerKey
 
 const pageStorage = () => (typeof localStorage === 'undefined' ? null : localStorage)
+
+const page = globalThis as { [name: string]: unknown }
+const dropPageRead = (): void => void delete page[PAGE_READ]
 
 const copy = createDeviceCopy({
   storage: (): SnapshotStorage =>
@@ -57,6 +61,9 @@ const copy = createDeviceCopy({
     timesCopy.clear({ signOut })
     forgetSavedScreens()
   },
+  // What the page's own script read before this code had loaded.
+  pageRead: () => page[PAGE_READ] as DeviceCopyPageRead | undefined,
+  dropPageRead,
   // For the page-open timing (`copyHeldAtOpen`).
   noteHeldAtOpen: true,
   // A page opens on the text the relay last answered for it, and saves after the change that holds it (LEAFO-6).
@@ -64,7 +71,11 @@ const copy = createDeviceCopy({
 })
 
 /** Start reading what this device keeps before anybody is entered; {@link openDeviceCopy} takes it for its owner only. */
-export const readDeviceCopyEarly = (): void => copy.readEarly()
+export function readDeviceCopyEarly(): void {
+  copy.readEarly()
+  // Signed out elsewhere since: the shared package turns the page's read down and leaves it there.
+  dropPageRead()
+}
 
 /** Keep a copy for this person on this relay, from now on; another person's copy on this device goes first. */
 export const openDeviceCopy = (relayUrl: string, pubkey: string): void => copy.open(relayUrl, pubkey)
