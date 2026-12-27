@@ -26,6 +26,11 @@ const reading = new Map<string, Promise<void>>()
 /** Every page and card holding read references, told when one is read again. */
 const listeners = new Set<() => void>()
 
+/** Which team a file read here is in, before a link to it is drawn: the tree may say so only after it (PRI-5). */
+function noteTeam(file: ForeignObject): void {
+  if (file.address) rememberFileTeams([{ address: file.address, team: file.scopedTo }])
+}
+
 /** What a read answered, kept for the tab and noted for the next open: nothing, or a file this reader cannot read, is not available. */
 function answered(uris: readonly string[], found: Record<string, ForeignObject | null | undefined>): void {
   const empty: string[] = []
@@ -35,8 +40,10 @@ function answered(uris: readonly string[], found: Record<string, ForeignObject |
     refused.delete(keyOf(uri))
     const readable = !!found[uri] && !found[uri]!.unreachable
     unavailableLinks.note(uri, readable)
-    if (readable) deleted.delete(keyOf(uri))
-    else empty.push(uri)
+    if (readable) {
+      deleted.delete(keyOf(uri))
+      noteTeam(found[uri]!)
+    } else empty.push(uri)
   }
   askWhetherDeleted(empty)
 }
@@ -80,8 +87,7 @@ function readKept(uris: readonly string[]): void {
         const file = found[uri]
         if (!file || file.unreachable || file.deleted || known[key]) return
         copies.add(file)
-        // A link to it can be handed out before the tree says which team it is in (PRI-5).
-        if (file.address) rememberFileTeams([{ address: file.address, team: file.scopedTo }])
+        noteTeam(file)
         kept[key] = file
         for (const listener of listeners) listener()
       },
