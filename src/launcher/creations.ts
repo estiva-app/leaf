@@ -1,4 +1,5 @@
 import {
+  actionAppliesTo,
   buildActionEvents,
   createFile,
   createPeopleCache,
@@ -185,7 +186,7 @@ async function applyNow(args: LauncherApply): Promise<LauncherApplied> {
   const textOf = (manifest: typeof resolved.manifest) =>
     manifest.actions?.find(
       // Only a file change (`kind:1851`): a listing may name any kind for it, and Leaf signs nothing else as a file's text.
-      (candidate) => candidate.emits.field === TEXT_FIELD && candidate.emits.kind === FILE_CHANGE && [candidate.appliesTo].flat().includes(String(kind)),
+      (candidate) => candidate.emits.field === TEXT_FIELD && candidate.emits.kind === FILE_CHANGE && actionAppliesTo(candidate, { kind }),
     )
   // The text is written as the new file's own app declares it. A creation borrowed on a team comes with only itself
   // (interop's resolveActingManifest), so a project's text is read from its app's whole manifest, and only from the

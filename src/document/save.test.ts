@@ -212,6 +212,36 @@ describe('a change from a card', () => {
     expect(publish.mock.calls.at(-1)![0].tags.some((t: string[]) => t[0] === 'stage')).toBe(false)
   })
 
+  const owned = () => issue({ actions: [{ id: 'assign', label: 'Assignee', control: 'pubkey', field: 'assignee', current: '' }] } as Partial<ForeignObject>)
+
+  it('names the person picked, so they become a member and are told, and nobody when it is cleared', async () => {
+    publish.mockClear()
+    expect(await saveCardChoice(owned(), 'assign', QA2)).toEqual({ ok: true })
+    expect(publish.mock.calls.at(-1)![0].tags.filter((t: string[]) => t[0] === 'p')).toEqual([['p', QA2]])
+    expect(await saveCardChoice(owned(), 'assign', '')).toEqual({ ok: true })
+    expect(publish.mock.calls.at(-1)![0].tags.some((t: string[]) => t[0] === 'p')).toBe(false)
+  })
+
+  it('writes nothing for a person who is not a key', async () => {
+    publish.mockClear()
+    expect((await saveCardChoice(owned(), 'assign', 'Katerina')).ok).toBe(false)
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  // ANE-2: a type Leaf was not built for. Its kind does not say its type, and the relay refuses a change that does not.
+  it('says the type of a file named by its type, right after its id', async () => {
+    const address = `30852:${'b'.repeat(64)}:c1`
+    publish.mockClear()
+    expect(await saveCardChoice(issue({ address, namedType: 'acme.customer' } as Partial<ForeignObject>), 'set-status', 'done')).toEqual({ ok: true })
+    expect(publish.mock.calls.at(-1)![0].tags.slice(0, 5)).toEqual([
+      ['a', address],
+      ['O', 'c1'],
+      ['K', 'acme.customer'],
+      ['field', 'status'],
+      ['value', 'done'],
+    ])
+  })
+
   it('writes nothing for a file archived itself or with its project', async () => {
     publish.mockClear()
     expect((await saveCardChoice(issue({ archived: { by: 'f3', at: 1 } } as Partial<ForeignObject>), 'set-status', 'done')).ok).toBe(false)

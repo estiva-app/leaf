@@ -103,7 +103,11 @@ export function FilePage({
   if (!sharesText(file) && !isArtifact(file)) {
     if (reread.loading) return skeleton
     const opener = openerOf(file)
-    const shown = (
+    // A file of an app's own type is commented on here too (Miky, 27 December).
+    // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/every-file-takes-comments-whether-or-not-its-app-offers-them.md
+    const shown = file.namedType ? (
+      <PlainPage file={file} comments={side.comments} opener={opener} />
+    ) : (
       <EmptyState
         scope="page"
         icon={<KindIcon kind={thingKindOf(file.kind)} />}
@@ -122,12 +126,12 @@ const noBody: RefObject<HTMLDivElement | null> = { current: null }
 const noDraft = () => {}
 
 /**
- * The page of a file no app the workspace added opens (fb6e45f8): its title and type, one line that says so, and its
- * comments beside it, read and answered as on any file. No action on the file itself: an archived or a deleted one
+ * The page of a file Leaf does not open: its title and type, one line that says which app does and opens it there, or
+ * that none the workspace added does (fb6e45f8), and its comments beside it, read and answered as on any file. No action on the file itself: an archived or a deleted one
  * says so, with no way back offered here.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-file-no-app-opens-is-shown-plainly-and-still-takes-comments.md
  */
-function PlainPage({ file, comments }: { file: ForeignObject; comments: Shown }) {
+function PlainPage({ file, comments, opener }: { file: ForeignObject; comments: Shown; opener?: string }) {
   const directory = useDirectory()
   const nameOf = (pubkey: string) => directory[pubkey]?.displayName
   const { comment: archivedComment, above } = useArchivedLines(file, false)
@@ -158,7 +162,12 @@ function PlainPage({ file, comments }: { file: ForeignObject; comments: Shown })
           }
         />
         {notice && <div className="shrink-0 px-4 pt-4">{notice}</div>}
-        <EmptyState scope="page" icon={icon} message="No app here opens this file." />
+        <EmptyState
+          scope="page"
+          icon={icon}
+          message={file.unclaimed ? 'No app here opens this file.' : `${file.appName ?? 'Another app'} opens this file.`}
+          action={opener ? { label: 'Open', onClick: () => window.open(opener, '_blank', 'noopener,noreferrer') } : undefined}
+        />
       </div>
       <div className={comments.open ? 'contents' : 'hidden'} hidden={!comments.open}>
         <Divider orientation="vertical" />
