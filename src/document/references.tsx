@@ -285,10 +285,15 @@ const following = followFiles(
   (key) => readAt.get(key),
   async (changed) => {
     const files = changed.map(spellingOf)
-    const found = await readNow(files).catch(() => null)
-    if (!found) return
+    let found: Resolved
+    try {
+      found = await readNow(files)
+    } catch (error) {
+      return !readsAgain(error)
+    }
     answered(files, found)
     for (const listener of listeners) listener()
+    return true
   },
 )
 

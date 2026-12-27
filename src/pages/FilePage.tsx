@@ -13,6 +13,7 @@ import { LiveDocument } from '../document/LiveDocument'
 import { PageSummary } from '../document/PageSummary'
 import { keepsTextOf, textHoldKey } from '../document/keptText'
 import { archivedAbove, readDocument, readSummary, saveField, saveText, setDeleted, textSaveLanded } from '../document/save'
+import { isFileKind } from '../relay/fileReads'
 import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
 import { useLiveDocument } from '../document/useLiveDocument'
@@ -108,9 +109,9 @@ export function FilePage({
   if (!sharesText(file) && !isArtifact(file)) {
     if (reread.loading) return skeleton
     const opener = openerOf(file)
-    // A file of an app's own type is commented on here too (Miky, 27 December).
+    // Commented on here too (Miky, 27 December); a topic is not: its conversation is its messages, in Peek.
     // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/every-file-takes-comments-whether-or-not-its-app-offers-them.md
-    const shown = file.namedType ? (
+    const shown = isFileKind(file.address) && thingKindOf(file.kind) !== 'topic' ? (
       <PlainPage file={file} comments={side.comments} opener={opener} />
     ) : (
       <EmptyState
@@ -131,8 +132,8 @@ const noBody: RefObject<HTMLDivElement | null> = { current: null }
 const noDraft = () => {}
 
 /**
- * The page of a file Leaf does not open: its title and type, one line that says which app does and opens it there, or
- * that none the workspace added does (fb6e45f8), and its comments beside it, read and answered as on any file. No action on the file itself: an archived or a deleted one
+ * The page of a file Leaf does not open: its title and type, one line that says so, a way to the app that does when
+ * it has an address (none may: fb6e45f8), and its comments beside it, read and answered as on any file. No action on the file itself: an archived or a deleted one
  * says so, with no way back offered here.
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-file-no-app-opens-is-shown-plainly-and-still-takes-comments.md
  */
@@ -170,8 +171,8 @@ function PlainPage({ file, comments, opener }: { file: ForeignObject; comments: 
         <EmptyState
           scope="page"
           icon={icon}
-          message={file.unclaimed ? 'No app here opens this file.' : `${file.appName ?? 'Another app'} opens this file.`}
-          action={opener ? { label: 'Open', onClick: () => window.open(opener, '_blank', 'noopener,noreferrer') } : undefined}
+          message={file.unclaimed ? 'No app here opens this file.' : 'This file can’t be opened here.'}
+          action={opener && file.appName ? { label: `Open in ${file.appName}`, onClick: () => window.open(opener, '_blank', 'noopener,noreferrer') } : undefined}
         />
       </div>
       <div className={comments.open ? 'contents' : 'hidden'} hidden={!comments.open}>

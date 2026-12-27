@@ -8,8 +8,13 @@ const TEXT_FIELD = 'description'
 const SETTLE_MS = 300
 /** A file someone keeps changing is read again at most this often. */
 const GAP_MS = 2000
-/** How long before a file's read its changes are heard from: one saved while it was being read still arrives. */
-const OVERLAP_S = 10
+/** A read that did not come back is made again after this long. */
+const RETRY_MS = 10_000
+/**
+ * How long before a file's read landed its changes are heard from: one saved while a slow read was out still arrives,
+ * and so does one from a device whose clock is a little behind.
+ */
+const OVERLAP_S = 60
 /** The relay's budget for the teams one watch names. */
 const MAX_TEAMS = 128
 /** Files named by one filter; a page linking more is watched by several filters in the same watch. */
@@ -25,7 +30,8 @@ export function followFiles(
   fileOf: (key: string) => ForeignObject | null | undefined,
   /** When the file was last read, in ms: a page opened again draws what this tab read before, and hears what changed since. */
   readAt: (key: string) => number | undefined,
-  reread: (keys: readonly string[]) => Promise<unknown>,
+  /** Reads them again; `false` when the relay did not answer, so it is worth asking again. */
+  reread: (keys: readonly string[]) => Promise<boolean>,
 ) {
   const heardFrom = (key: string) => Math.floor((readAt(key) ?? Date.now()) / 1000) - OVERLAP_S
   const drawn = new Map<string, number>()
@@ -37,16 +43,21 @@ export function followFiles(
   let reading: ReturnType<typeof setTimeout> | undefined
   let lastRead = -Infinity
 
-  const readChanged = () => {
+  const readChanged = (after = SETTLE_MS) => {
     reading ??= setTimeout(
       () => {
         reading = undefined
         lastRead = Date.now()
         const keys = [...changed].filter((key) => drawn.has(key))
         changed.clear()
-        if (keys.length) void reread(keys)
+        if (!keys.length) return
+        void reread(keys).then((answered) => {
+          if (answered) return
+          for (const key of keys) changed.add(key)
+          readChanged(RETRY_MS)
+        })
       },
-      Math.max(SETTLE_MS, lastRead + GAP_MS - Date.now()),
+      Math.max(after, lastRead + GAP_MS - Date.now()),
     )
   }
 

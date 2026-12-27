@@ -137,6 +137,38 @@ describe('a card follows its file while it is drawn', () => {
     expect(screen.getByText('Fabrikam Ltd')).toBeTruthy()
   })
 
+  it('shows the change once the relay answers again, when the read for it failed', async () => {
+    const uri = aCustomer('c6', 'Fourth Coffee')
+    render(<Cards uris={[uri]} />)
+    await pass(4000)
+    query.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    arrives(change('c6', 'stage', 'won', START + 4))
+    await pass(3000)
+    expect(screen.getByText('Lead')).toBeTruthy()
+    await pass(12_000)
+    expect(screen.getByText('Won')).toBeTruthy()
+  })
+
+  it('shows a change saved while the card’s own slow read was out', async () => {
+    const uri = aCustomer('c7', 'Lamna')
+    // The relay answered from before the change, and its answer took twenty seconds to come.
+    query.mockImplementation(async (filters: Filter[]) => {
+      const before = await answer(filters)
+      await new Promise((done) => setTimeout(done, 20_000))
+      return before
+    })
+    render(<Cards uris={[uri]} />)
+    await pass(1000)
+    const missed = change('c7', 'stage', 'won', START + 1)
+    world.push(missed)
+    await pass(80_000)
+    query.mockImplementation(answer)
+    // The relay sends each new watch what it holds since the time it names.
+    for (const watch of open()) if (watch.filters.some((f) => matches(f)(missed))) watch.listener(missed)
+    await pass(3000)
+    expect(screen.getByText('Won')).toBeTruthy()
+  })
+
   it('is not read again for a change to its text, which a card does not draw', async () => {
     const uri = aCustomer('c4', 'Tailspin')
     render(<Cards uris={[uri]} />)
