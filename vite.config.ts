@@ -74,6 +74,9 @@ function copyReadInPage(): Plugin {
  * The oldest version of Leaf a device may still open from its kept page. Raise it by one in the release that must take
  * everyone off every version before it: a tab opened on one of those reloads into the release, even if its own code
  * does not run. An ordinary release leaves it alone.
+ *
+ * Undoing a release: a revert alone still opens the bad version once more, so raise this in the revert too. The kept page
+ * itself is never undone by reverting it: a missing `/sw.js` removes nothing. Give `keptPage` `remove: true`, and leave it in.
  */
 const OLDEST_KEPT = 1
 

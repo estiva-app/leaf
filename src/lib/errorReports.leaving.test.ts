@@ -5,6 +5,10 @@
  * nobody. Read at the wire: what would leave the browser for Estiva ID.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+// Loaded with the file: with the whole kit behind them, a busy machine needs longer than one test's 5 s.
+import { startErrorReports } from './errorReports'
+import { reportFailureNow } from './failureReports'
+import { heardFailure } from './heardFailures'
 
 vi.mock('@/config', () => ({ ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' } }))
 vi.mock('@/auth/estivaId', () => ({ currentToken: () => ({ accessToken: 'qa-1-token' }) }))
@@ -32,9 +36,6 @@ afterEach(() => {
 })
 
 it('reports no “didn’t load” from a page that has started to leave, and reports again once the page is shown to have stayed', async () => {
-  const { startErrorReports } = await import('./errorReports')
-  const { reportFailureNow } = await import('./failureReports')
-  const { heardFailure } = await import('./heardFailures')
   startErrorReports()
 
   // The page reloads: the browser says so, then cancels the signature a read was waiting for.
@@ -54,8 +55,6 @@ it('reports no “didn’t load” from a page that has started to leave, and re
 it('reports again a while after a leave that never happened, when the browser does not say the page stayed', async () => {
   vi.useFakeTimers()
   try {
-    const { startErrorReports } = await import('./errorReports')
-    const { reportFailureNow } = await import('./failureReports')
     startErrorReports()
 
     // A link to a mail address: the browser says the page is leaving, and it stays.
