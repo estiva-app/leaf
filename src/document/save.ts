@@ -353,9 +353,9 @@ type StageTag = NonNullable<ReturnType<typeof stageTagFor>>
  * The `K` a change to `target` carries: the type its kind has. A file of a named type (`30852`) says its type in its
  * first record, which a save here does not hold, so its change says none: the relay takes it and it is found by address.
  */
-function typeTagsOf(target: string): string[][] {
+function typeTagsOf(target: string, type?: string): string[][] {
   try {
-    return changeTypeTags(target)
+    return changeTypeTags(target, type)
   } catch {
     return []
   }
@@ -375,12 +375,16 @@ export function buildChange(
   createdAtMs: number,
   args: {
     target: string
+    /** The type of a file named by its type (`kind:30852`), word for word as its first record says it: its kind alone does not (SPEC §6.2). */
+    type?: string
     field: string
     value: string
     folder: string
     contentFormat?: string
     /** The change this one follows for its field, or the record's id for its first (SPEC §6.2); only where the relay keeps the file in order. */
     prev?: string
+    /** The person the change names: they become a member of the file and are told, as from the file's own app (SPEC §7.3). */
+    person?: string
     /** What the chosen option means, `["stage", field, stage]`, written last (SPEC §6.2, §7.3): interop's `stageTagFor`. */
     stage?: StageTag
   },
@@ -396,13 +400,14 @@ export function buildChange(
       ['O', args.target.split(':').slice(2).join(':')],
       // The type of the file it changes, so a read can ask for changes by type (SPEC §6.2): Home asks for none of a page's.
       // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-change-says-the-type-of-its-file.md
-      ...typeTagsOf(args.target),
+      ...typeTagsOf(args.target, args.type),
       ['field', args.field],
       ['value', args.value],
       ['h', args.folder],
       ...(args.contentFormat ? [['content-format', args.contentFormat]] : []),
       ['ts', String(Math.floor(createdAtMs))],
       ...(args.prev ? [['prev', args.prev]] : []),
+      ...(args.person ? [['p', args.person]] : []),
       ...attachmentsInDocument(args.value, args.contentFormat).map(imetaTag),
       ...(args.stage ? [args.stage] : []),
     ],
@@ -444,7 +449,7 @@ export type DocumentField = 'title' | 'summary' | 'description'
 export type SaveResult = { ok: true } | { ok: false; reason: string; asks?: DocumentAsks }
 
 /** The file a save is handed: where it is, and for a project read by its fields, what each change follows. */
-type Writable = Pick<ForeignObject, 'address' | 'folder'> & Partial<Pick<ForeignObject, 'prevs' | 'eventId'>>
+type Writable = Pick<ForeignObject, 'address' | 'folder'> & Partial<Pick<ForeignObject, 'prevs' | 'eventId' | 'namedType'>>
 
 /**
  * One field of a project read by its fields, after the change it follows (SPEC §6.2), through interop's
@@ -463,6 +468,7 @@ async function writeInOrder(
   base?: { value: string; format?: string },
   stage?: StageTag,
   onSigned?: (id: string) => void,
+  person?: string,
 ): Promise<WriteChangeResult> {
   const pointer = pointerOf(file.address)
   try {
@@ -474,7 +480,7 @@ async function writeInOrder(
       ...(contentFormat ? { format: contentFormat } : {}),
       prev,
       ...(base ? { base } : {}),
-      build: (input) => buildChange(pubkey, input.createdAtMs, { target: file.address, field, value: input.value, folder: file.folder, contentFormat: input.format, prev: input.prev, stage }),
+      build: (input) => buildChange(pubkey, input.createdAtMs, { target: file.address, type: file.namedType, field, value: input.value, folder: file.folder, contentFormat: input.format, prev: input.prev, person, stage }),
       sign: async (event) => {
         const signed = await changeWriter.sign(event)
         onSigned?.(signed.id)
@@ -522,7 +528,7 @@ export async function saveField(file: Writable, field: DocumentField, value: str
     if (!prev) return { ok: false, reason: 'Could not save. Reload the page and try again.' }
     return answered(await writeInOrder(pubkey, at, field, value, prev))
   }
-  const result: PublishResult = await publish(buildChange(pubkey, Date.now(), { target: address, field, value, folder, contentFormat }))
+  const result: PublishResult = await publish(buildChange(pubkey, Date.now(), { target: address, type: file.namedType, field, value, folder, contentFormat }))
   if (result.ok) {
     for (const listener of saved) listener()
     return { ok: true }
@@ -650,18 +656,21 @@ export async function saveCardChoice(
     (action.control === 'select' || action.control === 'pubkey')
   if (!shared || file.archived || !file.address || !file.folder) return { ok: false, reason: 'This can’t be changed from here.' }
   if (action.control === 'select' && !action.options?.some((option) => option.value === value)) return { ok: false, reason: 'This can’t be changed from here.' }
+  // A person is named by their key, or nobody is (the empty value); the change then names them, so they are told.
+  const person = action.control === 'pubkey' && value ? value : undefined
+  if (person && !/^[0-9a-f]{64}$/.test(person)) return { ok: false, reason: 'This can’t be changed from here.' }
   // What the chosen status means, as its owner's app declares it, so every app counts it the same (SPEC §7.3, EAC-5).
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-companys-statuses-are-its-own-layer-of-a-types-properties.md
   const stage = action.control === 'select' ? stageTagFor(action.field!, value, action.options) : undefined
   // A file: after the change the choice's field follows; a crossing one is set again on top (ALO-6).
   if (isFileKind(file.address)) {
     const prev = prevFor(file, action.field!)
-    const result = prev ? await writeInOrder(pubkey, { ...file, address: file.address, folder: file.folder }, action.field!, value, prev, undefined, undefined, stage) : { ok: false as const, refused: 'no change to follow' }
+    const result = prev ? await writeInOrder(pubkey, { ...file, address: file.address, folder: file.folder }, action.field!, value, prev, undefined, undefined, stage, undefined, person) : { ok: false as const, refused: 'no change to follow' }
     if (result.ok) return { ok: true }
     console.warn('[relay] change refused', result)
     return { ok: false, reason: 'Could not change it.' }
   }
-  const result = await publish(buildChange(pubkey, Date.now(), { target: file.address, field: action.field!, value, folder: file.folder, stage }))
+  const result = await publish(buildChange(pubkey, Date.now(), { target: file.address, type: file.namedType, field: action.field!, value, folder: file.folder, person, stage }))
   if (result.ok) return { ok: true }
   console.warn('[relay] change refused', result)
   return { ok: false, reason: 'Could not change it.' }

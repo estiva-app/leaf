@@ -697,6 +697,50 @@ describe('a file no app the workspace added opens (fb6e45f8)', () => {
   })
 })
 
+// Miky, 27 December: people comment on a new app's file wherever it is shown, whether or not its app offers comments.
+describe('a file another app opens, of a type Leaf was not built for (ANE-2)', () => {
+  const customer = (over: Partial<ForeignObject> = {}): ForeignObject =>
+    ({ ...shipIssue(), kind: 30852, address: `30852:${ME}:c1`, namedType: 'acme.customer', noun: 'customer', appName: 'CRM', openUrl: 'https://crm.example/c1', actions: [], slots: { title: { value: 'Northwind' } }, ...over }) as ForeignObject
+
+  it('offers its own app, and takes a comment beside it though that app offers none', async () => {
+    render(<ToastProvider><FilePage file={customer()} loading={false} /></ToastProvider>)
+    expect(await screen.findByRole('button', { name: 'Open in CRM' })).toBeTruthy()
+    expect(screen.getByText('Northwind')).toBeTruthy()
+    expect(screen.getByText('Customer')).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: /comment/i })).toBeTruthy()
+  })
+
+  it('has no box to comment in once it is archived', async () => {
+    render(<ToastProvider><FilePage file={customer({ archived: { by: ME, at: 1_760_000_000 } })} loading={false} /></ToastProvider>)
+    expect(await screen.findByRole('button', { name: 'Open in CRM' })).toBeTruthy()
+    expect((await screen.findAllByText(/Archived/)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('takes a comment on an issue whose app shares no text to write here', async () => {
+    const issue = customer({ kind: 30851, address: `30851:${ME}:i1`, namedType: undefined, noun: 'issue', appName: 'Tracker', slots: { title: { value: 'Fix the door' } } })
+    render(<ToastProvider><FilePage file={issue} loading={false} /></ToastProvider>)
+    expect(await screen.findByRole('button', { name: 'Open in Tracker' })).toBeTruthy()
+    expect(await screen.findByRole('textbox', { name: /comment/i })).toBeTruthy()
+  })
+
+  it('has no box to comment in on a topic, whose conversation is its messages', async () => {
+    const topic = customer({ kind: 30840, address: `30840:${ME}:t1`, namedType: undefined, noun: 'topic', appName: 'Peek', openUrl: 'https://peek.example/t1', slots: { title: { value: 'Standup' } } })
+    render(<ToastProvider><FilePage file={topic} loading={false} /></ToastProvider>)
+    expect(await screen.findByRole('button', { name: 'Open in Peek' })).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  // A signal no page holds: the reading every app has built in names no app to go to.
+  it('names no app for a signal that has nowhere else to open, and takes a comment', async () => {
+    const signal = customer({ namedType: 'osnova.highlight', noun: 'decision', appName: 'Signal', openUrl: undefined })
+    render(<ToastProvider><FilePage file={signal} loading={false} /></ToastProvider>)
+    expect(await screen.findByText('This file can’t be opened here.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull()
+    expect(await screen.findByRole('textbox', { name: /comment/i })).toBeTruthy()
+  })
+})
+
 describe('Delete from a page’s ⋯ menu (LED-4)', () => {
   afterEach(() => window.history.replaceState(null, '', '/'))
 
