@@ -7,6 +7,7 @@ import { bootAuth, enterFromShell } from './auth/boot'
 import { comeBack, followOtherTabs, keepOwnDrafts } from './auth/estivaId'
 import { SessionGate } from './auth/SessionGate'
 import { checkKeyWhileSignedOut } from './auth/deviceKeys'
+import { startKeptPage } from '@estiva-app/platform/kept-page'
 import { ErrorBoundary } from '@estiva-app/ui'
 import { startErrorReports } from './lib/errorReports'
 import { startPageTimings } from './lib/pageTimings'
@@ -23,6 +24,8 @@ readDeviceCopyEarly()
 startErrorReports()
 // How long each page took to open, from the tab's start: before sign-in, which may leave for Estiva ID and come back.
 startPageTimings()
+// Leaf's own page is kept on the device, so a new tab does not wait for the server. Only a build has the worker for it.
+if (import.meta.env.PROD) startKeptPage()
 
 // Settle who this load belongs to first, then render: the app itself is imported
 // only once sign-in is settled, so nothing in it evaluates as the wrong person.

@@ -69,8 +69,15 @@ tunnel never routed there: a Cloudflare problem, not an nginx one.
 
 - **Watch a deploy:** `journalctl -u estiva-leaf-update -f`
 - **Deploy now:** `systemctl start estiva-leaf-update`
-- **Roll back:** every build is also tagged with its commit sha. Stop the timer
-  first, or it pulls `main` over the rollback within two minutes:
+- **Undo a bad release:** land a revert that also raises `OLDEST_KEPT` in
+  `vite.config.ts`. Leaf opens from the page each device keeps, so an older image
+  or a plain revert still opens the bad version once more. Never go back to a
+  build without `/sw.js` (before the kept page, 27 December 2026): devices would
+  stay on the version they have. Taking the kept page away is a release with
+  `keptPage({ …, remove: true })`, left in from then on.
+- **Roll back the image**, to stop the damage while that release builds: every
+  build is also tagged with its commit sha. Stop the timer first, or it pulls
+  `main` over the rollback within two minutes:
 
   ```bash
   systemctl stop estiva-leaf-update.timer
