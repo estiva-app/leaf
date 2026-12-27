@@ -277,6 +277,8 @@ export const changeWriter = {
     if (!b) return { ok: false, reason: 'Not signed in to a relay.', eventId: event.id }
     try {
       const result = await b.relay.publish(event)
+      // In the copy at once: a page closed before it is read again opens on what was just saved (LEAFO-6).
+      if (result.ok) keepRelayAnswer(RELAY_URL!, b.pubkey, [{ ids: [event.id] }], [event], Date.now())
       return { ok: result.ok, reason: result.reason, eventId: event.id }
     } catch (error) {
       console.warn('[relay] could not publish', error)

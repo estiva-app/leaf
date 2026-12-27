@@ -24,7 +24,7 @@ import {
   takeReturnTo,
   takeShellReason,
 } from './estivaId'
-import { clearDeviceCopy } from '../relay/deviceCopy'
+import { clearDeviceCopy, copyIsOf } from '../relay/deviceCopy'
 import { ownPath } from '../route'
 
 export type BootResult = { kind: 'app' } | { kind: 'shell'; state: ShellState } | { kind: 'leaving' }
@@ -74,6 +74,10 @@ async function act(action: BootAction, observation: BootObservation): Promise<Bo
     case 'renew': {
       // An expired access token and a refresh token to spend: renew here and stay on the page asked for, with no trip
       // to Estiva ID (AUT-5, as Ship's AUT-4). A refusal asks for the passkey on this page; no answer enters.
+      // What this person read before is on this device: the page opens on it at once, the renewal under way (LEAFO-6). A
+      // refusal then takes the page and the copy away, as one that comes later does.
+      // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/ship-shows-a-reopened-screen-as-it-was-last-seen-while-the-sign-in-can-still-be-used.md
+      if (copyIsOf(heldToken()?.pubkey)) return act({ do: 'enter' }, observation)
       let timer: ReturnType<typeof setTimeout> | undefined
       const late = new Promise<Renewal>((resolve) => {
         timer = setTimeout(() => resolve({ outcome: 'unreachable' }), RENEWAL_WAIT_MS)

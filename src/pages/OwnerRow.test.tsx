@@ -27,6 +27,7 @@ vi.mock('../relay/bridge', () => ({
 
 const { OwnerRow } = await import('./OwnerRow')
 const { shipIssue } = await import('./fixtures/shipFiles')
+const { noteFromCopy } = await import('../document/references')
 const tag = (event: UnsignedEvent, name: string) => event.tags.find((t) => t[0] === name)?.[1]
 
 afterEach(() => {
@@ -35,12 +36,12 @@ afterEach(() => {
   signedIn.pubkey = ME
 })
 
-const row = (file = shipIssue()) =>
-  render(
-    <ToastProvider>
-      <OwnerRow file={file} />
-    </ToastProvider>,
-  )
+const rowOf = (file = shipIssue()) => (
+  <ToastProvider>
+    <OwnerRow file={file} />
+  </ToastProvider>
+)
+const row = (file = shipIssue()) => render(rowOf(file))
 
 describe("Ship's row on a Ship issue's own page in Leaf", () => {
   it('offers the Status and Assignee pickers its card has, and a status chosen is written at the issue, in its own Folder', async () => {
@@ -56,6 +57,37 @@ describe("Ship's row on a Ship issue's own page in Leaf", () => {
     expect([tag(change, 'a'), tag(change, 'field'), tag(change, 'value'), tag(change, 'h')]).toEqual([issue.address, 'status', 'done', issue.folder])
     // Shown at once, until the page reads the issue again.
     expect(screen.getByRole('combobox', { name: 'Status' }).textContent).toContain('Done')
+  })
+
+  describe('on an issue shown from this device’s copy', () => {
+    /** Done is chosen before the relay has answered. */
+    const choseDone = async () => {
+      const kept = shipIssue()
+      noteFromCopy(kept)
+      const { rerender } = row(kept)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('combobox', { name: 'Status' }))
+      await user.click(await screen.findByRole('option', { name: 'Done' }))
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Status' }).textContent).toContain('Done'))
+      expect(published).toHaveLength(0)
+      return (file: ReturnType<typeof shipIssue>) => rerender(rowOf(file))
+    }
+
+    it('a status chosen is sent once the relay has answered', async () => {
+      const answer = await choseDone()
+      answer(shipIssue())
+      await waitFor(() => expect(published.map((event) => [event.kind, tag(event, 'field'), tag(event, 'value')])).toEqual([[1851, 'status', 'done']]))
+    })
+
+    it('a status somebody changed meanwhile is not written over, and the row says why', async () => {
+      const answer = await choseDone()
+      const issue = shipIssue()
+      const status = issue.actions.find((one) => one.options?.some((option) => option.label === 'Done'))
+      const other = status?.options?.find((option) => option.value !== 'done' && option.value !== status.current)
+      answer({ ...issue, actions: issue.actions.map((one) => (one === status ? { ...one, current: other?.value } : one)) })
+      expect(await screen.findByText(`Not sent: changed meanwhile to ${other?.label}.`)).toBeTruthy()
+      expect(published).toHaveLength(0)
+    })
   })
 
   it('shows the status and the assignee as words when the issue is archived', () => {

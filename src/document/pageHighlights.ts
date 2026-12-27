@@ -1,4 +1,4 @@
-import { DELETED_FIELD, fieldsSetBy, listFiles, type FileFields } from '@estiva-app/interop'
+import { DELETED_FIELD, fieldsSetBy, listFiles, type FileFields, type QueryFn } from '@estiva-app/interop'
 import { SOURCES_FIELD, highlightSourceOf, highlightsMarkedFromFilter, passagesOf, type Passage } from '@estiva-app/protocol'
 import type { PassageMark, PassageTone } from '@estiva-app/ui/editor'
 import { resolveQuery as query } from '../relay/manifests'
@@ -64,8 +64,8 @@ export function highlightsOf(files: readonly FileFields[], pageId: string): Page
 }
 
 /** The highlights marked from a page, read once: its id in a list read (`#o`), wherever each highlight is filed. */
-export async function readPageHighlights(pageId: string): Promise<PageHighlight[]> {
-  return highlightsOf(await listFiles(query, highlightsMarkedFromFilter([pageId])), pageId)
+export async function readPageHighlights(pageId: string, from: QueryFn = query): Promise<PageHighlight[]> {
+  return highlightsOf(await listFiles(from, highlightsMarkedFromFilter([pageId])), pageId)
 }
 
 /** Each word's tone: Katerina's colours (29 Nov), as the comment's wash and Ship's chips draw them. */

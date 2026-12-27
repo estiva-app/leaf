@@ -10,8 +10,10 @@
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/a-reply-is-read-only-when-its-thread-is-opened.md
  */
 import { READ_DWELL_MS, READ_STATE_PUBLISH_DEBOUNCE_MS, createReadStateQueue, createSlotCache, fetchReadState } from '@estiva-app/conversation'
+import type { QueryFn } from '@estiva-app/interop'
 import { nip44 } from '../auth/nip44'
 import { changeWriter, query, viewerPubkey } from './bridge'
+import { fromCopy, plaintextHeld } from './copyReads'
 import { quietly } from './writeWait'
 
 /** Leaf's slot, kept apart from anything else this app stores. Changing it gives every Leaf user a fresh slot. */
@@ -50,9 +52,18 @@ const slots = createSlotCache()
  * not answering, or a slot that would not decrypt — so nothing is drawn as new on a guess (PEE-68).
  */
 export async function readMarkers(): Promise<Record<string, number> | null> {
+  return markersFrom(query, nip44, slots)
+}
+
+/** {@link readMarkers} from the copy on this device (LEAFO-6): null when it does not hold every slot and its words. */
+export async function readMarkersHeld(): Promise<Record<string, number> | null> {
+  return markersFrom(fromCopy.query, { ...nip44, decrypt: async (ciphertext: string) => plaintextHeld(ciphertext) }, createSlotCache())
+}
+
+async function markersFrom(ask: QueryFn, words: typeof nip44, cache: typeof slots): Promise<Record<string, number> | null> {
   const pubkey = viewerPubkey()
   if (!pubkey) return null
-  const fetched = await fetchReadState(query, pubkey, nip44, queue.identity(), Date.now(), undefined, slots).catch(() => null)
+  const fetched = await fetchReadState(ask, pubkey, words, queue.identity(), Date.now(), undefined, cache).catch(() => null)
   if (!fetched?.reachable || !fetched.complete) return null
   const merged = { ...fetched.merged }
   for (const [context, at] of Object.entries(queue.state().known)) merged[context] = Math.max(merged[context] ?? 0, at)

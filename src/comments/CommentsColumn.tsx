@@ -1112,6 +1112,8 @@ export interface CommentsColumnProps {
   onDraft: (anchor: Anchor | null) => void
   /** The file is archived: this line takes the box's place, and the comments only show (PEEKM-8). '' is closed too, while the line is read. */
   closed?: string
+  /** Whether anything can be written here, once the relay has said what the file is now: it may have been archived while Leaf was closed (LEAFO-6). */
+  takesWrites?: () => Promise<boolean>
   /** The column is hidden (LED-3): it keeps an open edit and the chosen thread, and draws no comment on the text. */
   hidden?: boolean
   /**
@@ -1163,6 +1165,7 @@ export function CommentsColumn({
   draft,
   onDraft,
   closed,
+  takesWrites,
   hidden = false,
   topic = false,
   highlight = false,
@@ -1173,20 +1176,26 @@ export function CommentsColumn({
   onHoverAnchor,
   litThread = null,
 }: CommentsColumnProps) {
-  const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread, current } = useThreads(doc, { copyFirst: topic })
+  const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread, current } = useThreads(doc)
   // A page only a private team reads: its boxes warn of a mention of someone outside it (PRI-12).
   const readers = useBoxReaders(doc.folder)
   // Comments and replies drawn at once, before the relay answers: past the per-minute limit one waits up to a minute and
   // looks sent meanwhile (Miky, 8 Dec, leaf#193). The read's copy replaces each once it holds it; a refused one goes.
   const [shownAtOnce, setShownAtOnce] = useState<readonly SignedEvent[]>([])
   const threads = useMemo(() => (readThreads === null ? null : withShown(readThreads, shownAtOnce)), [readThreads, shownAtOnce])
+  /** Writes with `write`, unless the file takes nothing now. */
+  async function writing(write: () => Promise<WriteResult>): Promise<WriteResult> {
+    return takesWrites && !(await takesWrites()) ? { ok: false, reason: { cause: 'no-access' } } : write()
+  }
   /** Sends with `post`, drawing the signed event at once; a refusal takes it back off the column. */
   async function sendShown(post: (drawn: Shown) => Promise<WriteResult>): Promise<WriteResult> {
     const ids: string[] = []
-    const result = await post((event) => {
-      ids.push(event.id)
-      setShownAtOnce((now) => [...now, event])
-    })
+    const result = await writing(() =>
+      post((event) => {
+        ids.push(event.id)
+        setShownAtOnce((now) => [...now, event])
+      }),
+    )
     if (!result.ok) setShownAtOnce((now) => now.filter((e) => !ids.includes(e.id)))
     return result
   }
@@ -1408,7 +1417,7 @@ export function CommentsColumn({
   // A refused resolve is said in the kit's dialog, which stays open; a refused reopen has no dialog, so a toast says it.
   const resolve = async (thread: Thread, next: boolean, note?: string): Promise<WriteResult> => {
     if (!commented) return { ok: false, reason: NO_TEAM }
-    const result = await setResolved(commented, thread, next, note)
+    const result = await writing(() => setResolved(commented, thread, next, note))
     if (!result.ok) return result
     if (next && active === thread.id) setActive(null)
     reread()
@@ -1420,22 +1429,22 @@ export function CommentsColumn({
   }
   const viewer = viewerPubkey() ?? undefined
   const toggleReaction = async (comment: CommentItem, emoji: string, mine?: string): Promise<WriteResult> => {
-    const result = mine ? await unreact(mine) : await react(comment, emoji)
+    const result = await writing(() => (mine ? unreact(mine) : react(comment, emoji)))
     if (result.ok) reread()
     return result
   }
   const edit = async (comment: CommentItem, written: Written): Promise<WriteResult> => {
-    const result = await editComment(comment, written)
+    const result = await writing(() => editComment(comment, written))
     if (result.ok) reread()
     return result
   }
   const remove = async (comment: CommentItem): Promise<WriteResult> => {
-    const result = await deleteComment(comment)
+    const result = await writing(() => deleteComment(comment))
     if (result.ok) reread()
     return result
   }
   const removeCardOf = async (comment: CommentItem, value: string): Promise<WriteResult> => {
-    const result = await removeCard(comment, value)
+    const result = await writing(() => removeCard(comment, value))
     if (result.ok) reread()
     return result
   }
