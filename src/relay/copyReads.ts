@@ -192,13 +192,36 @@ export function useCopied<T>(read: Copied<T>, on = true): T | undefined {
   return useSyncExternalStore(read.subscribe, read.value)
 }
 
+/** The open pages whose copy is being read or drawn. */
+const drawing = new Set<object>()
+let whenDrawn: (() => void)[] = []
+
+function drawn(page: object): void {
+  if (!drawing.delete(page) || drawing.size) return
+  const go = whenDrawn
+  whenDrawn = []
+  for (const resolve of go) resolve()
+}
+
+/**
+ * Settles once the page a person opened is on screen, or cannot come from the copy: what is beside it is worked out after
+ * it, not in its way (LEAFO-6). At once when no page is being drawn.
+ */
+export async function pageDrawn(): Promise<void> {
+  // The effects of one commit run together: a page that begins in the same one is waited for too.
+  await nextTurn()
+  if (drawing.size) await new Promise<void>((resolve) => whenDrawn.push(resolve))
+}
+
 /**
  * What the copy answers for `read` as this screen opens, for what `key` names; `undefined` until then, when it could
- * not, and while `key` is. Read each time the screen opens, so what this tab read meanwhile is in it.
+ * not, and while `key` is. Read each time the screen opens, so what this tab read meanwhile is in it. `first` for the page
+ * itself: {@link pageDrawn} waits for it.
  */
-export function useCopiedHere<T>(key: string | undefined, read: () => Promise<T>): T | undefined {
+export function useCopiedHere<T>(key: string | undefined, read: () => Promise<T>, { first = false }: { first?: boolean } = {}): T | undefined {
   const [answer, setAnswer] = useState<{ key: string; me: string; value: T }>()
   const latest = useRef(read)
+  const current = useRef<object>(undefined)
   useEffect(() => {
     latest.current = read
   })
@@ -206,20 +229,32 @@ export function useCopiedHere<T>(key: string | undefined, read: () => Promise<T>
     const me = viewerPubkey()
     if (key === undefined || !me) return
     let live = true
+    const page = {}
+    if (first) {
+      drawing.add(page)
+      current.current = page
+    }
     latest.current().then(
       (value) => live && setAnswer({ key, me, value }),
       // Not in the copy: the screen waits for the relay.
-      () => undefined,
+      () => drawn(page),
     )
     return () => {
       live = false
+      drawn(page)
     }
-  }, [key])
+  }, [key, first])
+  // Runs once the answer is on the page.
+  useEffect(() => {
+    if (answer && current.current) drawn(current.current)
+  }, [answer])
   return answer && answer.key === key && answer.me === viewerPubkey() ? answer.value : undefined
 }
 
 /** Test seam: every read from the copy is made again, as a new page load would. */
 export function resetCopiedForTests(): void {
   for (const reset of resets) reset()
+  drawing.clear()
+  whenDrawn = []
   missedByCopy.length = 0
 }

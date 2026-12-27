@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useReducer } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { createPeopleCache, resolveForeignObjects, resolveForeignRoots, type ForeignObject, type PeopleCache, type ProjectionCache, type QueryFn } from '@estiva-app/interop'
 import { FILE_KINDS, KIND, readAbsence, referenceToPointer } from '@estiva-app/protocol'
+import { rememberFileTeams } from '../insideLinks'
 import { query } from '../relay/bridge'
 import { fromCopy } from '../relay/copyReads'
 import { projections as manifests } from '../relay/manifests'
@@ -28,6 +29,11 @@ const reading = new Map<string, Promise<void>>()
 /** Every page and card holding read references, told when one is read again. */
 const listeners = new Set<() => void>()
 
+/** Which team a file read here is in, before a link to it is drawn: the tree may say so only after it (PRI-5). */
+function noteTeam(file: ForeignObject): void {
+  if (file.address) rememberFileTeams([{ address: file.address, team: file.scopedTo }])
+}
+
 /** What a read answered, kept for the tab and noted for the next open: nothing, or a file this reader cannot read, is not available. */
 function answered(uris: readonly string[], found: Record<string, ForeignObject | null | undefined>): void {
   const empty: string[] = []
@@ -38,8 +44,10 @@ function answered(uris: readonly string[], found: Record<string, ForeignObject |
     refused.delete(keyOf(uri))
     const readable = !!found[uri] && !found[uri]!.unreachable
     unavailableLinks.note(uri, readable)
-    if (readable) deleted.delete(keyOf(uri))
-    else empty.push(uri)
+    if (readable) {
+      deleted.delete(keyOf(uri))
+      noteTeam(found[uri]!)
+    } else empty.push(uri)
   }
   // A file read for the first time, or moved to another team, is followed where it is now.
   following.settle()
@@ -85,6 +93,7 @@ function readKept(uris: readonly string[]): void {
         const file = found[uri]
         if (!file || file.unreachable || file.deleted || known[key]) return
         copies.add(file)
+        noteTeam(file)
         kept[key] = file
         for (const listener of listeners) listener()
       },

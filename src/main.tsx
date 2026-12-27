@@ -11,9 +11,13 @@ import { ErrorBoundary } from '@estiva-app/ui'
 import { startErrorReports } from './lib/errorReports'
 import { startPageTimings } from './lib/pageTimings'
 import { savedScreen } from './lib/savedScreen'
+import { readDeviceCopyEarly } from './relay/deviceCopy'
 
 // The screen as it was last seen, if the page showed it, gives way to the live one once that has drawn (LEAFO-5).
 savedScreen.watch()
+
+// What this device keeps is read while the app's own code loads, not after it: a page opened before draws from it (LEAFO-6).
+readDeviceCopyEarly()
 
 // A crash anywhere in Leaf is reported to Estiva ID, built from a fixed list (PROD-4).
 startErrorReports()

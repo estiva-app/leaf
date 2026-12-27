@@ -41,6 +41,17 @@ function Row({ uri }: { uri: string }) {
 }
 
 describe('a link drawn as a row', () => {
+  it("leaves a topic's title out of the link while its team is not known to be open", async () => {
+    const d = '5b1f0c7e-1111-4111-8111-00000000000a'
+    const uri = 'nostr:naddr1insideteam'
+    reads.answers.push(async () => ({
+      [uri]: file({ kind: 30840, address: `30840:${'d'.repeat(64)}:${d}`, scopedTo: 'leadership-inside', slots: { title: { value: 'Office move' } } as ForeignObject['slots'] }),
+    }))
+    render(<Row uri={uri} />)
+    await act(async () => {})
+    expect(screen.getByRole('link', { name: /Office move/ }).getAttribute('href')).toBe(`/topic/${d}`)
+  })
+
   it('reads its file again after a dropped connection, rather than wait as a placeholder for good', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const uri = 'nostr:naddr1retried'

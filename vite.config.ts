@@ -51,10 +51,39 @@ function savedScreenInPage(): Plugin {
   }
 }
 
+/**
+ * The app's own code is fetched with the page, not once sign-in is settled: `main.tsx` still decides when it runs, and a
+ * preloaded module does not run by itself (LEAFO-6). Without it, a reopened page waits for the code to be found.
+ */
+function appWithThePage(): Plugin {
+  return {
+    name: 'app-with-the-page',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, { filename, bundle }) => {
+        if (!bundle || !filename.endsWith('/index.html')) return []
+        const app = Object.values(bundle).find((file) => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/App.tsx'))
+        if (!app) throw new Error('no chunk of its own for src/App.tsx: main.tsx imports it once sign-in is settled')
+        const files = new Set<string>()
+        const add = (name: string) => {
+          const chunk = bundle[name]
+          if (files.has(name) || chunk?.type !== 'chunk') return
+          files.add(name)
+          chunk.imports.forEach(add)
+        }
+        add(app.fileName)
+        return [...files]
+          .filter((name) => !html.includes(name))
+          .map((name) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${name}` }, injectTo: 'head' as const }))
+      },
+    },
+  }
+}
+
 // `react` is deduped because @estiva-app/ui declares it a peer: two copies in one
 // tree is the "invalid hook call" crash, and it appears at runtime.
 export default defineConfig({
-  plugins: [react(), versionFile(), savedScreenInPage()],
+  plugins: [react(), versionFile(), savedScreenInPage(), appWithThePage()],
   define: {
     'import.meta.env.VITE_LEAF_RELEASE': JSON.stringify(RELEASE),
   },

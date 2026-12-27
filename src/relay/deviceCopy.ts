@@ -63,6 +63,9 @@ const copy = createDeviceCopy({
   answersOpens: true,
 })
 
+/** Start reading what this device keeps before anybody is entered; {@link openDeviceCopy} takes it for its owner only. */
+export const readDeviceCopyEarly = (): void => copy.readEarly()
+
 /** Keep a copy for this person on this relay, from now on; another person's copy on this device goes first. */
 export const openDeviceCopy = (relayUrl: string, pubkey: string): void => copy.open(relayUrl, pubkey)
 

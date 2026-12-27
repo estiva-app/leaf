@@ -117,7 +117,7 @@ function conversationOf(file: ForeignObject, opens: string, written?: string): s
   if (isTopicAddress(file.address)) return awayOf(file, written) || opens
   if (!file.address || !sharesText(file)) return opens
   const title = file.slots.title?.isPubkey ? undefined : file.slots.title?.value
-  return `${pagePath({ kind: file.kind, address: file.address, title })}${COMMENTS_HASH}`
+  return `${pagePath({ kind: file.kind, address: file.address, title, scopedTo: file.scopedTo })}${COMMENTS_HASH}`
 }
 
 /** A read file's comment count and where it opens, once counted (5ebf2756); nothing for a file with nowhere to open. */
