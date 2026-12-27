@@ -4,7 +4,7 @@
  * app runs, over a device whose storage outlives each tab; only the relay's answers and the signer are played.
  */
 import { planListInTopic } from '@estiva-app/interop'
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { memorySnapshotStorage } from '@estiva-app/platform'
 import { KIND, buildDocument, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
@@ -56,11 +56,18 @@ let relay: 'answers' | 'silent' | 'busy' | 'refuses'
 let held: Promise<void> | undefined
 /** The questions a relay that answers the rest is too busy for. */
 let busyWith: (filter: Record<string, unknown>) => boolean
+/** The reads the relay never answers, while it answers the rest. */
+let silentWith: (filter: Record<string, unknown>) => boolean
+/** When each read of the plan was asked. */
+let planAskedAt: number[] = []
 let disk: ReturnType<typeof memorySnapshotStorage>
 
 /** The changes this person's Leaf sent, each as the relay got it. */
 let sent: SignedEvent[] = []
+/** The comments it sent. */
+let commentsSent: SignedEvent[] = []
 function kept(event: SignedEvent): { accepted: boolean; message: string } {
+  if (event.kind === 1111) commentsSent.push(event)
   if (event.kind !== 1851) return { accepted: true, message: '' }
   sent.push(event)
   const [file, field, prev] = ['a', 'field', 'prev'].map((name) => tagOf(event, name))
@@ -79,6 +86,8 @@ function respond(init?: RequestInit): Promise<Response> {
   const filters = JSON.parse(init.body as string) as Record<string, unknown>[]
   // Not a read: a change, kept in order as the relay keeps each field (SPEC §6.2), or the read state Leaf keeps.
   if (!Array.isArray(filters)) return Promise.resolve(new Response(JSON.stringify(kept(filters))))
+  if (filters.some((filter) => Array.isArray(filter['#d']) && filter['#d'].includes(PLAN))) planAskedAt.push(Date.now())
+  if (filters.some(silentWith)) return new Promise(() => {})
   if (filters.some(busyWith)) return Promise.resolve(new Response(JSON.stringify({ error: 'busy' }), { status: 503 }))
   return Promise.resolve(new Response(JSON.stringify(filters.every((f) => f.fields === 'times') ? { times: timesAnswer(events, filters) } : { events: relayAnswer(events, filters) })))
 }
@@ -112,6 +121,9 @@ async function openedBefore(path: string, shows: string) {
 const signIn = (pubkey: string) => localStorage.setItem('leaf.estiva-id.token', JSON.stringify({ accessToken: 't', refreshToken: 'r', pubkey, expiresAt: Date.now() + 3_600_000 }))
 
 beforeEach(() => {
+  silentWith = () => false
+  commentsSent = []
+  planAskedAt = []
   vi.useFakeTimers({ shouldAdvanceTime: true })
   localStorage.clear()
   disk = memorySnapshotStorage()
@@ -493,6 +505,35 @@ it('a document the person can no longer open goes once the relay has said so', a
   expect(screen.queryByRole('textbox', { name: 'Document' })).toBeNull()
 })
 
+it('a document in a team the person was removed from goes once the relay has listed their teams, before it has given the document', async () => {
+  const path = `/document/${PRICES}`
+  await openedBefore(path, 'Price list')
+  events = events.filter((e) => !e.tags.some((t) => (t[0] === 'd' || t[0] === 'h') && t[1] === OTHER))
+  silentWith = (filter) => JSON.stringify(filter).includes(PRICES)
+  const answer = silentUntil()
+  await open(path)
+  await documentBox()
+  await answer()
+  await wait(3000)
+  expect(main().queryByText('Price list')).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Document' })).toBeNull()
+})
+
+it('a document open while the relay stays busy is asked for less and less often', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  busyWith = () => true
+  await open(DOC)
+  await documentBox()
+  await minutes(6)
+  planAskedAt = []
+  await minutes(4)
+  expect(main().getAllByText(/Prices stay/).length).toBeGreaterThan(0)
+  expect(planAskedAt.length).toBeGreaterThan(0)
+  // Asked again after 5 s every time, it is about 60.
+  expect(planAskedAt.length).toBeLessThan(40)
+})
+
 it('a document this browser never opened waits for the relay, though its row is in the copy', async () => {
   saveText(FIRST, ME)
   await openedBefore('/', 'Launch plan')
@@ -562,4 +603,91 @@ it('words typed in a document archived meanwhile are not saved, and stay on this
   await wait(3000)
   expect(textsSent()).toEqual([])
   expect(Object.values(localStorage).some((value) => value.includes('Until June.'))).toBe(true)
+})
+
+/** The plan archived by somebody else while Leaf was closed. */
+const archivedMeanwhile = () => add({ kind: 1851, pubkey: THEM, created_at: NOW - 20, tags: [['a', PLAN_PAGE], ['O', PLAN], ['field', 'archived'], ['value', 'true'], ['h', TEAM]] })
+/** The fields of the plan this person's Leaf changed. */
+const sentAboutPlan = () => sent.filter((e) => tagOf(e, 'a') === PLAN_PAGE).map((e) => tagOf(e, 'field'))
+
+it('words left in a document that turns out archived are said to be not saved, though the caret is still in them', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  archivedMeanwhile()
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  ;(await import('./auth/heldTyping')).holdTypingFor(ME)
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  await answer()
+  await waitFor(() => expect(screen.getAllByText('Not saved. Archived. Unarchive it to edit.').length).toBeGreaterThan(0))
+  expect(sentAboutPlan()).toEqual([])
+})
+
+it('a document left before the relay has answered is not written to when it was archived meanwhile, and its words stay on this device', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  archivedMeanwhile()
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  ;(await import('./auth/heldTyping')).holdTypingFor(ME)
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  fireEvent.click(screen.getByRole('link', { name: 'Home' }))
+  await waitFor(() => expect(box.isConnected).toBe(false))
+  await answer()
+  await wait(3000)
+  expect(sentAboutPlan()).toEqual([])
+  expect(Object.values(localStorage).some((value) => value.includes('Until June.'))).toBe(true)
+})
+
+it('a document left before the relay has answered is saved once it has', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  fireEvent.click(screen.getByRole('link', { name: 'Home' }))
+  await waitFor(() => expect(box.isConnected).toBe(false))
+  expect(sentAboutPlan()).toEqual([])
+  await answer()
+  await waitFor(() => expect(savedText()).toContain('Until June.'))
+  expect(textsSent()).toHaveLength(1)
+})
+
+it('a title and a summary written before the relay has answered do not go to a document archived meanwhile', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  archivedMeanwhile()
+  const answer = silentUntil()
+  await open(DOC)
+  await documentBox()
+  for (const [name, words] of [['Title', 'Launch in May'], ['Summary', 'What ships in May.']] as const) {
+    const field = screen.getByRole('textbox', { name }) as EditorBox
+    act(() => field.focus())
+    act(() => void field.editor.chain().insertContentAt(1, words).run())
+    act(() => field.blur())
+  }
+  await answer()
+  await waitFor(() => expect(screen.getAllByText('Not renamed. Archived. Unarchive it to edit.').length).toBeGreaterThan(0))
+  await wait(3000)
+  expect(sentAboutPlan()).toEqual([])
+})
+
+it('a comment sent before the relay has answered does not go to a document archived meanwhile', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  archivedMeanwhile()
+  const answer = silentUntil()
+  await open(DOC)
+  await documentBox()
+  const box = (await screen.findByRole('textbox', { name: /comment/i })) as EditorBox
+  act(() => box.focus())
+  act(() => void box.editor.chain().insertContentAt(1, 'Shall we wait?').run())
+  fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' })
+  await answer()
+  await wait(3000)
+  expect(sent).toEqual([])
+  expect(commentsSent).toEqual([])
 })

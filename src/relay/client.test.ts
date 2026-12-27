@@ -101,4 +101,33 @@ describe('the relay client', () => {
     await vi.waitFor(() => expect(FakeSocket.sent.filter(([word]) => word === 'AUTH')).toHaveLength(1))
     client?.close()
   })
+
+  it('opened on an ended sign-in Estiva ID then refuses to renew, it is never signed in', async () => {
+    const ME = 'a'.repeat(64)
+    vi.useFakeTimers()
+    vi.stubEnv('VITE_RELAY_URL', 'http://localhost:3000')
+    vi.stubEnv('VITE_ESTIVA_ID_ORIGIN', 'http://localhost:8787')
+    vi.stubEnv('VITE_ESTIVA_ID_CLIENT_ID', 'leaf')
+    vi.stubGlobal('WebSocket', FakeSocket)
+    let held: { accessToken: string; pubkey: string } | null = { accessToken: 'ended', pubkey: ME }
+    vi.doMock('../auth/estivaId', () => ({
+      currentToken: () => null,
+      heldToken: () => held,
+      renew: async () => {
+        held = null
+        return null
+      },
+    }))
+    // The key on the device signs for its person, whatever the token.
+    vi.doMock('../auth/deviceKeys', () => ({ signOnDevice: async (event: object) => ({ ...event, pubkey: ME, id: 'f'.repeat(64), sig: 'e'.repeat(128) }) }))
+    const { relayClient } = await import('./client')
+    const client = relayClient()
+    FakeSocket.last?.onopen?.()
+    FakeSocket.last?.onmessage?.({ data: JSON.stringify(['AUTH', 'challenge']) })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(held).toBeNull()
+    expect(FakeSocket.sent.filter(([word]) => word === 'AUTH')).toHaveLength(0)
+    client?.close()
+    vi.useRealTimers()
+  })
 })

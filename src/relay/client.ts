@@ -50,7 +50,12 @@ export function relayClient(): LiveClient | null {
     // The socket's sign-in, signed on the person's device, else by Estiva ID's
     // `/sign` (PEEKS-7). `expectedPubkey` is a check, not a request: an event
     // authored by anybody else is refused either way. Always pass it.
-    sign: async (unsigned, token, expectedPubkey) => signOnDevice(unsigned, currentToken() ? token : ((await renew()) ?? token), expectedPubkey),
+    sign: async (unsigned, token, expectedPubkey) => {
+      const now = currentToken() ? token : ((await renew()) ?? token)
+      // Refused: the sign-in is over in this tab, and nothing more is signed with it.
+      if (!heldToken()) throw new Error('The sign-in ended.')
+      return signOnDevice(unsigned, now, expectedPubkey)
+    },
     online: typeof window === 'undefined' ? undefined : browserOnlineSource(window),
     // Names this app in the relay's own logs.
     subscriptionPrefix: 'leaf-',

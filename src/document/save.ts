@@ -139,6 +139,8 @@ const textWrites = new Map<string, Promise<unknown>>()
 /** How many text saves this tab has made, and the page of the last: a read asked before one may hold the text it replaced. */
 let textSaves = 0
 let savedLast: string | undefined
+/** Once the text save of the page at `address` that is under way is over; at once when none is. */
+export const textSaveLanded = async (address: string): Promise<void> => void (await textWrites.get(address))
 
 function heldOf(address: string) {
   let one = held.get(address)

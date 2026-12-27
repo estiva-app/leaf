@@ -42,9 +42,11 @@ export function useCopiedPage(d: string | null | undefined, read: PageRead, stil
   const [retries] = useState(createReadAgain)
   const retry = useEffectEvent(() => read.retry())
   const { failed } = read
+  // Stopped with the page, not with each try, so every failure in a row waits longer.
+  useEffect(() => () => retries.stop(), [retries, d])
   useEffect(() => {
     if (again) retries.failed(d ?? '', failed, () => retry())
-    return () => retries.stop()
-  }, [again, retries, d, failed])
+    else if (!read.loading) retries.answered(d ?? '')
+  }, [again, retries, d, failed, read.loading])
   return file && (read.loading || again) ? { file, again } : { again: false }
 }

@@ -11,8 +11,8 @@ import { insertBlock, useOpenPage } from '../launcher/openPage'
 import type { Anchor } from '../comments/comments'
 import { LiveDocument } from '../document/LiveDocument'
 import { PageSummary } from '../document/PageSummary'
-import { textHoldKey } from '../document/keptText'
-import { archivedAbove, readSummary, saveField, saveText, setDeleted } from '../document/save'
+import { keepsTextOf, textHoldKey } from '../document/keptText'
+import { archivedAbove, readDocument, readSummary, saveField, saveText, setDeleted, textSaveLanded } from '../document/save'
 import { archivedLine, loadFailure, WAITING_LINE, type FileText } from '@estiva-app/conversation'
 import { knownName } from '../comments/people'
 import { useLiveDocument } from '../document/useLiveDocument'
@@ -196,23 +196,38 @@ function useMinute(): number {
 }
 
 /**
- * Waits for the relay's answer while `waiting`, or for the page to go: text saved from a page the copy drew is sent then,
- * once, rather than refused on the way with the words left for the next save (LEAFO-6). Until then they are kept on the
- * device (`keptText.ts`).
+ * The file to write to, or why nothing can be written, once the relay has said what it is now: a page the copy drew may
+ * have been archived or deleted while Leaf was closed (LEAFO-6). What is written waits for that answer, text kept on the
+ * device meanwhile (`keptText.ts`). A page left before then is read once more: nothing is written on the copy's word.
+ * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/an-archived-file-is-read-only-in-every-app.md
  */
-function useOnceAnswered(waiting: boolean): () => Promise<void> {
-  const still = useRef(waiting)
+function useToWrite(file: ForeignObject, archivedWhy: string | undefined): () => Promise<ForeignObject | string> {
+  const waiting = isFromCopy(file)
+  const last = useRef({ file, archivedWhy, waiting })
   const waits = useRef<(() => void)[]>([])
   useEffect(() => {
-    const go = () => {
-      still.current = false
-      for (const one of waits.current.splice(0)) one()
+    last.current = { file, archivedWhy, waiting }
+    if (!waiting) for (const go of waits.current.splice(0)) go()
+  }, [file, archivedWhy, waiting])
+  // Left: the editor's last save comes after this, and does not wait for an answer the page will not hear.
+  const gone = useRef(false)
+  useEffect(() => {
+    const left = waits.current
+    gone.current = false
+    return () => {
+      gone.current = true
+      for (const go of left.splice(0)) go()
     }
-    still.current = waiting
-    if (!waiting) go()
-    return go
-  }, [waiting])
-  return useCallback(() => (still.current ? new Promise((go) => void waits.current.push(go)) : Promise.resolve()), [])
+  }, [])
+  return useCallback(async () => {
+    if (last.current.waiting && !gone.current) await new Promise<void>((go) => void waits.current.push(go))
+    const { file: shown, archivedWhy: why, waiting: left } = last.current
+    const now = left ? await (shown.naddr ? readDocument(shown.naddr) : Promise.resolve(null)).catch(() => null) : shown
+    if (!now || now.unreachable) return 'Leaf could not reach the server.'
+    if (now.deleted) return 'It was deleted.'
+    if (!isArchived(now)) return now
+    return why ?? (now.archived?.with ? 'The file above it was archived.' : 'It was archived.')
+  }, [])
 }
 
 /**
@@ -299,12 +314,12 @@ function DocumentView({
       onRestore={
         restorable
           ? async () => {
-              const result = await setDeleted(target.current, false)
+              const result = await setDeleted(file, false)
               if (!result.ok) showToast({ label: 'Could not restore it. Try again.', type: 'error', failure: 'not-restored' })
               // The team that lists it is read again, as a delete reads it, so its tree draws it with the pages under it
               // back beneath it (ALL-4).
               else {
-                const listedIn = listedInOf(target.current, folders)
+                const listedIn = listedInOf(file, folders)
                 if (listedIn) void onChanged?.(listedIn)
               }
             }
@@ -316,22 +331,34 @@ function DocumentView({
   // Another app's file: "Open" into that app, after the title in the bar.
   const opener = own ? undefined : openerOf(file)
   const body = file.slots[BODY_SLOT]
-  // The file as last read: a save made on the way out must not reach for state that is gone.
-  const target = useRef(file)
+  const toWrite = useToWrite(file, fieldLine)
+  // Turned read-only with words in its text that were not saved: said once, or they look saved (LEAFO-6). A save that was
+  // waiting says it under the text itself.
+  const typable = useRef(!locked)
+  const refusedText = useRef(false)
+  const whyLocked = !locked ? undefined : file.deleted ? 'It was deleted.' : file.archived?.with ? fieldLine : (fieldLine ?? 'It was archived.')
+  const { address: textOf } = file
   useEffect(() => {
-    target.current = file
-  }, [file])
+    if (!locked) typable.current = true
+    if (!whyLocked || !typable.current || !textOf) return
+    typable.current = false
+    // A save already on its way is let land first, and the editor to keep its last words.
+    void textSaveLanded(textOf).then(() =>
+      setTimeout(() => {
+        if (!refusedText.current && keepsTextOf(textOf)) showToast({ label: `Not saved. ${whyLocked}`, type: 'error', failure: 'not-saved' })
+      }),
+    )
+  }, [locked, whyLocked, textOf, showToast])
   const summaryEditor = useRef<InlineTextHandle>(null)
   // The text, and an Add for each person it names anew; someone who could not be added is told, and tried again on the next save.
   const unadded = useRef<string[]>([])
-  const onceAnswered = useOnceAnswered(isFromCopy(file))
   const commitText = useCallback(
     async (saved: FileText & { content: string }, editedFrom: FileText) => {
-      await onceAnswered()
-      // Archived or deleted while Leaf was closed: nothing is written, and the words stay on this device.
-      if (isArchived(target.current)) return 'Not saved. It was archived.'
-      if (target.current.deleted) return 'Not saved. It was deleted.'
-      const result = await saveText(target.current, saved, editedFrom, unadded.current)
+      const to = await toWrite()
+      // Archived or deleted meanwhile: nothing is written, and the words stay on this device.
+      refusedText.current = typeof to === 'string'
+      if (typeof to === 'string') return `Not saved. ${to}`
+      const result = await saveText(to, saved, editedFrom, unadded.current)
       // Not saved: what asks, or why, said under the text ("Server busy. Try again in a moment.", Miky, 8 Dec).
       if (!result.ok) return result.asks ?? result.reason
       unadded.current = result.refused
@@ -341,7 +368,7 @@ function DocumentView({
       }
       return true
     },
-    [showToast, onceAnswered],
+    [showToast, toWrite],
   )
   // The title now, for a toast after the page is gone.
   const named = useRef(title)
@@ -354,11 +381,12 @@ function DocumentView({
     const next = value.trim()
     if (!next || next === title) return true
     // Archived while it was being typed: read-only now, nothing is written, and it says so (PEEKM-8).
-    if (locked) {
-      showToast({ label: `Not renamed. ${fieldLine ?? 'It was archived.'}`, type: 'error', failure: 'not-renamed' })
+    const to = await toWrite()
+    if (typeof to === 'string') {
+      showToast({ label: `Not renamed. ${to}`, type: 'error', failure: 'not-renamed' })
       return false
     }
-    const result = await saveField(target.current, 'title', next)
+    const result = await saveField(to, 'title', next)
     if (!result.ok) showToast({ label: 'Could not rename it. Try again.', type: 'error', failure: 'not-renamed' })
     return result.ok
   }
@@ -374,7 +402,7 @@ function DocumentView({
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = (left: number) => {
-      void readSummary(target.current).then((value) => {
+      void readSummary(file).then((value) => {
         if (!live) return
         if (value !== null) setWhole(value)
         else if (left > 0) timer = setTimeout(() => read(left - 1), 3000)
@@ -390,8 +418,9 @@ function DocumentView({
   const wholeNow = cut ? whole : null
   const summary = wholeNow ?? slot
   async function summarize(value: string): Promise<true | string> {
-    if (locked) return fieldLine ?? 'It was archived.'
-    const result = await saveField(target.current, 'summary', value)
+    const to = await toWrite()
+    if (typeof to === 'string') return to
+    const result = await saveField(to, 'summary', value)
     return result.ok ? true : result.reason
   }
   // The comments column (LEAF-5): it draws in the editor, and a block's handle starts a comment in it.
@@ -532,6 +561,11 @@ function DocumentView({
   const editedInMenu = narrow && own
   const time = edited && !editedInMenu ? { label: edited, exact: facts.lastEdit ? exactly(facts.lastEdit.at) : lastEditLine(null, me, nameOf, now) } : undefined
   async function addMembers(people: string[]): Promise<boolean> {
+    const to = await toWrite()
+    if (typeof to === 'string') {
+      showToast({ label: `Not added. ${to}`, type: 'error', failure: 'not-added' })
+      return false
+    }
     const answers = await Promise.all(people.map((person) => setMember(file, person, true)))
     facts.reread()
     if (answers.every(Boolean)) return true
@@ -702,6 +736,7 @@ function DocumentView({
             draft={locked ? null : draft}
             onDraft={setDraft}
             closed={locked ? (commentLine ?? '') : undefined}
+            takesWrites={async () => typeof (await toWrite()) !== 'string'}
             hidden={!comments.open}
             draftNonce={draftNonce}
             {...(artifact ? { placeOf: placeOnArtifact, onAnchors: setPageComments, onHoverAnchor: setLitBlocks, litThread } : {})}

@@ -132,6 +132,9 @@ function noteKept(address: string, kept: Kept): void {
   noteUnheard(address, kept.sent)
 }
 
+/** Whether words typed in the page at `address` are kept here because they were not saved. */
+export const keepsTextOf = (address: string): boolean => [ownKey(address), taken.get(address)].some((key) => !!key && !!readKept(key))
+
 /** The kit editor's store for a text the page closed on, its key {@link textHoldKey}'s. */
 export function keptTexts(codec: DocumentCodec): NonNullable<HeldTyping['kept']> {
   const addressOf = (key: string) => key.slice(textHoldKey('').length)
