@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
 import { noteListedTeams, savedScreen } from '../lib/savedScreen'
 import { viewerPubkey } from '../relay/bridge'
-import { copied, fromCopy, useCopied } from '../relay/copyReads'
+import { copied, fromCopy, pageDrawn, useCopied } from '../relay/copyReads'
 import { isFileKind } from '../relay/fileReads'
 import { useRemoved } from '../relay/removed'
 import { markRowOnly } from '../relay/rowOnly'
@@ -28,9 +28,11 @@ function noted(files: readonly ForeignObject[]): void {
 
 /**
  * The tree read from the copy, once per page load: the same interop calls as the relay's (`workspace.ts`), answered by
- * the copy. A team whose files the copy cannot give has `contents: null`, as one still being read.
+ * the copy. A team whose files the copy cannot give has `contents: null`, as one still being read. Every file of every
+ * team is a lot of work, so the page a person opened is drawn first.
  */
 export const copiedTree = copied(async (): Promise<CopiedTree> => {
+  await pageDrawn()
   const read = createLoadQuery(fromCopy.query)
   const every = await listFolders(read)
   // Which teams are private, before anything draws a link into one (PRI-5).

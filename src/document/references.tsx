@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useReducer } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { createPeopleCache, resolveForeignObjects, resolveForeignRoots, type ForeignObject, type PeopleCache, type ProjectionCache, type QueryFn } from '@estiva-app/interop'
 import { FILE_KINDS, KIND, readAbsence, referenceToPointer } from '@estiva-app/protocol'
+import { rememberFileTeams } from '../insideLinks'
 import { query } from '../relay/bridge'
 import { fromCopy } from '../relay/copyReads'
 import { projections as manifests } from '../relay/manifests'
@@ -79,6 +80,8 @@ function readKept(uris: readonly string[]): void {
         const file = found[uri]
         if (!file || file.unreachable || file.deleted || known[key]) return
         copies.add(file)
+        // A link to it can be handed out before the tree says which team it is in (PRI-5).
+        if (file.address) rememberFileTeams([{ address: file.address, team: file.scopedTo }])
         kept[key] = file
         for (const listener of listeners) listener()
       },

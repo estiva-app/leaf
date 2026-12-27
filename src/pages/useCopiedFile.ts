@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { readCopiedDocument } from '../document/save'
 import { noteFromCopy } from '../document/references'
 import { naddrOf } from '../fileAddress'
+import { rememberFileTeams } from '../insideLinks'
 import { eventsHeld, useCopiedHere } from '../relay/copyReads'
 import { createReadAgain, readsAgain } from '../relay/readAgain'
 import type { StillRead } from '../folders/copiedTree'
@@ -23,8 +24,10 @@ function useCopiedFile(d: string | null | undefined): ForeignObject | undefined 
     const file = await readCopiedDocument(naddrOf(`${first.kind}:${first.pubkey}:${d}`))
     if (!file || file.unreachable) throw new Error('not in the copy')
     noteFromCopy(file)
+    // The page is drawn before the tree says which team each file is in (PRI-5).
+    if (file.address) rememberFileTeams([{ address: file.address, team: file.scopedTo }])
     return file
-  })
+  }, { first: true })
 }
 
 /** The page's own read of the relay: under way, answered, or given up and why. */

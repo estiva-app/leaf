@@ -5,7 +5,7 @@ import { withTopicTeams } from '../document/fileTopics'
 import { copiedTree } from '../folders/copiedTree'
 import { findArchivedAt, findFileAt } from '../folders/tree'
 import { viewerPubkey } from '../relay/bridge'
-import { copied, eventsHeld, fromCopy, listedFromCopy, plaintextHeld, timesHeld } from '../relay/copyReads'
+import { copied, eventsHeld, fromCopy, listedFromCopy, pageDrawn, plaintextHeld, timesHeld } from '../relay/copyReads'
 import { readSidebarTopics, TOPICS_SHOWN, type SidebarTopic } from './sidebarTopics'
 import { readTopicFiles, topicOfD, type ListedFiles } from './topicFiles'
 
@@ -44,9 +44,10 @@ async function inCopiedTree(): Promise<(address: string) => ForeignObject | null
 
 /**
  * The sidebar's five as the copy has them, read once per page load. Not drawn when the mute list's words are not in the
- * copy: a muted topic would show, then go.
+ * copy: a muted topic would show, then go. After the page a person opened, as the tree is.
  */
 export const copiedSidebarTopics = copied(async (): Promise<SidebarTopic[]> => {
+  await pageDrawn()
   let sealed = false
   const decrypt = (ciphertext: string): Promise<string | undefined> => {
     try {

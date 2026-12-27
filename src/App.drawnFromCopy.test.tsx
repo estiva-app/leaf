@@ -546,6 +546,41 @@ it('a document this browser never opened waits for the relay, though its row is 
   expect((await documentBox()).textContent).toContain('Prices stay.')
 })
 
+it('a document opened before is on screen before the sidebar lists its teams, and until then a link to it does not say its title', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  silentUntil()
+  await open(DOC)
+  const { documentPath } = await import('./route')
+  const drawn: string[] = []
+  let link = ''
+  const watch = new MutationObserver(() => {
+    const words = document.body.textContent ?? ''
+    if (words.includes('Prices stay.') && !drawn.includes('document')) {
+      drawn.push('document')
+      link = documentPath(PLAN, 'Launch plan')
+    }
+    if (words.includes('Sales') && !drawn.includes('teams')) drawn.push('teams')
+  })
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+  await documentBox()
+  await waitFor(() => expect(screen.getAllByText('Sales').length).toBeGreaterThan(0))
+  watch.disconnect()
+  expect(drawn).toEqual(['document', 'teams'])
+  expect(link).toBe(`/document/${PLAN}`)
+  // Both teams are open: listed, the link says the title again.
+  expect(documentPath(PLAN, 'Launch plan')).toContain('launch-plan')
+})
+
+it('the sidebar lists its teams from the copy though the document opened is not in it', async () => {
+  saveText(FIRST, ME)
+  await openedBefore('/', 'Launch plan')
+  silentUntil()
+  await open(DOC)
+  await waitFor(() => expect(screen.getAllByText('Sales').length).toBeGreaterThan(0))
+  expect(screen.queryByText('Prices stay.')).toBeNull()
+})
+
 it("a document's comments and signals are beside its text before the relay has answered", async () => {
   saveText(FIRST, ME)
   add({ kind: 1111, pubkey: THEM, content: 'Is Friday still right?', tags: [['A', PLAN_PAGE], ['K', String(KIND.DOCUMENT)], ['P', ME], ['O', PLAN], ['a', PLAN_PAGE], ['k', String(KIND.DOCUMENT)], ['p', ME], ['h', TEAM]] })
