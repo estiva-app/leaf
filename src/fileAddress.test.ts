@@ -137,3 +137,17 @@ describe('the kinds a path read as several kinds is looked up under', () => {
     expect(lookupFor('issue', `plan-${D}`, [wiki])?.kinds.sort()).toEqual([30023, 30851])
   })
 })
+
+describe('the path of an app whose link names no kind and whose type is a word (78a136db)', () => {
+  const crm = manifest('f'.repeat(64), [
+    ['d', 'crm'],
+    ['k', 'acme.customer'],
+    ['web', 'https://crm.example/o/<bech32>', 'naddr'],
+    ['urls', 'https://crm.example/customer/<slug>-<d>'],
+  ])
+
+  it('is looked up under the kind a named type is stored as', async () => {
+    const { lookupFor } = await import('./fileAddress')
+    expect(lookupFor('customer', `jane-${D}`, [SHIP, crm])).toEqual({ by: 'd', identifier: D, kinds: [30852] })
+  })
+})
