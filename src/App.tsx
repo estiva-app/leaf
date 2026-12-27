@@ -43,6 +43,7 @@ import { useHomeRows } from './home/useRecent'
 import { FilePage } from './pages/FilePage'
 import { useSidebarFold } from './frame/folds'
 import { useFileByAddress } from './pages/useFileByAddress'
+import { useCopiedPage } from './pages/useCopiedFile'
 import { rememberPath, usePathAddress } from './pages/usePathAddress'
 import { useLinkWords } from './linkWords'
 import { ExploreTopicsPage } from './pages/ExploreTopicsPage'
@@ -198,6 +199,18 @@ function Frame() {
   // the tree's copy takes over then, keyed the same, so the open editor stays.
   const naddr = route.page === 'file' ? route.naddr : named.address ? naddrOf(named.address) : null
   const byAddress = useFileByAddress(naddr && !open ? naddr : null)
+  // Until the relay has answered, the page is the copy's on this device, its text ready to type in (LEAFO-6).
+  const openD = route.page === 'file' ? dOfNaddr(route.naddr) : route.page === 'path' ? identifierFromRef(route.ref) : route.page === 'document' ? route.d : null
+  const pageRead = {
+    loading: named.loading || byAddress.loading,
+    failed: (byAddress.failed ?? named.failed)?.reason,
+    retry: () => {
+      named.retry()
+      byAddress.retry()
+    },
+  }
+  const copied = useCopiedPage(openD, pageRead, stillRead)
+  const onPage = open?.file ?? byAddress.file ?? copied.file ?? null
   /*
     The address bar holds the link every app reads (SPEC §7.7). A document opened by its `/o/<naddr>` gets its own
     link, block included; another app's file gets its own app's path on Leaf's host, slug refreshed, so swapping the
@@ -220,21 +233,11 @@ function Frame() {
     if (shown?.address) rememberPath(relink, shown.address)
     replace(`${relink}${window.location.hash}`)
   }, [relink, shown])
-  const onPage = open?.file ?? byAddress.file
   // The page's own read gave up (busy past the wait, no network): the page says so with Try again, never that it
   // cannot be opened, which is for a page that is gone or not this person's (SHIPP-7). The tree may still list it.
   // A refusal for access, a page gone, or nobody signed in keep the notice as before: trying again cannot help them.
-  const gaveUp = !open && !named.loading && !byAddress.loading ? (byAddress.failed ?? named.failed) : undefined
-  const pageFailed =
-    gaveUp && !ANSWERED.has(refusalCause(gaveUp.reason))
-      ? {
-          reason: gaveUp.reason,
-          retry: () => {
-            named.retry()
-            byAddress.retry()
-          },
-        }
-      : null
+  const gaveUp = !open && !pageRead.loading ? pageRead.failed : undefined
+  const pageFailed = gaveUp !== undefined && !ANSWERED.has(refusalCause(gaveUp)) ? { reason: gaveUp, retry: pageRead.retry } : null
   /*
     The sidebar shows where the open file lives (LFB-9): the package's tree opens its Folder and every row above it,
     once per file, and scrolls to it (ui 0.94). A file the tree does not draw yet opens onto the row it is under, which
@@ -361,11 +364,12 @@ function Frame() {
       />
     ) : (
       <FilePage
-        file={open?.file ?? byAddress.file}
-        loading={reading || named.loading || byAddress.loading}
+        file={onPage}
+        loading={reading || pageRead.loading}
+        again={copied.again && onPage === copied.file}
         {...(pageFailed ? { failed: pageFailed } : {})}
-        folders={workspace.folders || workspace.failed ? summaries : undefined}
-        {...(yours ? { yours } : {})}
+        folders={drawn.folders ? drawn.folders.map((f) => f.folder) : workspace.failed ? [] : undefined}
+        {...(drawn.rosters?.yours ? { yours: drawn.rosters.yours } : {})}
         onChanged={workspace.reloadFolder}
         onNewInside={(page, listedIn) =>
           page.address && page.folder && setMaking({ address: page.address, ref: page.ref, folder: page.folder, title: titleOf(page), listedIn })

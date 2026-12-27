@@ -8,7 +8,7 @@
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/page-open-timings-go-to-sentry-named-by-the-person-built-from-an-allowed-list.md
  */
 import { browserPage, createPageTimer } from '@estiva-app/platform'
-import { currentToken, onLeavingForSignIn } from '@/auth/estivaId'
+import { currentToken, heldToken, onLeavingForSignIn, renew } from '@/auth/estivaId'
 import { ID_CONFIG } from '@/config'
 import { copyHeldAtOpen, copyKeptAtOpen } from '@/relay/deviceCopy'
 import { onOpen } from '@/route'
@@ -18,8 +18,13 @@ export const pageTimer = createPageTimer({
   endpoint: `${ID_CONFIG?.base ?? ''}/timing`,
   // The commit this bundle was built from (vite.config.ts), as crash reports say it.
   release: String(import.meta.env.VITE_LEAF_RELEASE ?? 'unknown'),
-  // Signed out, or a build without sign-in: nothing is sent.
-  token: () => (ID_CONFIG ? currentToken()?.accessToken : undefined),
+  // Signed out, or a build without sign-in: nothing is sent. A page opened from the copy is timed before its sign-in is
+  // renewed, and waits for the new token (LEAFO-6).
+  token: async () => {
+    if (!ID_CONFIG) return undefined
+    const now = currentToken()
+    return now ? now.accessToken : heldToken() ? ((await renew()) ?? undefined) : undefined
+  },
   screen: () => screenOf(window.location.pathname),
   screens: SCREENS,
   page: browserPage(window),

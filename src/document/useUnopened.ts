@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fileContext, isUnopenedHighlight } from '@estiva-app/conversation'
-import { markRead, readMarkers } from '../relay/readState'
+import { markRead, readMarkers, readMarkersHeld } from '../relay/readState'
 import type { PageHighlight } from './pageHighlights'
 
 /**
@@ -19,11 +19,16 @@ export function useUnopened(highlights: readonly PageHighlight[], isAgent: (pubk
   useEffect(() => {
     if (!asked) return
     let live = true
-    void readMarkers().then((merged) => {
+    let answered = false
+    const judge = (merged: Record<string, number> | null, relay: boolean) => {
       // Not judged on a guess: a read that could not see every slot leaves what was drawn.
-      if (!live || !merged) return
+      if (!live || !merged || (answered && !relay)) return
+      answered ||= relay
       setUnopened(new Set(agents.filter((h) => isUnopenedHighlight(merged, h)).map((h) => h.address)))
-    })
+    }
+    // As the copy on this device last had it, until the relay answers (LEAFO-6).
+    void readMarkersHeld().then((merged) => judge(merged, false))
+    void readMarkers().then((merged) => judge(merged, true))
     return () => {
       live = false
     }

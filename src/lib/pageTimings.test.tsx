@@ -13,8 +13,12 @@ import { memorySnapshotStorage } from '@estiva-app/platform'
 // The sign-in's own token handling is @estiva-app/identity's, tested there; here a signed-in QA-1.
 vi.mock('@/config', () => ({ ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' } }))
 const leaving = new Set<() => void>()
+/** The sign-in: `null` while it has ended and its renewal is out. */
+const signIn = vi.hoisted(() => ({ now: { accessToken: 'qa-1-token' } as { accessToken: string } | null, renewed: undefined as Promise<string> | undefined }))
 vi.mock('@/auth/estivaId', () => ({
-  currentToken: () => ({ accessToken: 'qa-1-token' }),
+  currentToken: () => signIn.now,
+  heldToken: () => signIn.now ?? { accessToken: 'ended' },
+  renew: () => signIn.renewed,
   onLeavingForSignIn: (listener: () => void) => {
     leaving.add(listener)
     return () => leaving.delete(listener)
@@ -31,7 +35,7 @@ const PLANTED_TITLE = 'plantedtitle board offsite'
 const DOC = '/document/plantedslug-board-offsite-70a66624-a6d2-4ce9-968f-e5adc23e1ede'
 const OTHER_DOC = '/document/plantedslug-two-9c69f247-be6a-4ae7-9703-71cb971f5f93'
 
-let requests: Array<{ url: string; body: string }>
+let requests: Array<{ url: string; body: string; as?: string }>
 /** What the page load of each test's tab sent, before the test's own moves. */
 let pageLoad: Array<Record<string, unknown>>
 let stopTimings: () => void
@@ -91,13 +95,14 @@ async function openTab(disk: ReturnType<typeof memorySnapshotStorage>) {
 beforeEach(async () => {
   vi.useFakeTimers()
   leaving.clear()
+  signIn.now = { accessToken: 'qa-1-token' }
   sessionStorage.clear()
   localStorage.clear()
   requests = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string, init: { body: string }) => {
-      requests.push({ url, body: init.body })
+    vi.fn(async (url: string, init: { body: string; headers?: Record<string, string> }) => {
+      requests.push({ url, body: init.body, as: init.headers?.authorization })
       return new Response(null, { status: 202 })
     }),
   )
@@ -136,6 +141,18 @@ describe('Leaf page-open timings', () => {
     await openTab(disk)
     expect(bodies()).toEqual([expect.objectContaining({ screen: 'document', kept: true, copyHad: 'all', copyLetGo: false })])
     expect(requests[0]?.body).not.toMatch(/planted|offsite/)
+  })
+
+  it('a page opened while an ended sign-in is being renewed is timed once it is, with the new one', async () => {
+    let renewed!: (token: string) => void
+    stopTimings()
+    signIn.now = null
+    signIn.renewed = new Promise((resolve) => (renewed = resolve))
+    await openTab(disk)
+    expect(requests).toEqual([])
+    renewed('renewed')
+    await flush()
+    expect(requests.map((r) => r.as)).toEqual(['Bearer renewed'])
   })
 
   it('times Home opened by a link', async () => {

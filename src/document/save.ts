@@ -39,6 +39,7 @@ import {
 import { MAX_MENTIONED_PEOPLE, buildMembershipChange, byOrder, newlyNamedPeople, peopleNamedInText, personOfFrom, type FileText, type PersonOf } from '@estiva-app/conversation'
 import type { DocumentAsks } from '@estiva-app/ui/editor'
 import { changeWriter, publish, query as relayQuery, viewerPubkey } from '../relay/bridge'
+import { fromCopy } from '../relay/copyReads'
 import { writeChange } from '../relay/writeChange'
 import { holdWhileChanging } from '../relay/writeWait'
 import { isFileKind } from '../relay/fileReads'
@@ -69,8 +70,33 @@ const people = createPeopleCache()
  * is read-only as every app draws it.
  */
 export async function readDocument(naddr: string): Promise<ForeignObject | null> {
-  const file = await resolveForeignObject(naddr, query, people.viaRelay(query), 0, manifests, { archivedWith: true })
-  if (file) noteRead(file)
+  for (;;) {
+    const saves = textSaves
+    const file = await resolveForeignObject(naddr, query, people.viaRelay(query), 0, manifests, { archivedWith: true })
+    // A save of its text went out meanwhile, which a page shown from the copy is ready to make (LEAFO-6): this answer may
+    // be the text from before it, and would take the words just saved off the page. Read again once that save is over.
+    const writing = file?.address ? textWrites.get(file.address) : undefined
+    if (writing || (saves !== textSaves && file?.address && savedLast === file.address)) {
+      await writing
+      continue
+    }
+    if (file) noteRead(file)
+    return file
+  }
+}
+
+/**
+ * The same file from the copy on this device (LEAFO-6), its text with the change holding it, so what is typed over it is
+ * saved after that change. Its other fields' changes are not held: the relay's own answer says what those follow. Throws
+ * when the copy does not hold the relay's answer to a read of its text.
+ */
+export async function readCopiedDocument(naddr: string): Promise<ForeignObject | null> {
+  const names = fromCopy.people.viaRelay(fromCopy.query)
+  const file = await resolveForeignObject(naddr, fromCopy.query, (keys) => names(keys).catch(() => ({})), 0, fromCopy.manifests, { archivedWith: true })
+  if (file?.address && isFileKind(file.address)) {
+    const change = prevOf(file, TEXT_FIELD)
+    if (change) noteTextChange(file.address, file.slots[BODY_SLOT]?.value ?? '', change)
+  }
   return file
 }
 
@@ -110,6 +136,11 @@ export async function readFileRows(addresses: readonly string[], from: { query: 
 const held = new Map<string, { prevs: Record<string, string>; texts: Map<string, string>; mine?: string }>()
 // A text save of each page still under way, from the moment the editor commits: a passage marked meanwhile waits for it.
 const textWrites = new Map<string, Promise<unknown>>()
+/** How many text saves this tab has made, and the page of the last: a read asked before one may hold the text it replaced. */
+let textSaves = 0
+let savedLast: string | undefined
+/** Once the text save of the page at `address` that is under way is over; at once when none is. */
+export const textSaveLanded = async (address: string): Promise<void> => void (await textWrites.get(address))
 
 function heldOf(address: string) {
   let one = held.get(address)
@@ -695,6 +726,8 @@ export async function saveText(
   }
   const writing = pubkey && address && folder && isFileKind(address) ? saveTextInOrder(pubkey, { ...file, address, folder }, saved, editedFrom, asTyped) : saveField(file, 'description', saved.content, saved.format, editedFrom)
   if (address) {
+    textSaves += 1
+    savedLast = address
     const landed = writing.catch(() => null).then(() => {
       if (textWrites.get(address) === landed) textWrites.delete(address)
     })

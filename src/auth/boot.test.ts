@@ -3,14 +3,14 @@
  * New document in a Folder another app linked to — goes through Estiva ID,
  * whose redirect is Leaf's root; the tab must land on the link again, not Home.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SignedInAsSomeoneElse } from '@estiva-app/identity'
 
 const state = vi.hoisted(() => ({
   returnTo: '/' as string | null,
   // An expired access token with a refresh token to spend, and what Estiva ID answers it.
   canRenew: false,
-  renewal: 'renewed' as 'renewed' | 'refused' | 'unreachable',
+  renewal: 'renewed' as 'renewed' | 'refused' | 'unreachable' | 'no answer yet',
   leftFor: [] as string[],
   // Leaf went back by itself and another person is signed in.
   someoneElse: false,
@@ -30,9 +30,9 @@ vi.mock('./estivaId', () => ({
   },
   clearQuery: () => window.history.replaceState({}, '', window.location.pathname),
   currentToken: () => null,
-  heldToken: () => ({}),
+  heldToken: () => ({ pubkey: 'a'.repeat(64) }),
   canRenew: () => state.canRenew,
-  renewInPlace: async () => (state.renewal === 'renewed' ? { outcome: 'renewed', token: {} } : { outcome: state.renewal }),
+  renewInPlace: async () => state.renewal === 'no answer yet' ? new Promise(() => {}) : (state.renewal === 'renewed' ? { outcome: 'renewed', token: {} } : { outcome: state.renewal }),
   guardAttemptedAt: () => null,
   startRenewal: () => {},
   beginSignIn: async (options: { silent?: boolean } = {}) => {
@@ -47,7 +47,10 @@ vi.mock('./estivaId', () => ({
   },
 }))
 
+vi.mock('../config', async (importOriginal) => ({ ...(await importOriginal<typeof import('../config')>()), RELAY_URL: 'https://estiva.estiva.app' }))
 const { bootAuth } = await import('./boot')
+const { OWNER_KEY } = await import('../relay/deviceCopy')
+const { snapshotScope } = await import('@estiva-app/platform')
 const here = () => `${window.location.pathname}${window.location.search}`
 const LINK = '/new?folder=a78e60b1-a41f-48c9-bcb0-6ceacdee8c69'
 
@@ -103,5 +106,34 @@ describe('opening a document with an expired access token and a live sign-in (AU
     expect(result).toMatchObject({ kind: 'shell', state: { phase: 'authenticating' } })
     expect(state.leftFor).toEqual([])
     expect(here()).toBe(PAGE)
+  })
+
+  describe('on a device that keeps what was read (LEAFO-6)', () => {
+    const keptFor = (pubkey: string) => localStorage.setItem(OWNER_KEY, snapshotScope('https://estiva.estiva.app', pubkey))
+    beforeEach(() => {
+      vi.useFakeTimers()
+      state.renewal = 'no answer yet'
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      localStorage.clear()
+    })
+    /** Whether the page has opened, with no time gone by. */
+    const openedAtOnce = async () => {
+      let opened: unknown
+      void bootAuth().then((result) => (opened = result))
+      await vi.advanceTimersByTimeAsync(0)
+      return opened
+    }
+
+    it('opens the document at once, the renewal still out', async () => {
+      keptFor('a'.repeat(64))
+      expect(await openedAtOnce()).toEqual({ kind: 'app' })
+    })
+
+    it('waits for the renewal when what is kept is somebody else’s', async () => {
+      keptFor('b'.repeat(64))
+      expect(await openedAtOnce()).toBeUndefined()
+    })
   })
 })

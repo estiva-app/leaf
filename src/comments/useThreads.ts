@@ -29,9 +29,9 @@ export interface ThreadsState {
  * `5`), and the threads are read again, so it shows
  * without a reload. Other files' comments in the Folder are passed by.
  *
- * With `copyFirst`, an initiative's page, they are the copy's on this device until the relay has answered (LEAFO-5).
+ * Until the relay has answered they are the copy's on this device (LEAFO-5).
  */
-export function useThreads(doc: Partial<Commented>, { copyFirst = false }: { copyFirst?: boolean } = {}): ThreadsState {
+export function useThreads(doc: Partial<Commented>): ThreadsState {
   const { address, folder } = doc
   // A converted file's forms (ATO-4), as one key: a new array each render must not read again.
   const formsKey = doc.forms?.join(' ') ?? ''
@@ -68,7 +68,7 @@ export function useThreads(doc: Partial<Commented>, { copyFirst = false }: { cop
     }
   }, [address, folder, formsKey, tick, again, reread])
 
-  const copy = useCopiedHere(copyFirst && address && folder && !read ? address : undefined, async () => ({ threads: await readThreads({ address: address!, folder: folder! }, conversationFromCopy), at: Date.now() }))
+  const copy = useCopiedHere(address && folder && !read ? address : undefined, async () => ({ threads: await readThreads({ address: address!, folder: folder! }, conversationFromCopy), at: Date.now() }))
   // Only an answer that says nothing of who may read leaves the copy's drawn.
   const kept = !read && !refused ? copy : undefined
 

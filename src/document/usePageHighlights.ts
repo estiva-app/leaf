@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { highlightsMarkedFromFilter } from '@estiva-app/protocol'
 import { relayClient } from '../relay/client'
+import { fromCopy, useCopiedHere } from '../relay/copyReads'
 import { dOf } from '../route'
 import { readPageHighlights, type PageHighlight } from './pageHighlights'
 
@@ -10,12 +11,15 @@ const CHANGE = 1851
  * The highlights marked from the page at `address`, kept current: read once when the page opens, and again when a
  * highlight is marked from it or one of them changes (a passage added, its word, its title, a delete), heard on the
  * tab's one connection. By `#o` and `#O`, never by team: a highlight may be filed in another team than its page.
+ * Until the relay has answered they are the copy's on this device (LEAFO-6).
  */
 export function usePageHighlights(address: string | undefined): PageHighlight[] {
   const pageId = address ? dOf(address) : undefined
   // Kept with the page they were read for, so another page never shows this one's while its own are read.
   const [read, setRead] = useState<{ pageId: string; highlights: PageHighlight[] } | null>(null)
-  const highlights = useMemo(() => (read && read.pageId === pageId ? read.highlights : []), [read, pageId])
+  const mine = read?.pageId === pageId ? read?.highlights : undefined
+  const copy = useCopiedHere(mine ? undefined : pageId, () => readPageHighlights(pageId!, fromCopy.query))
+  const highlights = useMemo(() => mine ?? copy ?? [], [mine, copy])
   const [reads, setReads] = useState(0)
   useEffect(() => {
     if (!pageId) return

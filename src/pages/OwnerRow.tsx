@@ -1,8 +1,9 @@
 import { IconExternalLink } from '@tabler/icons-react'
 import type { ForeignObject } from '@estiva-app/interop'
-import { Button, LinkedIcon, LinkKey, LinkPickers, linkStateFrom, thingKindOf, WithTooltip } from '@estiva-app/ui'
+import { Button, FieldLine, LinkedIcon, LinkKey, LinkPickers, linkStateFrom, thingKindOf, WithTooltip } from '@estiva-app/ui'
 import { useDirectory } from '../comments/people'
 import { useFileChoices } from '../document/linked'
+import { currentFile } from '../document/references'
 
 /** Where "Open in <app>" goes: the address comes from the app's manifest, so only a web address is opened, never a script. */
 export function openerOf(file: ForeignObject): string | undefined {
@@ -25,7 +26,9 @@ function ownerFieldOf(file: ForeignObject): string | undefined {
  */
 export function OwnerRow({ file: read }: { file: ForeignObject }) {
   // The page reads the file again when its change arrives on the tab's connection (`useLiveDocument`): the choice shows until then.
-  const { object, onAct } = useFileChoices(read)
+  // Shown from the copy on this device, the choice is held until the relay has answered (LEAFO-6).
+  const uri = `nostr:${read.naddr}`
+  const { object, note, onAct } = useFileChoices(read, undefined, read.naddr ? { of: uri, now: () => {}, current: () => currentFile(uri) } : undefined)
   const file = object ?? read
   const directory = useDirectory()
   // The card's own builder, so the row's pickers are the card's: its options, its owner list, its words when archived.
@@ -37,7 +40,8 @@ export function OwnerRow({ file: read }: { file: ForeignObject }) {
   const others = people.filter((slot) => slot !== owner)
   if (!linked?.status && people.length === 0) return null
   return (
-    // 16px between groups, as LinkPickers parts a status and a person drawn as words; boxed, its own 8px.
+    <>
+    {/* 16px between groups, as LinkPickers parts a status and a person drawn as words; boxed, its own 8px. */}
     <div className="flex min-h-6 flex-wrap items-center gap-4">
       {(linked?.status || owner) && <LinkPickers status={linked?.status} owner={owner && linked?.owner} ownerLabel={owner ? (linked?.ownerLabel ?? owner.label) : undefined} />}
       {others.map((slot) => (
@@ -52,6 +56,9 @@ export function OwnerRow({ file: read }: { file: ForeignObject }) {
         />
       ))}
     </div>
+    {/* Why a choice made before the relay answered was not sent, as under a card. */}
+    {note && <FieldLine tone="error">{note}</FieldLine>}
+    </>
   )
 }
 
