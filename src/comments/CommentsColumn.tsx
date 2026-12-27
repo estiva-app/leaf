@@ -1173,7 +1173,7 @@ export function CommentsColumn({
   onHoverAnchor,
   litThread = null,
 }: CommentsColumnProps) {
-  const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread, current } = useThreads(doc, { copyFirst: topic })
+  const { threads: readThreads, reactionsOmitted, reactionsCut, failed, readAt, reread, current } = useThreads(doc)
   // A page only a private team reads: its boxes warn of a mention of someone outside it (PRI-12).
   const readers = useBoxReaders(doc.folder)
   // Comments and replies drawn at once, before the relay answers: past the per-minute limit one waits up to a minute and

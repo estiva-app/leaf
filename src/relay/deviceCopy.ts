@@ -26,6 +26,7 @@ import {
   type SnapshotStorage,
 } from '@estiva-app/platform'
 import type { SignedEvent } from '@estiva-app/protocol'
+import { RELAY_URL } from '../config'
 import { forgetLinkMemory } from '../document/linkMemory'
 import { forgetSavedScreens } from '../lib/savedScreen'
 import { onRemoved } from './removed'
@@ -58,10 +59,21 @@ const copy = createDeviceCopy({
   },
   // For the page-open timing (`copyHeldAtOpen`).
   noteHeldAtOpen: true,
+  // A page opens on the text the relay last answered for it, and saves after the change that holds it (LEAFO-6).
+  answersOpens: true,
 })
 
 /** Keep a copy for this person on this relay, from now on; another person's copy on this device goes first. */
 export const openDeviceCopy = (relayUrl: string, pubkey: string): void => copy.open(relayUrl, pubkey)
+
+/** Whether what this device keeps is `pubkey`'s, before any of it is opened: a sign-out or another person takes the mark. */
+export function copyIsOf(pubkey: string | undefined): boolean {
+  try {
+    return !!pubkey && !!RELAY_URL && pageStorage()?.getItem(OWNER_KEY) === snapshotScope(RELAY_URL, pubkey)
+  } catch {
+    return false
+  }
+}
 
 /**
  * Whether the copy open now is this person's. Leaf makes a new reader when the person signed in changes under an open

@@ -25,6 +25,8 @@ import { ArtifactPage, artifactPage, artifactParts, type PageComment } from '../
 import { partsLine, placeOnPage } from '../document/artifactAnchor'
 import { FileKey, OpenIn, OwnerRow, openerOf } from './OwnerRow'
 import { useFileByAddress } from './useFileByAddress'
+import { WaitingLine } from './WaitingLine'
+import { isFromCopy } from '../document/references'
 import { useOwnerBlockLinker } from './usePathAddress'
 import { useNarrow } from '../frame/folds'
 import { OverviewPanel } from './OverviewPanel'
@@ -52,6 +54,7 @@ import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
 export function FilePage({
   file: listed,
   loading,
+  again = false,
   failed,
   folders,
   yours,
@@ -60,6 +63,8 @@ export function FilePage({
 }: {
   file: ForeignObject | null
   loading: boolean
+  /** `file` is the copy's on this device, the relay's read of it failed on the way, and it is made again. */
+  again?: boolean
   /** Its own read gave up, with why and how to read it again; absent while it reads and once it answered. */
   failed?: { reason: unknown; retry: () => void }
   /** The Folders the sidebar read: where Move may put a page. */
@@ -114,7 +119,7 @@ export function FilePage({
     // A highlight marked from a Leaf page opens on it, beside its words (HIGH-4).
     return file.kind === 30852 && file.address ? <HighlightOnItsPage key={file.address} address={file.address} fallback={shown} /> : shown
   }
-  return <DocumentView key={file.address ?? file.ref} opened={file} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} />
+  return <DocumentView key={file.address ?? file.ref} opened={file} again={again} comments={side.comments} overview={side.overview} folders={folders} yours={yours} onChanged={onChanged} onNewInside={onNewInside} />
 }
 
 /** A page with no text has nothing for a comment to point at. */
@@ -191,6 +196,26 @@ function useMinute(): number {
 }
 
 /**
+ * Waits for the relay's answer while `waiting`, or for the page to go: text saved from a page the copy drew is sent then,
+ * once, rather than refused on the way with the words left for the next save (LEAFO-6). Until then they are kept on the
+ * device (`keptText.ts`).
+ */
+function useOnceAnswered(waiting: boolean): () => Promise<void> {
+  const still = useRef(waiting)
+  const waits = useRef<(() => void)[]>([])
+  useEffect(() => {
+    const go = () => {
+      still.current = false
+      for (const one of waits.current.splice(0)) one()
+    }
+    still.current = waiting
+    if (!waiting) go()
+    return go
+  }, [waiting])
+  return useCallback(() => (still.current ? new Promise((go) => void waits.current.push(go)) : Promise.resolve()), [])
+}
+
+/**
  * A document, written in place: its title at the top and its text below,
  * each saved when you leave it, and someone else's save drawn as it arrives
  * (LEAF-3). Keyed by the document, so opening another one starts afresh and
@@ -198,6 +223,7 @@ function useMinute(): number {
  */
 function DocumentView({
   opened,
+  again,
   comments: commentsColumn,
   overview: overviewColumn,
   folders,
@@ -206,6 +232,7 @@ function DocumentView({
   onNewInside,
 }: {
   opened: ForeignObject
+  again: boolean
   /** Whether the comments column is shown, and its button. */
   comments: Shown
   /** Whether the Overview is shown in the comments' place, and its button. */
@@ -289,13 +316,21 @@ function DocumentView({
   // Another app's file: "Open" into that app, after the title in the bar.
   const opener = own ? undefined : openerOf(file)
   const body = file.slots[BODY_SLOT]
-  // The file as it was opened: a save made on the way out must not reach for state that is gone.
+  // The file as last read: a save made on the way out must not reach for state that is gone.
   const target = useRef(file)
+  useEffect(() => {
+    target.current = file
+  }, [file])
   const summaryEditor = useRef<InlineTextHandle>(null)
   // The text, and an Add for each person it names anew; someone who could not be added is told, and tried again on the next save.
   const unadded = useRef<string[]>([])
+  const onceAnswered = useOnceAnswered(isFromCopy(file))
   const commitText = useCallback(
     async (saved: FileText & { content: string }, editedFrom: FileText) => {
+      await onceAnswered()
+      // Archived or deleted while Leaf was closed: nothing is written, and the words stay on this device.
+      if (isArchived(target.current)) return 'Not saved. It was archived.'
+      if (target.current.deleted) return 'Not saved. It was deleted.'
       const result = await saveText(target.current, saved, editedFrom, unadded.current)
       // Not saved: what asks, or why, said under the text ("Server busy. Try again in a moment.", Miky, 8 Dec).
       if (!result.ok) return result.asks ?? result.reason
@@ -306,7 +341,7 @@ function DocumentView({
       }
       return true
     },
-    [showToast],
+    [showToast, onceAnswered],
   )
   // The title now, for a toast after the page is gone.
   const named = useRef(title)
@@ -573,6 +608,8 @@ function DocumentView({
   return (
     <div className="flex min-h-0 flex-1 [contain:size]">
       <div className="flex min-w-0 flex-1 flex-col">
+        {/* Over the copy's page, as an initiative's and Home say it, until the relay has answered. */}
+        <WaitingLine loading={isFromCopy(file)} again={again && isFromCopy(file)} />
         <Panel title={title} header={header} bodyRef={docBody} bodyClassName="px-12 pt-10 pb-24">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
             {missing && (

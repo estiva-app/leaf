@@ -31,7 +31,8 @@ const NAMING = new Set(['#d', 'kinds', 'authors', 'limit', 'fields', 'text'])
  */
 async function namedHeld(filter: Record<string, unknown>, partly = false): Promise<SignedEvent[] | null> {
   const names = filter['#d']
-  if (!Array.isArray(names) || !Object.keys(filter).every((key) => NAMING.has(key))) return null
+  // A file's text is never pieced together from what is held of it: only the relay's own answer to that read has it.
+  if (filter.text || !Array.isArray(names) || !Object.keys(filter).every((key) => NAMING.has(key))) return null
   const { kinds, authors } = filter
   const held = await eventsHeld([{ kinds, '#d': names, ...(authors ? { authors } : {}) }])
   const found = new Set(held.map((event) => event.tags.find((tag) => tag[0] === 'd')?.[1]))

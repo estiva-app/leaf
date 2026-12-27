@@ -1,6 +1,6 @@
 import { KIND } from '@estiva-app/protocol'
 import { browserOnlineSource, createLiveClientHolder, type LiveClient } from '@estiva-app/platform'
-import { currentToken } from '../auth/estivaId'
+import { currentToken, heldToken, renew } from '../auth/estivaId'
 import { signOnDevice } from '../auth/deviceKeys'
 import { ID_CONFIG, RELAY_URL } from '../config'
 
@@ -41,14 +41,16 @@ export function relayClient(): LiveClient | null {
     relayUrl: RELAY_URL,
     // Read on every connect, never kept: a token kept from the first connect
     // outlives a silent renewal as a dead one, and the next reconnect fails.
+    // While a renewal is out the held one names the person, and the signature waits for the new one: a page opened from
+    // the copy connects as soon as it can (LEAFO-6).
     getCredential: () => {
-      const token = currentToken()
+      const token = heldToken()
       return token ? { accessToken: token.accessToken, pubkey: token.pubkey } : null
     },
     // The socket's sign-in, signed on the person's device, else by Estiva ID's
     // `/sign` (PEEKS-7). `expectedPubkey` is a check, not a request: an event
     // authored by anybody else is refused either way. Always pass it.
-    sign: (unsigned, token, expectedPubkey) => signOnDevice(unsigned, token, expectedPubkey),
+    sign: async (unsigned, token, expectedPubkey) => signOnDevice(unsigned, currentToken() ? token : ((await renew()) ?? token), expectedPubkey),
     online: typeof window === 'undefined' ? undefined : browserOnlineSource(window),
     // Names this app in the relay's own logs.
     subscriptionPrefix: 'leaf-',

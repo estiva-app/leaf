@@ -63,6 +63,11 @@ export function isFromCopy(file: ForeignObject): boolean {
   return copies.has(file)
 }
 
+/** Mark `file` as the copy's: a pick made on it is held until the relay's answer. */
+export function noteFromCopy(file: ForeignObject): void {
+  copies.add(file)
+}
+
 /** Read each file from the copy, once per tab and each on its own, so one the copy lacks does not cost the others. */
 function readKept(uris: readonly string[]): void {
   for (const uri of uris) {

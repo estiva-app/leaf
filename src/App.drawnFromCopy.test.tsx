@@ -1,13 +1,13 @@
 /**
- * Leaf opened again on a device it was open on before (LEAFO-5): Home, the sidebar and an initiative's page are drawn
- * from the copy before the relay has said anything, stay while it cannot be reached, and go when it refuses. The whole
+ * Leaf opened again on a device it was open on before (LEAFO-5): Home, the sidebar, an initiative's page and a document,
+ * which can be typed in at once (LEAFO-6), are drawn from the copy before the relay has said anything, stay while it cannot be reached, and go when it refuses. The whole
  * app runs, over a device whose storage outlives each tab; only the relay's answers and the signer are played.
  */
 import { planListInTopic } from '@estiva-app/interop'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { memorySnapshotStorage } from '@estiva-app/platform'
 import { KIND, buildDocument, type SignedEvent, type UnsignedEvent } from '@estiva-app/protocol'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { buildManifest } from './manifest'
 import { withAddedApps } from './test/addedApps'
 import { relayAnswer, timesAnswer } from './test/listRead'
@@ -19,9 +19,10 @@ vi.mock('./config', async (importOriginal) => ({
   ID_CONFIG: { base: 'https://id.estiva.app', clientId: 'estiva-leaf' },
   RELAY_URL: 'https://estiva.estiva.app',
 }))
+const signed = vi.hoisted(() => ({ count: 0 }))
 vi.mock('./auth/deviceKeys', () => ({
   bindLegacySign: () => {},
-  signOnDevice: async (event: UnsignedEvent, _token: string, pubkey: string) => ({ ...event, pubkey, id: 'e'.repeat(64), sig: 's'.repeat(128) }),
+  signOnDevice: async (event: UnsignedEvent, _token: string, pubkey: string) => ({ ...event, pubkey, id: (++signed.count).toString(16).padStart(64, 'e'), sig: 's'.repeat(128) }),
   decryptOnDevice: async (ciphertext: string) => ciphertext,
   encryptOnDevice: async (plaintext: string) => plaintext,
 }))
@@ -37,6 +38,7 @@ const TOPIC = `30840:${ME}:${TOPIC_D}`
 const NOW = Math.floor(Date.now() / 1000)
 const HOUR = 3600
 
+const tagOf = (event: Pick<SignedEvent, 'tags'>, name: string) => event.tags.find((t) => t[0] === name)?.[1]
 let next = 0
 let events: SignedEvent[] = []
 const add = (event: Partial<UnsignedEvent> & { kind: number }) => {
@@ -56,14 +58,27 @@ let held: Promise<void> | undefined
 let busyWith: (filter: Record<string, unknown>) => boolean
 let disk: ReturnType<typeof memorySnapshotStorage>
 
+/** The changes this person's Leaf sent, each as the relay got it. */
+let sent: SignedEvent[] = []
+function kept(event: SignedEvent): { accepted: boolean; message: string } {
+  if (event.kind !== 1851) return { accepted: true, message: '' }
+  sent.push(event)
+  const [file, field, prev] = ['a', 'field', 'prev'].map((name) => tagOf(event, name))
+  const root = events.find((e) => e.kind >= 30000 && `${e.kind}:${e.pubkey}:${tagOf(e, 'd')}` === file)
+  const current = events.filter((e) => e.kind === 1851 && tagOf(e, 'a') === file && tagOf(e, 'field') === field).at(-1) ?? root
+  if (prev && prev !== current?.id) return { accepted: false, message: `conflict: ${field} follows ${current?.id}` }
+  events.push(event)
+  return { accepted: true, message: '' }
+}
+
 function respond(init?: RequestInit): Promise<Response> {
   if (relay === 'silent') return held ? held.then(() => respond(init)) : new Promise(() => {})
   if (relay === 'busy') return Promise.resolve(new Response(JSON.stringify({ error: 'rate-limited: slow down' }), { status: 429, headers: { 'retry-after': '5' } }))
   if (relay === 'refuses') return Promise.resolve(new Response(JSON.stringify({ error: 'relay_membership_required' }), { status: 403 }))
   if (init?.method === 'GET' || !init?.body) return Promise.resolve(new Response(JSON.stringify({ file_list: { fields: ['newest', 'times'] } })))
   const filters = JSON.parse(init.body as string) as Record<string, unknown>[]
-  // Not a read: the read state Leaf keeps, which nothing here looks at.
-  if (!Array.isArray(filters)) return Promise.resolve(new Response(JSON.stringify({ accepted: true, message: '' })))
+  // Not a read: a change, kept in order as the relay keeps each field (SPEC §6.2), or the read state Leaf keeps.
+  if (!Array.isArray(filters)) return Promise.resolve(new Response(JSON.stringify(kept(filters))))
   if (filters.some(busyWith)) return Promise.resolve(new Response(JSON.stringify({ error: 'busy' }), { status: 503 }))
   return Promise.resolve(new Response(JSON.stringify(filters.every((f) => f.fields === 'times') ? { times: timesAnswer(events, filters) } : { events: relayAnswer(events, filters) })))
 }
@@ -101,6 +116,7 @@ beforeEach(() => {
   localStorage.clear()
   disk = memorySnapshotStorage()
   events = []
+  sent = []
   next = 0
   held = undefined
   busyWith = () => false
@@ -354,4 +370,196 @@ it('a screen never opened on this device waits for the relay as before', async (
   await wait(3000)
   expect(screen.queryByText('Launch plan')).toBeNull()
   expect(screen.queryByText('Nothing here yet.')).toBeNull()
+})
+
+/* jsdom implements neither `getClientRects` nor `getBoundingClientRect` on text nodes, and ProseMirror calls them on every change. */
+beforeAll(() => {
+  Element.prototype.scrollIntoView = () => {}
+  const rects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} }) as unknown as DOMRectList
+  const empty = () => ({ top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+  for (const proto of [Element.prototype, Range.prototype] as { getClientRects?: unknown; getBoundingClientRect?: unknown }[]) {
+    proto.getClientRects = rects
+    proto.getBoundingClientRect = empty
+  }
+})
+
+const PLAN_PAGE = `${KIND.DOCUMENT}:${ME}:${PLAN}`
+const textOf = (blocks: Record<string, string>) =>
+  JSON.stringify({ type: 'doc', content: Object.entries(blocks).map(([id, text]) => ({ type: 'paragraph', id, content: [{ type: 'text', text }] })) })
+/** The plan's text saved by `pubkey`, after the text it was before. */
+const saveText = (blocks: Record<string, string>, pubkey = THEM) => {
+  const before = events.filter((e) => e.kind === 1851 && tagOf(e, 'a') === PLAN_PAGE && tagOf(e, 'field') === 'description').at(-1) ?? events.find((e) => tagOf(e, 'd') === PLAN)!
+  return add({ kind: 1851, pubkey, created_at: NOW - 30, tags: [['a', PLAN_PAGE], ['O', PLAN], ['field', 'description'], ['value', textOf(blocks)], ['content-format', 'estiva-blocks-1'], ['h', TEAM], ['prev', before.id]] })
+}
+const FIRST = { b1: 'We ship on Friday.', b2: 'Prices stay.' }
+const DOC = `/document/${PLAN}`
+
+type EditorBox = HTMLElement & { editor: { isInitialized: boolean; isEditable: boolean; state: { doc: { descendants: (each: (node: { isText: boolean; text?: string }, pos: number) => void) => void } }; chain: () => { insertContentAt: (pos: number, text: string) => { run: () => boolean } } } }
+/** The document's text, once it can be typed in. */
+async function documentBox(): Promise<EditorBox> {
+  const box = (await screen.findByRole('textbox', { name: 'Document' }, { timeout: 4000 })) as EditorBox
+  await waitFor(() => expect(box.editor?.isInitialized && box.editor.isEditable).toBe(true))
+  return box
+}
+/** Type `words` at the end of the line that reads `line`, the caret left in it. jsdom cannot type: it goes in through the editor. */
+function typeAfter(box: EditorBox, line: string, words: string) {
+  act(() => box.focus())
+  let end = -1
+  box.editor.state.doc.descendants((node, pos) => {
+    if (node.isText && node.text === line) end = pos + line.length
+  })
+  expect(end).toBeGreaterThan(0)
+  act(() => void box.editor.chain().insertContentAt(end, words).run())
+}
+const leave = (box: EditorBox) => act(() => box.blur())
+/** The plan's text as the relay holds it. */
+const savedText = () => tagOf(events.filter((e) => e.kind === 1851 && tagOf(e, 'a') === PLAN_PAGE && tagOf(e, 'field') === 'description').at(-1)!, 'value')!
+const textsSent = () => sent.filter((e) => tagOf(e, 'field') === 'description')
+/** The relay, silent since the page was opened, answers from here on. */
+const silentUntil = () => {
+  let answer!: () => void
+  relay = 'silent'
+  held = new Promise((resolve) => (answer = resolve))
+  return async () => {
+    relay = 'answers'
+    answer()
+    await wait(2000)
+  }
+}
+
+it('a document opened before can be typed in before the relay has answered, and its save keeps what somebody else changed meanwhile', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  saveText({ ...FIRST, b1: 'We ship on Monday.' })
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  expect(box.textContent).toContain('We ship on Friday.')
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  await answer()
+  expect(box.textContent).toContain('Prices stay. Until June.')
+  leave(box)
+  await waitFor(() => expect(savedText()).toContain('Until June.'))
+  expect(savedText()).toContain('We ship on Monday.')
+  await waitFor(() => expect(box.textContent).toContain('We ship on Monday.'))
+  expect(box.isConnected).toBe(true)
+})
+
+it('words typed in a block somebody else changed meanwhile are not saved over theirs: both are on the page, to choose from', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  const theirs = saveText({ ...FIRST, b2: 'Prices go up.' })
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  await answer()
+  leave(box)
+  await waitFor(() => expect(main().getAllByRole('button', { name: 'Use mine' }).length).toBeGreaterThan(0))
+  expect(main().getByText('Prices go up.')).toBeTruthy()
+  expect(main().getAllByText('Prices stay. Until June.').length).toBeGreaterThan(0)
+  expect(savedText()).toBe(tagOf(theirs, 'value'))
+})
+
+it('a document stays, with the words typed in it, while the relay cannot be reached, and they are saved once it answers', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  relay = 'busy'
+  await open(DOC)
+  const box = await documentBox()
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  leave(box)
+  await minutes(3)
+  expect(box.isConnected).toBe(true)
+  expect(box.textContent).toContain('Until June.')
+  expect(main().getAllByText(/Wait a moment/).length).toBeGreaterThan(0)
+  relay = 'answers'
+  await minutes(2)
+  expect(main().queryByText(/Wait a moment/)).toBeNull()
+  await waitFor(() => expect(savedText()).toContain('Until June.'))
+  expect(textsSent()).toHaveLength(1)
+})
+
+it('a document the person can no longer open goes once the relay has said so', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  events = events.filter((e) => tagOf(e, 'd') !== PLAN && tagOf(e, 'a') !== PLAN_PAGE)
+  const answer = silentUntil()
+  await open(DOC)
+  await documentBox()
+  await answer()
+  await wait(3000)
+  await waitFor(() => expect(screen.queryByText('Prices stay.')).toBeNull())
+  expect(screen.queryByRole('textbox', { name: 'Document' })).toBeNull()
+})
+
+it('a document this browser never opened waits for the relay, though its row is in the copy', async () => {
+  saveText(FIRST, ME)
+  await openedBefore('/', 'Launch plan')
+  const answer = silentUntil()
+  await open(DOC)
+  await wait(3000)
+  expect(screen.queryByRole('textbox', { name: 'Document' })).toBeNull()
+  expect(screen.queryByText('Prices stay.')).toBeNull()
+  await answer()
+  expect((await documentBox()).textContent).toContain('Prices stay.')
+})
+
+it("a document's comments and signals are beside its text before the relay has answered", async () => {
+  saveText(FIRST, ME)
+  add({ kind: 1111, pubkey: THEM, content: 'Is Friday still right?', tags: [['A', PLAN_PAGE], ['K', String(KIND.DOCUMENT)], ['P', ME], ['O', PLAN], ['a', PLAN_PAGE], ['k', String(KIND.DOCUMENT)], ['p', ME], ['h', TEAM]] })
+  await openedBefore(DOC, 'Is Friday still right?')
+  silentUntil()
+  await open(DOC)
+  await documentBox()
+  await waitFor(() => expect(screen.getByText('Is Friday still right?')).toBeTruthy())
+})
+
+it('words saved just before Leaf was closed are in the document when it opens again, the relay still silent', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  const box = await documentBox()
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  // The save lands and nothing is read after it.
+  busyWith = () => true
+  leave(box)
+  await waitFor(() => expect(savedText()).toContain('Until June.'))
+  await wait(5000)
+  silentUntil()
+  await open(DOC)
+  expect((await documentBox()).textContent).toContain('Prices stay. Until June.')
+})
+
+it("an answer asked before a save never puts the text from before it back on the page", async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  const before = events.slice()
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  leave(box)
+  await answer()
+  await waitFor(() => expect(savedText()).toContain('Until June.'))
+  await wait(5000)
+  expect(before.length).toBeLessThan(events.length)
+  expect(box.textContent).toContain('Until June.')
+})
+
+it('words typed in a document archived meanwhile are not saved, and stay on this device', async () => {
+  saveText(FIRST, ME)
+  await openedBefore(DOC, 'Prices stay.')
+  add({ kind: 1851, pubkey: THEM, created_at: NOW - 20, tags: [['a', PLAN_PAGE], ['O', PLAN], ['field', 'archived'], ['value', 'true'], ['h', TEAM]] })
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  // As `main.tsx` says whose words this tab keeps.
+  ;(await import('./auth/heldTyping')).holdTypingFor(ME)
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  leave(box)
+  await answer()
+  await waitFor(() => expect(main().getAllByText(/archived/i).length).toBeGreaterThan(0))
+  await wait(3000)
+  expect(textsSent()).toEqual([])
+  expect(Object.values(localStorage).some((value) => value.includes('Until June.'))).toBe(true)
 })
