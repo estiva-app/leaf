@@ -32,6 +32,7 @@ import { savedScreen } from '../lib/savedScreen'
 import { caughtUpLater } from './caughtUpLater'
 import { relayClient } from './client'
 import { caughtUpAt, copyIsOpen, copyToCatchUp, keepRelayAnswer } from './deviceCopy'
+import { teamsLost } from './lostTeams'
 import { relayInfo } from './relayInfo'
 import { timesCopy } from './timesCopy'
 
@@ -94,7 +95,8 @@ const reads = createCopyReads({
   speaksNip77,
   // Its pages left the copy: what else this device drew of them goes too.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
-  lostTeams: () => {
+  lostTeams: (teams) => {
+    teamsLost(teams)
     savedScreen.clear()
     forgetLinkMemory()
     timesCopy.clear()

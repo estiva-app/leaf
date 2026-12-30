@@ -64,6 +64,9 @@ vi.mock('./client', () => ({
   }),
 }))
 
+// Loaded once here, outside any test's five seconds: on a busy machine that alone took longer.
+await Promise.all([import('./deviceCopy'), import('./bridge'), import('./caughtUpLater')])
+
 let ids = 0
 const event = (kind: number, tags: string[][], created_at: number, content = '', pubkey = ME): SignedEvent => ({
   id: (++ids).toString(16).padStart(64, '0'), kind, pubkey, created_at, tags, content, sig: '0'.repeat(128),

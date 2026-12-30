@@ -5,6 +5,7 @@ import { noteListedTeams, savedScreen } from '../lib/savedScreen'
 import { viewerPubkey } from '../relay/bridge'
 import { copied, fromCopy, pageDrawn, useCopied } from '../relay/copyReads'
 import { isFileKind } from '../relay/fileReads'
+import { useLostTeams } from '../relay/lostTeams'
 import { useRemoved } from '../relay/removed'
 import { markRowOnly } from '../relay/rowOnly'
 import { readTeamsRosters, type TeamsRosters } from './teamsYouAreIn'
@@ -70,21 +71,23 @@ export type StillRead = (team: string | undefined) => boolean
 
 /**
  * What of the copy may still be drawn, by the relay's answers so far: all of it until the relay has listed the teams,
- * then only what is in a team it listed and did not refuse. Nothing once it refused the listing or this person was
- * removed from the workspace. A read that failed on the way says nothing of who may read, and takes nothing away.
+ * then only what is in a team it listed and did not refuse; and never what is in a team whose roster no longer names
+ * this person (LEAFO-7). Nothing once it refused the listing or this person was removed from the workspace. A read that
+ * failed on the way says nothing of who may read, and takes nothing away.
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
  */
 export function useStillRead({ folders, failed, retrying }: Pick<Workspace, 'folders' | 'failed' | 'retrying'>): StillRead {
   const removed = useRemoved()
   const refused = removed || (failed && !retrying)
-  return useMemo(() => (refused ? () => false : readTeamsOf(folders)), [folders, refused])
+  const lost = useLostTeams()
+  return useMemo(() => (refused ? () => false : readTeamsOf(folders, lost)), [folders, refused, lost])
 }
 
-function readTeamsOf(folders: WorkspaceFolder[] | null): StillRead {
-  if (!folders) return () => true
-  const read = teamsRead(folders)
-  return (team) => team === undefined || read.has(team)
+function readTeamsOf(folders: WorkspaceFolder[] | null, lost: ReadonlySet<string>): StillRead {
+  // The first listing can still name a lost team: added back meanwhile, the relay's own rows are drawn, not these.
+  const read = folders && teamsRead(folders)
+  return (team) => team === undefined || (!lost.has(team) && (!read || read.has(team)))
 }
 
 /** The teams the relay listed and did not refuse, each with its front. */
