@@ -1,8 +1,7 @@
 import { DOCUMENT_TYPE, FILE_KINDS, ISSUE_TYPE, PROJECT_TYPE, addressToPointer, relayFileReadsOf, type RelayFileReads } from '@estiva-app/protocol'
 import { openFile, type QueryFn, type TimesFn } from '@estiva-app/interop'
-import { waitingOn } from '@estiva-app/platform'
-import { RELAY_URL } from '../config'
 import { queryTimes } from './bridge'
+import { relayInfo } from './relayInfo'
 
 /**
  * How Leaf reads and writes files: one way, every file of every type kept in order by the relay (SPEC §6.13, ALL-8).
@@ -51,20 +50,6 @@ export async function currentPrev(query: QueryFn, address: string, field: string
   }
   const opened = await openFile(query, { kind: pointer.kind, pubkey: pointer.pubkey, d: pointer.identifier }, { text: false }).catch(() => undefined)
   return opened ? (opened.fields[field]?.id ?? opened.root.id) : undefined
-}
-
-/** The relay's NIP-11 document, which needs no sign-in; `null` in a build with no relay. */
-async function relayInfo(): Promise<unknown> {
-  if (!RELAY_URL) return null
-  // A wait on the relay in the page-open timing, until its answer is read.
-  const waited = waitingOn('relay')
-  try {
-    const res = await fetch(RELAY_URL, { headers: { accept: 'application/nostr+json' } })
-    if (!res.ok) throw new Error(`relay information failed: ${res.status}`)
-    return await res.json()
-  } finally {
-    waited()
-  }
 }
 
 let held: Promise<RelayFileReads | undefined> | undefined

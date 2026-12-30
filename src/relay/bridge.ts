@@ -7,6 +7,7 @@ import { bindLegacySign, signOnDevice } from '../auth/deviceKeys'
 import { ID_CONFIG, RELAY_URL } from '../config'
 import { heardRefusal } from '../lib/failureReports'
 import { heardFailure } from '../lib/heardFailures'
+import { catchUpFromCopy, noteAnswered } from './catchUp'
 import { keepRelayAnswer, keepWholeList, noteAsked, openDeviceCopy } from './deviceCopy'
 import { answeredAgain, heardAnswer, heardBusy, heardNoAnswer, waiting } from './readsWaiting'
 import { heardMember, heardReadRefused } from './removed'
@@ -51,7 +52,13 @@ function bridge(): Held | null {
   const relay = answering(new ListReadRelay(url, signer, { onRefused: heardRefusal, mergeReadsMs: MERGE_READS_MS, fetch: hearingBusy, ...WRITE_WAIT }))
   openDeviceCopy(url, pubkey)
   relay.onAsked = (filters) => noteAsked(url, pubkey, filters)
-  relay.onAnswer = (filters, events, askedAt) => keepRelayAnswer(url, pubkey, filters, events, askedAt)
+  relay.onAnswer = (filters, events, askedAt) => {
+    keepRelayAnswer(url, pubkey, filters, events, askedAt)
+    // A page of a longer list is not a whole answer.
+    noteAnswered(url, pubkey, filters.filter((filter) => filter.until === undefined))
+  }
+  // A question the copy holds is asked only for what is newer, or compared, instead of downloaded again (LEAFO-7).
+  relay.catchUp = (filters, plain) => catchUpFromCopy(url, filters, plain)
   relay.onWhole = (filter, events, askedAt) => keepWholeList(url, pubkey, filter, events, askedAt)
   // The same reads, kept nowhere: what is newer than a kept times answer, which only that answer's rows hold.
   const unkept = answering(new ListReadRelay(url, signer, { onRefused: heardRefusal, fetch: hearingBusy, ...WRITE_WAIT }))

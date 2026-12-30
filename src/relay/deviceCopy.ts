@@ -23,6 +23,7 @@ import {
   memorySnapshotStorage,
   snapshotScope,
   type DeviceCopyPageRead,
+  type EventSnapshot,
   type IdbFactoryLike,
   type SnapshotStorage,
 } from '@estiva-app/platform'
@@ -47,14 +48,16 @@ const pageStorage = () => (typeof localStorage === 'undefined' ? null : localSto
 const page = globalThis as { [name: string]: unknown }
 const dropPageRead = (): void => void delete page[PAGE_READ]
 
+/** When each question last had a whole answer: a reopen asks it only what is newer (`catchUp.ts`). Goes with the copy. */
+export const caughtUpAt = createCaughtUpAt({ storageKey: 'leaf.caughtUpAt', storage: pageStorage })
+
 const copy = createDeviceCopy({
   storage: (): SnapshotStorage =>
     typeof indexedDB === 'undefined' ? memorySnapshotStorage() : indexedDbSnapshotStorage(indexedDB as unknown as IdbFactoryLike, DATABASE),
   ownerStorage: pageStorage,
   ownerKey: OWNER_KEY,
   version: DEVICE_COPY_VERSION,
-  // When each question last had a whole answer: nothing notes one until a reopen catches up (LEAFO-7).
-  caughtUpAt: createCaughtUpAt({ storageKey: 'leaf.caughtUpAt', storage: pageStorage }),
+  caughtUpAt,
   // What this device remembers of the links it drew, and when each file changed, belongs to the same person.
   forget: ({ signOut }) => {
     forgetLinkMemory()
@@ -114,6 +117,13 @@ export const keepPlaintext = (ciphertext: string, plaintext: string): void => co
 
 /** What the copy holds for these filters, or `null` when it never saw the relay answer them, or nobody is signed in. */
 export const readFromCopy = (filters: Record<string, unknown>[]): Promise<SignedEvent[] | null> => copy.read(filters)
+
+/** The copy a reopen catches up from, once it has loaded: `null` on the open that first fills it, or when it is not this person's. */
+export const copyToCatchUp = (relayUrl: string, pubkey: string, options?: { firstOpen?: boolean }): Promise<EventSnapshot | null> =>
+  copy.toCatchUp(relayUrl, pubkey, options)
+
+/** Whether this is still the copy open now: an answer that lands after a sign-out is never kept. */
+export const copyIsOpen = (held: EventSnapshot): boolean => copy.isOpen(held)
 
 /** Every event the copy holds that these filters match, whether or not it saw the relay answer them; `null` when it is not this person's. */
 export async function heldInCopy(relayUrl: string, pubkey: string, filters: Record<string, unknown>[]): Promise<SignedEvent[] | null> {

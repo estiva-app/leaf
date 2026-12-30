@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createReadAgain, keepsWhatWasRead } from '../relay/readAgain'
 import { isDocument } from './tree'
 import { loadQuery, readChildren, readFolder, readFolders } from './workspace'
+import { subscribeCaughtUpLater } from '../relay/caughtUpLater'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
 
 /**
@@ -138,6 +139,9 @@ export function useWorkspace(): Workspace {
   useEffect(() => {
     retry.current = { readInto: (folder) => void readInto(folder), reload: () => void reload() }
   }, [readInto, reload])
+
+  // The comparison after a reopen found a file deleted or changed that the quick answer could not say (LEAFO-7).
+  useEffect(() => subscribeCaughtUpLater(() => retry.current.reload()), [])
 
   /** Read one Folder again — the one a new document went in — leaving the rest as read. */
   const reloadFolder = useCallback(
