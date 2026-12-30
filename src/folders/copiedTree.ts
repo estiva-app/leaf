@@ -1,10 +1,11 @@
-import { createLoadQuery, isArchived, listFolders, resolveFolderContents, resolveForeignRoots, topLevelFolders, type ForeignObject } from '@estiva-app/interop'
+import { createLoadQuery, isArchived, listFolders, resolveFolderContents, resolveForeignRoots, topLevelFolders, type ForeignObject, type QueryFn } from '@estiva-app/interop'
 import { useEffect, useMemo, useRef } from 'react'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
 import { noteListedTeams, savedScreen } from '../lib/savedScreen'
 import { viewerPubkey } from '../relay/bridge'
-import { copied, fromCopy, pageDrawn, useCopied } from '../relay/copyReads'
+import { copied, fromCopy, pageDrawn, timesHeld, useCopied } from '../relay/copyReads'
 import { isFileKind } from '../relay/fileReads'
+import { useOutOfTeams } from '../relay/lostTeams'
 import { useRemoved } from '../relay/removed'
 import { markRowOnly } from '../relay/rowOnly'
 import { readTeamsRosters, type TeamsRosters } from './teamsYouAreIn'
@@ -27,13 +28,20 @@ function noted(files: readonly ForeignObject[]): void {
 }
 
 /**
+ * The copy's answers for the tree. A page filed under one that is gone asks when that one last changed, and this device
+ * keeps only so many of those answers: one it lost must not cost the whole team its rows (LEAFO-7). The page is drawn
+ * as if it had no parent until the relay answers.
+ */
+const keptQuery: QueryFn = Object.assign((filters: Parameters<QueryFn>[0]) => fromCopy.query(filters), { times: timesHeld })
+
+/**
  * The tree read from the copy, once per page load: the same interop calls as the relay's (`workspace.ts`), answered by
  * the copy. A team whose files the copy cannot give has `contents: null`, as one still being read. Every file of every
  * team is a lot of work, so the page a person opened is drawn first.
  */
 export const copiedTree = copied(async (): Promise<CopiedTree> => {
   await pageDrawn()
-  const read = createLoadQuery(fromCopy.query)
+  const read = createLoadQuery(keptQuery)
   const every = await listFolders(read)
   // Which teams are private, before anything draws a link into one (PRI-5).
   rememberPrivateTeams(every)
@@ -54,7 +62,7 @@ export const copiedTree = copied(async (): Promise<CopiedTree> => {
   const [children, rosters] = await Promise.all([
     Promise.all(
       parents.map(async (parent) => {
-        const [file] = await resolveForeignRoots([parent.address!], fromCopy.query, fromCopy.manifests, { children: true }).catch(() => [])
+        const [file] = await resolveForeignRoots([parent.address!], keptQuery, fromCopy.manifests, { children: true }).catch(() => [])
         if (!file) return []
         noted(file.children ?? [])
         return [[parent.ref, file.children ?? []] as const]
@@ -70,21 +78,23 @@ export type StillRead = (team: string | undefined) => boolean
 
 /**
  * What of the copy may still be drawn, by the relay's answers so far: all of it until the relay has listed the teams,
- * then only what is in a team it listed and did not refuse. Nothing once it refused the listing or this person was
- * removed from the workspace. A read that failed on the way says nothing of who may read, and takes nothing away.
+ * then only what is in a team it listed and did not refuse; and never what is in a team whose roster no longer names
+ * this person (LEAFO-7). Nothing once it refused the listing or this person was removed from the workspace. A read that
+ * failed on the way says nothing of who may read, and takes nothing away.
  *
  * why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
  */
 export function useStillRead({ folders, failed, retrying }: Pick<Workspace, 'folders' | 'failed' | 'retrying'>): StillRead {
   const removed = useRemoved()
   const refused = removed || (failed && !retrying)
-  return useMemo(() => (refused ? () => false : readTeamsOf(folders)), [folders, refused])
+  const lost = useOutOfTeams()
+  return useMemo(() => (refused ? () => false : readTeamsOf(folders, lost)), [folders, refused, lost])
 }
 
-function readTeamsOf(folders: WorkspaceFolder[] | null): StillRead {
-  if (!folders) return () => true
-  const read = teamsRead(folders)
-  return (team) => team === undefined || read.has(team)
+function readTeamsOf(folders: WorkspaceFolder[] | null, lost: ReadonlySet<string>): StillRead {
+  // The first listing can still name a lost team: added back meanwhile, the relay's own rows are drawn, not these.
+  const read = folders && teamsRead(folders)
+  return (team) => team === undefined || (!lost.has(team) && (!read || read.has(team)))
 }
 
 /** The teams the relay listed and did not refuse, each with its front. */

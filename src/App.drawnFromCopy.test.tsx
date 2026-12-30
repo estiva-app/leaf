@@ -187,6 +187,18 @@ it('Home and the sidebar still show their rows when this device lost track of wh
   await waitFor(() => expect(screen.getByText('Website relaunch')).toBeTruthy())
 })
 
+it('a team’s pages show in the sidebar before the relay has answered when a page is filed under one that is gone and this device knows nothing of', async () => {
+  add({ kind: 1851, tags: [['a', `${KIND.DOCUMENT}:${ME}:${PRICES}`], ['O', PRICES], ['field', 'parent'], ['value', `${KIND.DOCUMENT}:${ME}:7f0a3c52-1d6e-4b8f-9c21-5e8d4a6b9f03`], ['h', OTHER]] })
+  await openedBefore('/', 'Price list')
+  localStorage.removeItem('leaf.timesCopy')
+  relay = 'silent'
+  await open('/')
+  const sidebar = () => within(screen.getByRole('navigation'))
+  const team = await waitFor(() => sidebar().getByRole('button', { name: 'Sales' }))
+  if (!sidebar().queryByText('Price list')) act(() => team.click())
+  await waitFor(() => expect(sidebar().getByText('Price list')).toBeTruthy())
+})
+
 it('a page renamed while Leaf was closed takes its new name once the relay has answered, without a reload', async () => {
   await openedBefore('/', 'Launch plan')
   rename(PLAN, 'Launch plan, final')

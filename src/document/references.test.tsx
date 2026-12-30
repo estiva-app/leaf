@@ -4,12 +4,12 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /* The relay's answers, one per read: a read that throws is a dropped connection. */
-const reads = vi.hoisted(() => ({ answers: [] as ((options?: { archivedWith?: boolean }) => Promise<Record<string, unknown>>)[] }))
+const reads = vi.hoisted(() => ({ answers: [] as ((options?: { archivedWith?: boolean }) => Promise<Record<string, unknown>>)[], copy: {} as Record<string, unknown> }))
 vi.mock('@estiva-app/interop', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@estiva-app/interop')>()),
-  // The copy on this device holds none of these files.
+  // The copy on this device holds only the files a test puts in `reads.copy`.
   resolveForeignObjects: (...args: unknown[]) =>
-    (args[1] as { copy?: true }).copy ? Promise.resolve({}) : reads.answers.shift()!(args[4] as { archivedWith?: boolean } | undefined),
+    (args[1] as { copy?: true }).copy ? Promise.resolve(reads.copy) : reads.answers.shift()!(args[4] as { archivedWith?: boolean } | undefined),
 }))
 vi.mock('../relay/copyReads', async (importOriginal) => {
   const real = await importOriginal<typeof import('../relay/copyReads')>()
@@ -18,11 +18,14 @@ vi.mock('../relay/copyReads', async (importOriginal) => {
 vi.mock('../relay/bridge', () => ({ query: vi.fn(async () => []), publish: vi.fn(), viewerPubkey: () => 'c4'.repeat(32) }))
 
 import { CommentCard } from '../comments/CommentCard'
+import { outOfTeams } from '../relay/lostTeams'
 import { PageLink } from './PageLink'
 import { ReferencesProvider, useReferences } from './references'
 
 afterEach(() => {
   cleanup()
+  reads.copy = {}
+  outOfTeams([])
   vi.useRealTimers()
 })
 
@@ -66,6 +69,17 @@ describe('a link drawn as a row', () => {
     expect(screen.getByText('Fix the login')).toBeTruthy()
     expect(reads.answers).toHaveLength(0)
   })
+})
+
+it('a link to a lost team’s page stops drawing the kept title as soon as the roster is known, its own read still out', async () => {
+  const uri = 'nostr:naddr1lostteam'
+  reads.copy = { [uri]: file({ kind: 30842, scopedTo: 'lost-team', slots: { title: { value: 'Salaries' } } as ForeignObject['slots'] }) }
+  reads.answers.push(() => new Promise(() => {}))
+  render(<Row uri={uri} />)
+  await act(async () => {})
+  expect(screen.getByText('Salaries')).toBeTruthy()
+  act(() => outOfTeams(['lost-team']))
+  expect(screen.queryByText('Salaries')).toBeNull()
 })
 
 describe('a link’s card under a comment', () => {
