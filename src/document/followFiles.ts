@@ -107,6 +107,11 @@ export function followFiles(
 
   return {
     settle,
+    /** Read `keys` again, or every file drawn: what they were read with has changed (an app's manifest, ANE-4). */
+    again(keys: readonly string[] = [...drawn.keys()]): void {
+      for (const key of keys) changed.add(key)
+      if (keys.length) readChanged()
+    },
     /** Follow `keys` while something draws them. */
     follow(keys: readonly string[]): () => void {
       for (const key of keys) drawn.set(key, (drawn.get(key) ?? 0) + 1)

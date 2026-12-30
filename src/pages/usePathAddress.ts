@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ForeignObject } from '@estiva-app/interop'
 import { addressOfPath, documentAddressOf, ownerBlockLinker } from '../fileAddress'
+import { useAppsVersion } from '../relay/followApps'
 import { declaredManifests } from '../relay/manifests'
 import { answeredAgain } from '../relay/readsWaiting'
 import { routeOf } from '../route'
@@ -75,6 +76,7 @@ export function useOwnerBlockLinker(file: Pick<ForeignObject, 'kind' | 'address'
   const address = file?.address
   const openUrl = file?.openUrl
   const key = kind !== undefined && address && openUrl ? `${kind} ${address} ${openUrl} ${origin ?? ''}` : null
+  const apps = useAppsVersion()
   const [found, setFound] = useState<{ key: string; linker: ReturnType<typeof ownerBlockLinker> } | null>(null)
   useEffect(() => {
     if (!key) return
@@ -88,6 +90,6 @@ export function useOwnerBlockLinker(file: Pick<ForeignObject, 'kind' | 'address'
     return () => {
       live = false
     }
-  }, [key, kind, address, openUrl, origin])
+  }, [key, kind, address, openUrl, origin, apps])
   return key && found?.key === key ? found.linker : undefined
 }

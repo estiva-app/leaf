@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ARCHIVED_FIELD, type ForeignObject } from '@estiva-app/interop'
 import { relayClient } from '../relay/client'
+import { useReadOnAppsChanged } from '../relay/followApps'
 import { viewerPubkey } from '../relay/bridge'
 import { isFileKind } from '../relay/fileReads'
 import { CHANGE, archiveFolderOf, nameOf, onMerged, readDocument } from './save'
@@ -18,6 +19,15 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
   const [read, setRead] = useState<{ file: ForeignObject } | null>(null)
   const [changedBy, setChangedBy] = useState<ChangedBy | null>(null)
   const seen = useRef(new Set<string>())
+  // Reads land in the order they were asked: one from before a change never replaces the one made after it.
+  const reads = useRef({ asked: 0, landed: 0 })
+  const readInOrder = useCallback(async (of: string) => {
+    const mine = ++reads.current.asked
+    const file = await readDocument(of)
+    if (mine < reads.current.landed) return null
+    reads.current.landed = mine
+    return file
+  }, [])
   const { address, folder, naddr } = opened
   // A file of the relay's file kinds merges a save onto a newer one and asks for a block both changed (ALO-6).
   const merges = isFileKind(address)
@@ -32,7 +42,7 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
     const reread = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        void readDocument(naddr)
+        void readInOrder(naddr)
           .catch(keepShown)
           .then((file) => {
             if (live && file) setRead({ file })
@@ -40,7 +50,7 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
       }, 250)
     }
     // The tree read this document when Leaf opened, maybe long ago: read it fresh now, so a save made since is not written over.
-    void readDocument(naddr)
+    void readInOrder(naddr)
       .catch(keepShown)
       .then((file) => {
         if (live && file) setRead((was) => was ?? { file })
@@ -76,7 +86,15 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
       watch.stop()
       unmerged()
     }
-  }, [address, folder, naddr])
+  }, [address, folder, naddr, readInOrder])
+
+  // An app changed (ANE-4): its fields, their choices and who opens it are drawn as they are now.
+  useReadOnAppsChanged(
+    useCallback(async () => {
+      const file = naddr ? await readInOrder(naddr) : null
+      if (file) setRead({ file })
+    }, [naddr, readInOrder]),
+  )
 
   // Archived with a file above it whose archive is written in another Folder — an issue's project — the unarchive
   // arrives there, so that Folder is heard too while it lasts (PEEKM-8).
@@ -107,7 +125,7 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
         // An archive and an unarchive in a burst are one read, of where they ended.
         clearTimeout(timer)
         timer = setTimeout(() => {
-          void readDocument(naddr)
+          void readInOrder(naddr)
             .catch(keepShown)
             .then((found) => {
               if (live && found) setRead({ file: found })
@@ -121,7 +139,7 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
       clearTimeout(timer)
       watch.stop()
     }
-  }, [watched, above, folder, naddr])
+  }, [watched, above, folder, naddr, readInOrder])
 
   // The page is keyed by the document's address, so a read here is always this document's.
   return { file, changedBy, merges }

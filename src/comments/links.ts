@@ -15,6 +15,7 @@ import { linkReader, MAX_LINKS_ASKED, readAllManifests } from '@estiva-app/inter
 import type { LinkResolver } from '@estiva-app/protocol'
 import { query } from '../relay/bridge'
 import { fromCopy } from '../relay/copyReads'
+import { onAppsChanged } from '../relay/followApps'
 import { declaredManifests } from '../relay/manifests'
 import { referenceOfValue } from './commentBody'
 
@@ -26,6 +27,12 @@ export const links = linkReader({ query, manifests: declaredManifests })
  * a card shown before is a card at once and not its address first. Only for drawing, never for what a send carries.
  */
 const copiedLinks = linkReader({ query: fromCopy.query, manifests: () => readAllManifests(fromCopy.query, fromCopy.manifests), retries: 0 })
+
+// An app changed (ANE-4): the links it reads differently are asked again, each drawn as it was until then.
+onAppsChanged((manifests) => {
+  links.askAgain(manifests)
+  copiedLinks.askAgain(manifests)
+})
 
 /** Ask what the links a comment names are, for {@link useKnownLinks}. A failed ask leaves them plain links. */
 export function askLinks(urls: readonly string[]): void {

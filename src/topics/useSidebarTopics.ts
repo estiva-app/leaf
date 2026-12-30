@@ -1,6 +1,7 @@
 import type { ForeignObject, ReadTopic } from '@estiva-app/interop'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { heldTopics, heldYourTopics, listedInTab, loadTopics, loadYourTopics } from '../document/fileTopics'
+import { appsVersion, useReadOnAppsChanged } from '../relay/followApps'
 import { createReadAgain, readsAgain } from '../relay/readAgain'
 import { useRemoved } from '../relay/removed'
 import { useCopied } from '../relay/copyReads'
@@ -82,17 +83,34 @@ export function useSidebarTopics(
   const [filesFailure, setFilesFailure] = useState<ReadFailure>()
   const [filesTries, setFilesTries] = useState(0)
   const listedHere = useSyncExternalStore(listedInTab.subscribe, listedInTab.snapshot)
+  // Reads land in the order they were asked: one from before an app changed never replaces the one made since.
+  const reads = useRef({ asked: 0, landed: 0 })
   useEffect(() => {
     if (!five) return
     let live = true
-    readSidebarTopics(five, (address) => lookup.current(address), listedHere)
-      .then((topics) => live && setDrawn(topics))
+    const mine = ++reads.current.asked
+    // Once an app has changed the tree may still hold its files as they were, so they are the relay's to say.
+    readSidebarTopics(five, (address) => (appsVersion() ? null : lookup.current(address)), listedHere)
+      .then((topics) => {
+        if (!live || mine < reads.current.landed) return
+        reads.current.landed = mine
+        setDrawn(topics)
+      })
       // A failed re-read keeps what was drawn; only a failed first read says so.
-      .catch((error: unknown) => live && setFilesFailure({ error }))
+      .catch((error: unknown) => live && mine > reads.current.landed && setFilesFailure({ error }))
     return () => {
       live = false
     }
   }, [five, listedHere, filesTries])
+  // An app changed (ANE-4): each row's type and link come from its app.
+  useReadOnAppsChanged(async () => {
+    if (!five) return
+    const mine = ++reads.current.asked
+    const topics = await readSidebarTopics(five, () => null, listedHere)
+    if (mine < reads.current.landed) return
+    reads.current.landed = mine
+    setDrawn(topics)
+  })
 
   // The read that keeps the section empty, if one failed: what is asked again below.
   const everyFailure = useHeldTopicsFailure()

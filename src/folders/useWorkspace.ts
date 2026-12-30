@@ -1,6 +1,7 @@
 import { isArchived, type FolderContents, type FolderSummary, type ForeignObject, type QueryFn } from '@estiva-app/interop'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createReadAgain, keepsWhatWasRead } from '../relay/readAgain'
+import { useReadOnAppsChanged } from '../relay/followApps'
 import { isDocument } from './tree'
 import { loadQuery, readChildren, readFolder, readFolders } from './workspace'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
@@ -53,6 +54,9 @@ export interface Workspace {
   setFolderOpen(id: string, open: boolean): void
 }
 
+/** What a team's read does to the tree once it lands. */
+type Landed = (now: WorkspaceFolder[] | null) => WorkspaceFolder[] | null
+
 /**
  * The workspace as the tree draws it: the Folders, then each one's files, read
  * side by side so one slow Folder does not hold up the rest. Read on mount and
@@ -71,7 +75,7 @@ export function useWorkspace(): Workspace {
 
   // Each Folder's latest read, so an older read that lands late never replaces a newer one.
   const latest = useRef(new Map<string, number>())
-  const readInto = useCallback(async (folder: FolderSummary, read: QueryFn = loadQuery()): Promise<void> => {
+  const readInto = useCallback(async (folder: FolderSummary, read: QueryFn = loadQuery(), land: (update: Landed) => void = setFolders): Promise<void> => {
     const turn = (latest.current.get(folder.id) ?? 0) + 1
     latest.current.set(folder.id, turn)
     let next: WorkspaceFolder
@@ -97,15 +101,17 @@ export function useWorkspace(): Workspace {
       refusal can mean this person was just removed from the Folder.
       why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
     */
-    setFolders(
-      (now) => now?.map((f) => (f.folder.id !== folder.id ? f : keeps && f.contents ? { ...f, failed: true, retrying: next.retrying } : next)) ?? null,
+    land((now) =>
+      latest.current.get(folder.id) !== turn
+        ? now
+        : (now?.map((f) => (f.folder.id !== folder.id ? f : keeps && f.contents ? { ...f, failed: true, retrying: next.retrying } : next)) ?? null),
     )
   }, [again])
 
   // Whether a listing has landed: a busy relay after that keeps the tree drawn rather than saying it could not be read.
   const listed = useRef(false)
 
-  const reload = useCallback(async (): Promise<void> => {
+  const readAll = useCallback(async (together: boolean): Promise<void> => {
     // One load: the listing and every Folder's read share what they have read.
     const read = loadQuery()
     let listing: FolderSummary[]
@@ -133,8 +139,11 @@ export function useWorkspace(): Workspace {
         return { folder, contents: was?.contents ?? null, archived: was?.archived }
       }),
     )
-    await Promise.all(listing.map((folder) => readInto(folder, read)))
+    const landed: Landed[] = []
+    await Promise.all(listing.map((folder) => readInto(folder, read, together ? (update) => landed.push(update) : undefined)))
+    if (landed.length) setFolders((now) => landed.reduce((was, update) => update(was), now))
   }, [again, readInto])
+  const reload = useCallback(() => readAll(false), [readAll])
   useEffect(() => {
     retry.current = { readInto: (folder) => void readInto(folder), reload: () => void reload() }
   }, [readInto, reload])
@@ -154,6 +163,10 @@ export function useWorkspace(): Workspace {
     void Promise.resolve().then(reload)
   }, [reload])
 
+  // An app changed (ANE-4): each row's type and what it lists come from its app. A read that fails keeps the tree and is made again on its own.
+  // Drawn in one step: Home reads its rows again for each new tree, and would once per team.
+  useReadOnAppsChanged(() => readAll(true))
+
   const [children, setChildren] = useState<Workspace['children']>({})
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(keptOpen()))
   useEffect(() => {
@@ -164,7 +177,9 @@ export function useWorkspace(): Workspace {
     }
   }, [opened])
   // What has been asked for, so opening a row twice reads it once. A failed read may be asked again.
-  const asked = useRef(new Set<string>())
+  const asked = useRef(new Map<string, ForeignObject>())
+  // One more each time an app changes: what was read with it as it was is no answer.
+  const childrenTurn = useRef(0)
   // One more each time a row's read that failed on the way has waited: the effect below then reads it again.
   const [childrenTries, setChildrenTries] = useState(0)
   const setOpen = useCallback((file: ForeignObject, open: boolean) => {
@@ -176,21 +191,33 @@ export function useWorkspace(): Workspace {
       return next
     })
     if (!open || !naddr || asked.current.has(ref)) return
-    asked.current.add(ref)
-    setChildren((now) => ({ ...now, [ref]: null }))
+    asked.current.set(ref, file)
+    const turn = childrenTurn.current
+    // What it listed before stays while it is read again.
+    setChildren((now) => ({ ...now, [ref]: Array.isArray(now[ref]) ? now[ref] : null }))
     void readChildren(naddr, file.address).then(
       (read) => {
+        if (turn !== childrenTurn.current) return
         again.answered(`children:${ref}`)
         setChildren((now) => ({ ...now, [ref]: read }))
       },
       (error: unknown) => {
+        if (turn !== childrenTurn.current) return
         asked.current.delete(ref)
         // Asked again by the effect below, which reads a row still open and not asked: closing it ends the wait.
         const willRetry = again.failed(`children:${ref}`, error, () => setChildrenTries((n) => n + 1))
-        setChildren((now) => ({ ...now, [ref]: willRetry ? 'retrying' : 'failed' }))
+        setChildren((now) => ({ ...now, [ref]: !willRetry ? 'failed' : Array.isArray(now[ref]) ? now[ref] : 'retrying' }))
       },
     )
   }, [again])
+
+  // The same for the rows under each open one (ANE-4); a closed one reads them when it is next opened.
+  useReadOnAppsChanged(async () => {
+    childrenTurn.current += 1
+    const rows = [...asked.current.values()]
+    asked.current.clear()
+    for (const file of rows) if (opened.has(file.ref)) setOpen(file, true)
+  })
 
   // A row kept open that lists its own children — a Ship project — reads them once it is listed, as opening it does,
   // and again once a read of them that failed on the way has waited (`childrenTries`).
