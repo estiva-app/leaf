@@ -1,6 +1,7 @@
 import { isArchived, type FolderContents, type FolderSummary, type ForeignObject, type QueryFn } from '@estiva-app/interop'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createReadAgain, keepsWhatWasRead } from '../relay/readAgain'
+import { useReadOnAppsChanged } from '../relay/followApps'
 import { isDocument } from './tree'
 import { loadQuery, readChildren, readFolder, readFolders } from './workspace'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
@@ -153,6 +154,9 @@ export function useWorkspace(): Workspace {
     // after the relay answers, never during the effect.
     void Promise.resolve().then(reload)
   }, [reload])
+
+  // An app changed (ANE-4): each row's type and what it lists come from its app. A read that fails keeps the tree and is made again on its own.
+  useReadOnAppsChanged(reload)
 
   const [children, setChildren] = useState<Workspace['children']>({})
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(keptOpen()))

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ARCHIVED_FIELD, type ForeignObject } from '@estiva-app/interop'
 import { relayClient } from '../relay/client'
+import { useReadOnAppsChanged } from '../relay/followApps'
 import { viewerPubkey } from '../relay/bridge'
 import { isFileKind } from '../relay/fileReads'
 import { CHANGE, archiveFolderOf, nameOf, onMerged, readDocument } from './save'
@@ -77,6 +78,14 @@ export function useLiveDocument(opened: ForeignObject): { file: ForeignObject; c
       unmerged()
     }
   }, [address, folder, naddr])
+
+  // An app changed (ANE-4): its fields, their choices and who opens it are drawn as they are now.
+  useReadOnAppsChanged(
+    useCallback(async () => {
+      const file = naddr ? await readDocument(naddr) : null
+      if (file) setRead({ file })
+    }, [naddr]),
+  )
 
   // Archived with a file above it whose archive is written in another Folder — an issue's project — the unarchive
   // arrives there, so that Folder is heard too while it lasts (PEEKM-8).

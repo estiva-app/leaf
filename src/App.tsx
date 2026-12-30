@@ -50,6 +50,7 @@ import { ExploreTopicsPage } from './pages/ExploreTopicsPage'
 import { HomePage } from './pages/HomePage'
 import { TopicPage } from './pages/TopicPage'
 import { viewerPubkey } from './relay/bridge'
+import { followApps } from './relay/followApps'
 import { declaredManifests } from './relay/manifests'
 import { useRemoved } from './relay/removed'
 import { useAskWhenRefused } from './relay/useAskWhenRefused'
@@ -123,6 +124,8 @@ function Frame() {
     signs nothing (Miky, 2026-10-16). Read once, as the tab opens on it.
   */
   const [handoff, setHandoff] = useState(() => newDocumentFolderOf(window.location.pathname, window.location.search))
+
+  useEffect(() => (signedIn ? followApps() : undefined), [signedIn])
 
   useEffect(() => {
     if (!signedIn) return

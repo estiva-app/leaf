@@ -21,6 +21,7 @@ import { PageLink } from '../document/PageLink'
 import { fileHits, REFERENCE_COPY, referenceSections, subscribeFileHits, subscribeReferences } from '../document/referencePicker'
 import { readDocument } from '../document/save'
 import { handledKinds, naddrOf } from '../fileAddress'
+import { useAppsVersion } from '../relay/followApps'
 import { declaredManifests } from '../relay/manifests'
 import { openerOf } from '../pages/OwnerRow'
 import { useFileByAddress } from '../pages/useFileByAddress'
@@ -80,8 +81,9 @@ function useLeafFileSearch(query: string): ReturnType<LauncherHost['useFileSearc
  */
 function useOpenedKinds(asked: boolean): (kind: number) => boolean {
   const [kinds, setKinds] = useState<ReadonlySet<number>>()
+  const apps = useAppsVersion()
   useEffect(() => {
-    if (!asked || kinds) return
+    if (!asked) return
     let live = true
     void declaredManifests()
       .then((found) => live && found.length > 0 && setKinds(new Set(found.flatMap(handledKinds))))
@@ -89,7 +91,7 @@ function useOpenedKinds(asked: boolean): (kind: number) => boolean {
     return () => {
       live = false
     }
-  }, [asked, kinds])
+  }, [asked, apps])
   return (kind) => !kinds || kinds.has(kind)
 }
 
