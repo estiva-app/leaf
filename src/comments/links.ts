@@ -49,9 +49,10 @@ export function linkReferenceOf(url: string): string | undefined {
 }
 
 /**
- * {@link linkReferenceOf} for a page's text, from the copy until the relay has answered (LEAFO-7): waiting for the relay
- * kept each pasted link its address for two seconds of a reopen, and its card's own reads behind that. A save writes the
- * chip as the URL the page holds, never as what it names here.
+ * {@link linkReferenceOf} for a page's text, from the copy when the relay has not answered yet (LEAFO-7): waiting for the
+ * relay kept each pasted link its address for two seconds of a reopen, and its card's own reads behind that. The kit never
+ * looks at a chip again once it names a file: one whose file the relay does not give draws as its URL (`linkStateOf`). A
+ * save writes the chip as the URL the page holds, never as what it names here.
  */
 export function pageReferenceOf(url: string): string | undefined {
   if (links.answered(url)) return linkReferenceOf(url)
