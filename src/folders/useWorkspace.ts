@@ -193,7 +193,8 @@ export function useWorkspace(): Workspace {
     if (!open || !naddr || asked.current.has(ref)) return
     asked.current.set(ref, file)
     const turn = childrenTurn.current
-    setChildren((now) => ({ ...now, [ref]: null }))
+    // What it listed before stays while it is read again.
+    setChildren((now) => ({ ...now, [ref]: Array.isArray(now[ref]) ? now[ref] : null }))
     void readChildren(naddr, file.address).then(
       (read) => {
         if (turn !== childrenTurn.current) return
@@ -205,7 +206,7 @@ export function useWorkspace(): Workspace {
         asked.current.delete(ref)
         // Asked again by the effect below, which reads a row still open and not asked: closing it ends the wait.
         const willRetry = again.failed(`children:${ref}`, error, () => setChildrenTries((n) => n + 1))
-        setChildren((now) => ({ ...now, [ref]: willRetry ? 'retrying' : 'failed' }))
+        setChildren((now) => ({ ...now, [ref]: !willRetry ? 'failed' : Array.isArray(now[ref]) ? now[ref] : 'retrying' }))
       },
     )
   }, [again])
@@ -213,10 +214,9 @@ export function useWorkspace(): Workspace {
   // The same for the rows under each open one (ANE-4); a closed one reads them when it is next opened.
   useReadOnAppsChanged(async () => {
     childrenTurn.current += 1
-    for (const ref of asked.current.keys()) if (!opened.has(ref)) asked.current.delete(ref)
-    const turn = childrenTurn.current
-    const read = await Promise.all([...asked.current].map(async ([ref, file]) => [ref, file.naddr ? await readChildren(file.naddr, file.address) : []] as const))
-    if (turn === childrenTurn.current) setChildren((now) => ({ ...now, ...Object.fromEntries(read) }))
+    const rows = [...asked.current.values()]
+    asked.current.clear()
+    for (const file of rows) if (opened.has(file.ref)) setOpen(file, true)
   })
 
   // A row kept open that lists its own children — a Ship project — reads them once it is listed, as opening it does,

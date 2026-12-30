@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { heldTopics, listedInTab, loadTopics, readTopicsAgain } from '../document/fileTopics'
 import type { StillRead } from '../folders/copiedTree'
 import { useCopiedHere } from '../relay/copyReads'
-import { useReadOnAppsChanged } from '../relay/followApps'
+import { appsVersion, useReadOnAppsChanged } from '../relay/followApps'
 import { createReadAgain, readsAgain } from '../relay/readAgain'
 import { answeredAgain } from '../relay/readsWaiting'
 import { readCopiedTopic } from './copiedTopics'
@@ -99,31 +99,34 @@ export function useTopicPage(
   const [again] = useState(createReadAgain)
   useEffect(() => () => again.stop(), [again])
   const [files, setFiles] = useState<{ topic: ReadTopic; listedHere: unknown; attempt: number; files: TopicPageData['files']; waits?: boolean }>()
-  // The newest read of them: one that went out before an app changed never replaces the one made since.
-  const turn = useRef(0)
+  // Reads land in the order they were asked: one from before an app changed never replaces the one made since.
+  const reads = useRef({ asked: 0, landed: 0 })
   useEffect(() => {
     if (!topic || !treeRead) return
     let live = true
-    const mine = ++turn.current
-    readTopicFiles(topic, (address) => lookup.current(address), listedHere)
+    const mine = ++reads.current.asked
+    // Once an app has changed the tree may still hold its files as they were, so they are the relay's to say.
+    readTopicFiles(topic, (address) => (appsVersion() ? null : lookup.current(address)), listedHere)
       .then((shown) => {
-        if (!live || mine !== turn.current) return
+        if (!live || mine < reads.current.landed) return
+        reads.current.landed = mine
         again.answered('files')
         setFiles({ topic, listedHere, attempt, files: shown })
       })
       .catch((error: unknown) => {
-        if (live && mine === turn.current) setFiles({ topic, listedHere, attempt, files: 'failed', waits: again.failed('files', error, () => setTries((n) => n + 1)) })
+        if (live && mine > reads.current.landed) setFiles({ topic, listedHere, attempt, files: 'failed', waits: again.failed('files', error, () => setTries((n) => n + 1)) })
       })
     return () => {
       live = false
     }
   }, [topic, listedHere, attempt, tries, treeRead, again])
-  // An app changed (ANE-4): each row's type, status and link come from its app. All from the relay, since the tree still holds them as they were.
+  // An app changed (ANE-4): each row's type, status and link come from its app.
   useReadOnAppsChanged(async () => {
     if (!topic || !treeRead) return
-    const mine = ++turn.current
+    const mine = ++reads.current.asked
     const shown = await readTopicFiles(topic, () => null, listedHere)
-    if (mine !== turn.current) throw new Error('Read again meanwhile, perhaps from the tree as it was.')
+    if (mine < reads.current.landed) return
+    reads.current.landed = mine
     setFiles({ topic, listedHere, attempt, files: shown })
   })
 

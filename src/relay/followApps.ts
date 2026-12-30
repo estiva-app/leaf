@@ -12,6 +12,7 @@ import { query } from './bridge'
 import { relayClient } from './client'
 import { fromCopy, listedFromCopy } from './copyReads'
 import { projections, takeManifests, onManifestsRead } from './manifests'
+import { readsAgain } from './readAgain'
 
 const listeners = new Set<(manifests: readonly SignedEvent[]) => void>()
 let version = 0
@@ -22,14 +23,15 @@ export function onAppsChanged(listener: (manifests: readonly SignedEvent[]) => v
   return () => void listeners.delete(listener)
 }
 
-const current = () => version
+/** How many times the apps have changed since the tab opened: what was read while it was lower may be drawn as an app was before. */
+export const appsVersion = () => version
 
-/** How many times the apps have changed since the tab opened: a reason to read again what was drawn from them. */
+/** The same, drawing again at each: a reason to read again what was drawn from them. */
 export function useAppsVersion(): number {
-  return useSyncExternalStore(onAppsChanged, current, current)
+  return useSyncExternalStore(onAppsChanged, appsVersion, appsVersion)
 }
 
-/** `read` again each time the apps change, and after a while when it fails: what is shown stays until it answers. */
+/** `read` again each time the apps change, and after a while when it failed on the way: what is shown stays until it answers. A refusal is not asked again. */
 export function useReadOnAppsChanged(read: () => Promise<unknown>): void {
   const latest = useRef(read)
   useEffect(() => {
@@ -48,7 +50,9 @@ export function useReadOnAppsChanged(read: () => Promise<unknown>): void {
           if (live) seen.current = apps
         },
         (error: unknown) => {
-          if (live) timer = setTimeout(() => go(failures + 1), retryDelayMs(failures + 1, error))
+          if (!live) return
+          if (!readsAgain(error)) seen.current = apps
+          else timer = setTimeout(() => go(failures + 1), retryDelayMs(failures + 1, error))
         },
       )
     }
