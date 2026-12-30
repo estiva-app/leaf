@@ -42,6 +42,7 @@ import { editedWhen, lastEditLine, setMember, useFileFacts, whoEdited } from '..
 import { useDirectory, useShownAs, useStanding } from '../comments/people'
 import { exactly } from '../home/recent'
 import { viewerPubkey } from '../relay/bridge'
+import { useAppsVersion } from '../relay/followApps'
 import { onReadsWaiting, readsWaiting } from '../relay/readsWaiting'
 
 /**
@@ -788,18 +789,20 @@ function useArchivedLines(file: ForeignObject, own: boolean): { field?: string; 
   const archive = file.archived
   const withAddress = archive?.with
   const [above, setAbove] = useState<{ of: string; noun?: string; app?: string; href?: string; title?: string } | null>(null)
+  const apps = useAppsVersion()
   useEffect(() => {
     if (!withAddress) return
     let live = true
     // The file above read too, on every file: the card names it by its title, as Ship's own card does (Katerina,
     // 4 November). Where it opens is read with it; only a Leaf page's card opens it.
     void archivedAbove(withAddress, true).then((found) => {
-      if (live) setAbove({ of: withAddress, ...found })
+      // Read again when an app changes (ANE-4): a title that read could not bring is the one already shown.
+      if (live) setAbove((was) => ({ of: withAddress, ...found, title: found.title ?? (was?.of === withAddress ? was.title : undefined) }))
     })
     return () => {
       live = false
     }
-  }, [withAddress])
+  }, [withAddress, apps])
   if (!archive) return {}
   if (!withAddress) {
     const where = own ? undefined : (file.appName ?? 'its app')

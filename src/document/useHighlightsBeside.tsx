@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useToast, type EditableTextAnswer } from '@estiva-app/ui'
 import { quoteText, type SelectionAnchor } from '@estiva-app/ui/editor'
@@ -11,25 +11,31 @@ import type { HighlightWord, PageHighlight } from './pageHighlights'
 import { PageHighlights } from './PageHighlights'
 import { savedTextId } from './save'
 import { readSignalUses, type SignalUse } from './signalUses'
+import { useReadOnAppsChanged } from '../relay/followApps'
 import { usePageHighlights } from './usePageHighlights'
 import { useUnopened } from './useUnopened'
 
 /**
  * Where the opened signal is used in Ship, read once each time a signal opens (HIGH-8): one `#o` read and its
  * projects' and issues' roots, none on the page's own load. Nothing until it answers, and nothing when it fails.
+ * Read again when an app changes (ANE-4), whose links these are.
  */
-function useSignalUses(address: string | undefined): readonly SignalUse[] | undefined {
+export function useSignalUses(address: string | undefined): readonly SignalUse[] | undefined {
   const [uses, setUses] = useState<{ address: string; uses: readonly SignalUse[] } | null>(null)
-  useEffect(() => {
+  const newest = useRef(0)
+  const read = useCallback(async () => {
     if (!address) return
-    let live = true
-    readSignalUses(dOf(address))
-      .then((found) => live && setUses({ address, uses: found }))
-      .catch(() => undefined)
-    return () => {
-      live = false
-    }
+    const mine = ++newest.current
+    const found = await readSignalUses(dOf(address))
+    if (mine === newest.current) setUses({ address, uses: found })
   }, [address])
+  useEffect(() => {
+    void read().catch(() => undefined)
+    return () => {
+      newest.current += 1
+    }
+  }, [read])
+  useReadOnAppsChanged(read)
   return uses && uses.address === address ? uses.uses : undefined
 }
 

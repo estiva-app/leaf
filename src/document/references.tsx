@@ -5,6 +5,7 @@ import { FILE_KINDS, KIND, readAbsence, referenceToPointer } from '@estiva-app/p
 import { rememberFileTeams } from '../insideLinks'
 import { query } from '../relay/bridge'
 import { fromCopy } from '../relay/copyReads'
+import { onAppsChanged } from '../relay/followApps'
 import { projections as manifests } from '../relay/manifests'
 import { readsAgain } from '../relay/readAgain'
 import { followFiles } from './followFiles'
@@ -35,10 +36,21 @@ function noteTeam(file: ForeignObject): void {
   if (file.address) rememberFileTeams([{ address: file.address, team: file.scopedTo }])
 }
 
-/** What a read answered, kept for the tab and noted for the next open: nothing, or a file this reader cannot read, is not available. */
-function answered(uris: readonly string[], found: Record<string, ForeignObject | null | undefined>): void {
+/** One more each time the workspace's apps changed (ANE-4). */
+let apps = 0
+/** The files last read with the apps as they were before that, by {@link keyOf}: drawn as they are, and read again once they are. */
+const outdated = new Set<string>()
+
+/** What a read asked while `apps` was `asked` answered, kept for the tab and noted for the next open: nothing, or a file this reader cannot read, is not available. */
+function answered(uris: readonly string[], found: Record<string, ForeignObject | null | undefined>, asked: number): void {
   const empty: string[] = []
+  const before = uris.filter((uri) => asked !== apps && known[keyOf(uri)] === undefined)
   for (const uri of uris) {
+    // An app changed while this read was out. One made since says more; without one, this is drawn until it is made.
+    if (asked !== apps) {
+      if (!before.includes(uri)) continue
+      outdated.add(keyOf(uri))
+    } else outdated.delete(keyOf(uri))
     known[keyOf(uri)] = found[uri] ?? null
     readAt.set(keyOf(uri), Date.now())
     failing.delete(uri)
@@ -53,6 +65,7 @@ function answered(uris: readonly string[], found: Record<string, ForeignObject |
   // A file read for the first time, or moved to another team, is followed where it is now.
   following.settle()
   askWhetherDeleted(empty)
+  following.again(before.map(keyOf))
 }
 
 /** Where files are read from: the relay, or the copy on this device until it answers (LEAFO-5). */
@@ -266,9 +279,10 @@ function readQuietly(): void {
   quiet = setTimeout(() => {
     quiet = undefined
     const uris = [...failing]
+    const asked = apps
     void readNow(uris)
       .then((found) => {
-        answered(uris, found)
+        answered(uris, found, asked)
         for (const listener of listeners) listener()
       })
       .catch(() => {})
@@ -288,12 +302,13 @@ export async function rereadReference(uri: string): Promise<void> {
 /** The file as the relay holds it now, `null` when there is none for this reader; `undefined` when it could not be reached. */
 export async function currentFile(uri: string): Promise<ForeignObject | null | undefined> {
   let found: Resolved
+  const asked = apps
   try {
     found = await readNow([uri])
   } catch {
     return undefined
   }
-  answered([uri], found)
+  answered([uri], found, asked)
   for (const listener of listeners) listener()
   return found[uri] ?? null
 }
@@ -305,16 +320,24 @@ const following = followFiles(
   async (changed) => {
     const files = changed.map(spellingOf)
     let found: Resolved
+    const asked = apps
     try {
       found = await readNow(files)
     } catch (error) {
       return !readsAgain(error)
     }
-    answered(files, found)
+    answered(files, found, asked)
     for (const listener of listeners) listener()
-    return true
+    return asked === apps
   },
 )
+
+// An app changed: every file read before is read again, at once when it is drawn and else when it next is.
+onAppsChanged(() => {
+  apps += 1
+  for (const [key, file] of Object.entries(known)) if (file !== undefined) outdated.add(key)
+  following.again()
+})
 
 /** A file as it is drawn: the relay's answer, else the copy's while it is read or cannot be reached. */
 function shownOf(uri: string): ForeignObject | null | undefined {
@@ -337,7 +360,12 @@ export function useReferences(uris: readonly string[]): Resolved {
     listeners.add(landed)
     return () => void listeners.delete(landed)
   }, [])
-  useEffect(() => following.follow([...new Set(key ? key.split('\n').map(keyOf) : [])]), [key])
+  useEffect(() => {
+    const drawn = [...new Set(key ? key.split('\n').map(keyOf) : [])]
+    const stop = following.follow(drawn)
+    following.again(drawn.filter((each) => outdated.has(each)))
+    return stop
+  }, [key])
   useEffect(() => {
     const all = key ? key.split('\n') : []
     // One reference per file: a second spelling of a file already asked waits for that read.
@@ -362,8 +390,9 @@ export function useReferences(uris: readonly string[]): Resolved {
     readKept(missing)
     // With its parent's archive too: an issue in an archived project is read-only, so its card offers no pickers.
     // A project, issue or document as it is now, with every card asking in this moment (ALO-24).
+    const askedIn = apps
     const read = readFiles(missing)
-      .then((found) => answered(missing, found))
+      .then((found) => answered(missing, found, askedIn))
       .catch((error: unknown) => {
         if (!readsAgain(error)) for (const key of asked) refused.add(key)
         // Read again rather than say "cannot be read" for a dropped connection: a row or a card waits on it, not only a chip.
