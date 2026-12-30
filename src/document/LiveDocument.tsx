@@ -1,4 +1,4 @@
-import { useCallback, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/react'
 import { IconHighlight, IconLink, IconMessage } from '@tabler/icons-react'
 import {
@@ -18,7 +18,7 @@ import type { FileText } from '@estiva-app/conversation'
 import { MenuItem } from '@estiva-app/ui'
 import { MarkAsSub, MarkWordRows } from './MarkAs'
 import type { HighlightWord } from './pageHighlights'
-import { DocumentEditor, anchorOfSelection, type DocumentCommitAnswer,type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
+import { DocumentEditor, anchorOfSelection, refreshLinkChips, type DocumentCommitAnswer,type AttachmentViewProps, type DocumentCodec, type HeldTyping, type MentionPerson, type SelectionAnchor } from '@estiva-app/ui/editor'
 import { CardActsProvider } from './linked'
 import { PageLink, PageNamesProvider } from './PageLink'
 import { ReferencesProvider, useEditorReferences } from './references'
@@ -29,7 +29,7 @@ import { heldText, registerHeld, releaseHeld } from '../auth/heldTyping'
 import { keptTexts } from './keptText'
 import { FileCard } from '../comments/CommentFiles'
 import { MAX_LINKS_ASKED } from '@estiva-app/interop'
-import { linkReferenceOf, links } from '../comments/links'
+import { askPageLinks, onCopiedLinks, pageReferenceOf } from '../comments/links'
 import { useMentionPeople } from '../comments/people'
 
 /**
@@ -51,7 +51,7 @@ const HOLD: HeldTyping = { text: heldText, release: releaseHeld, register: regis
 const REFERENCES = { sections: referenceSections, subscribe: subscribeReferences, ariaLabel: REFERENCE_COPY.ariaLabel, sectionLabel: REFERENCE_COPY.files }
 
 /** A pasted app URL becomes its file's chip, as in Leaf's comments (`LinkChips`, §7.7). */
-const LINK_CHIPS = { referenceOf: linkReferenceOf, ask: links.ask, limit: MAX_LINKS_ASKED }
+const LINK_CHIPS = { referenceOf: pageReferenceOf, ask: askPageLinks, limit: MAX_LINKS_ASKED }
 
 /** Markdown pasted as plain text lands as the blocks it spells, tables and links on words included, read as the agent reads a description (LEAF-10). */
 const readMarkdown = (text: string) => toEditorDocument(descriptionTextToBlockDocument(text), { links: true })
@@ -211,6 +211,8 @@ export function LiveDocument({
  */
 function PageReferences({ editor, nameOf, readOnly, children }: { editor: Editor | null; nameOf: (pubkey: string) => string | undefined; readOnly: boolean; children: ReactNode }) {
   const references = useEditorReferences(editor)
+  // The kit draws its chips again once the whole ask is over, the relay's: the copy's answers come before that.
+  useEffect(() => (editor ? onCopiedLinks(() => refreshLinkChips(editor)) : undefined), [editor])
   return (
     <ReferencesProvider value={references}>
       <PageNamesProvider value={nameOf}>
