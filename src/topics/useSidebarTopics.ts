@@ -1,6 +1,7 @@
 import type { ForeignObject, ReadTopic } from '@estiva-app/interop'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { heldTopics, heldYourTopics, listedInTab, loadTopics, loadYourTopics } from '../document/fileTopics'
+import { useReadOnAppsChanged } from '../relay/followApps'
 import { createReadAgain, readsAgain } from '../relay/readAgain'
 import { useRemoved } from '../relay/removed'
 import { useCopied } from '../relay/copyReads'
@@ -82,17 +83,28 @@ export function useSidebarTopics(
   const [filesFailure, setFilesFailure] = useState<ReadFailure>()
   const [filesTries, setFilesTries] = useState(0)
   const listedHere = useSyncExternalStore(listedInTab.subscribe, listedInTab.snapshot)
+  // The newest read of them: one that went out before an app changed never replaces the one made since.
+  const turn = useRef(0)
   useEffect(() => {
     if (!five) return
     let live = true
+    const mine = ++turn.current
     readSidebarTopics(five, (address) => lookup.current(address), listedHere)
-      .then((topics) => live && setDrawn(topics))
+      .then((topics) => live && mine === turn.current && setDrawn(topics))
       // A failed re-read keeps what was drawn; only a failed first read says so.
-      .catch((error: unknown) => live && setFilesFailure({ error }))
+      .catch((error: unknown) => live && mine === turn.current && setFilesFailure({ error }))
     return () => {
       live = false
     }
   }, [five, listedHere, filesTries])
+  // An app changed (ANE-4): each row's type and link come from its app. All from the relay, since the tree still holds them as they were.
+  useReadOnAppsChanged(async () => {
+    if (!five) return
+    const mine = ++turn.current
+    const topics = await readSidebarTopics(five, () => null, listedHere)
+    if (mine !== turn.current) throw new Error('Read again meanwhile, perhaps from the tree as it was.')
+    setDrawn(topics)
+  })
 
   // The read that keeps the section empty, if one failed: what is asked again below.
   const everyFailure = useHeldTopicsFailure()

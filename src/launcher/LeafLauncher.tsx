@@ -86,7 +86,7 @@ function useOpenedKinds(asked: boolean): (kind: number) => boolean {
     if (!asked) return
     let live = true
     void declaredManifests()
-      .then((found) => live && found.length > 0 && setKinds(new Set(found.flatMap(handledKinds))))
+      .then((found) => live && (found.length > 0 || apps > 0) && setKinds(new Set(found.flatMap(handledKinds))))
       .catch(() => undefined)
     return () => {
       live = false
