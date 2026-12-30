@@ -8,6 +8,7 @@ import { fromCopy } from '../relay/copyReads'
 import { projections as manifests } from '../relay/manifests'
 import { readsAgain } from '../relay/readAgain'
 import { followFiles } from './followFiles'
+import { isOutOf, subscribeOutOfTeams } from '../relay/lostTeams'
 import { unavailableLinks } from './linkMemory'
 
 /** What each reference names: the file, `null` when it cannot be read, absent while it is being read. */
@@ -67,6 +68,15 @@ const fromRelay: Source = { query, manifests, people }
  * can draw. A pick made on one is held until the relay's answer (`useFileChoices`).
  */
 const kept: Record<string, ForeignObject> = {}
+
+/** The copy's file, unless it is in a team this person is out of (LEAFO-7): then the link waits for the relay's answer. */
+function keptOf(key: string): ForeignObject | undefined {
+  const file = kept[key]
+  return file && !isOutOf(file.folder) && !isOutOf(file.scopedTo) ? file : undefined
+}
+subscribeOutOfTeams(() => {
+  for (const listener of listeners) listener()
+})
 const askedCopy = new Set<string>()
 /** The files whose last read the relay refused, by {@link keyOf}: what the copy has of them is not drawn. */
 const refused = new Set<string>()
@@ -290,7 +300,7 @@ export async function currentFile(uri: string): Promise<ForeignObject | null | u
 
 /** The files drawn, kept current as others change them; a read that fails keeps what was known. */
 const following = followFiles(
-  (key) => known[key] ?? kept[key],
+  (key) => known[key] ?? keptOf(key),
   (key) => readAt.get(key),
   async (changed) => {
     const files = changed.map(spellingOf)
@@ -313,7 +323,7 @@ function shownOf(uri: string): ForeignObject | null | undefined {
   // Not reached is not an answer of nothing: what the copy has stays, and is read again quietly.
   if (answer === undefined || (answer === null && failing.has(uri))) {
     if (answer === undefined && unavailableLinks.has(uri)) return null
-    return (refused.has(key) ? undefined : kept[key]) ?? answer
+    return (refused.has(key) ? undefined : keptOf(key)) ?? answer
   }
   return answer
 }

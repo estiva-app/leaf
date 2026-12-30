@@ -139,16 +139,18 @@ it('a reopen asks a team’s pages only for what is newer, and draws the kept on
   expect(pages.every((filter) => typeof filter.since === 'number')).toBe(true)
 })
 
-it('a page deleted while Leaf was closed is found by the comparison after, and the screens are told to read again', async () => {
+it('pages deleted in two teams while Leaf was closed are found by the comparisons after, and the screens are told once to read again', async () => {
   const leaf = await reopenedAfter(() => {
-    onRelay = onRelay.filter((e) => e.content !== 'Notes')
+    onRelay = onRelay.filter((e) => e.content !== 'Notes' && e.content !== 'Secret')
   })
   const again = vi.fn()
   leaf.subscribeCaughtUpLater(again)
   await read(leaf.query([pagesIn(OURS)]))
+  await read(leaf.query([pagesIn(THEIRS)]))
   await vi.advanceTimersByTimeAsync(30_000)
-  expect(again).toHaveBeenCalled()
+  expect(again).toHaveBeenCalledTimes(1)
   expect(await read(leaf.query([pagesIn(OURS)]))).toEqual(['Plan'])
+  expect(await read(leaf.query([pagesIn(THEIRS)]))).toEqual([])
 })
 
 it('the pages of a private team the person was taken out of leave the device, whichever team’s are read first', async () => {

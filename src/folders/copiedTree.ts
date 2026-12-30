@@ -5,7 +5,7 @@ import { noteListedTeams, savedScreen } from '../lib/savedScreen'
 import { viewerPubkey } from '../relay/bridge'
 import { copied, fromCopy, pageDrawn, useCopied } from '../relay/copyReads'
 import { isFileKind } from '../relay/fileReads'
-import { useLostTeams } from '../relay/lostTeams'
+import { useOutOfTeams } from '../relay/lostTeams'
 import { useRemoved } from '../relay/removed'
 import { markRowOnly } from '../relay/rowOnly'
 import { readTeamsRosters, type TeamsRosters } from './teamsYouAreIn'
@@ -80,7 +80,7 @@ export type StillRead = (team: string | undefined) => boolean
 export function useStillRead({ folders, failed, retrying }: Pick<Workspace, 'folders' | 'failed' | 'retrying'>): StillRead {
   const removed = useRemoved()
   const refused = removed || (failed && !retrying)
-  const lost = useLostTeams()
+  const lost = useOutOfTeams()
   return useMemo(() => (refused ? () => false : readTeamsOf(folders, lost)), [folders, refused, lost])
 }
 

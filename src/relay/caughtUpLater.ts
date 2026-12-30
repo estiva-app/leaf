@@ -5,6 +5,10 @@
  */
 const listeners = new Set<() => void>()
 
+/** Each question has its own comparison, and they end within a second or two of each other: the tree reads again once. */
+const TOGETHER_MS = 2_000
+let waiting: ReturnType<typeof setTimeout> | undefined
+
 /** Read again when the comparison after a reopen changed what the copy holds. Returns an unsubscribe. */
 export function subscribeCaughtUpLater(listener: () => void): () => void {
   listeners.add(listener)
@@ -12,5 +16,8 @@ export function subscribeCaughtUpLater(listener: () => void): () => void {
 }
 
 export function caughtUpLater(): void {
-  for (const listener of [...listeners]) listener()
+  clearTimeout(waiting)
+  waiting = setTimeout(() => {
+    for (const listener of [...listeners]) listener()
+  }, TOGETHER_MS)
 }

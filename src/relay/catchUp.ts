@@ -27,12 +27,12 @@ import {
 } from '@estiva-app/platform'
 import { heldToken } from '../auth/estivaId'
 import { RELAY_URL } from '../config'
-import { forgetLinkMemory } from '../document/linkMemory'
+import { cardShapes } from '../document/linkMemory'
 import { savedScreen } from '../lib/savedScreen'
 import { caughtUpLater } from './caughtUpLater'
 import { relayClient } from './client'
 import { caughtUpAt, copyIsOpen, copyToCatchUp, keepRelayAnswer } from './deviceCopy'
-import { teamsLost } from './lostTeams'
+import { outOfTeams } from './lostTeams'
 import { relayInfo } from './relayInfo'
 import { timesCopy } from './timesCopy'
 
@@ -95,12 +95,13 @@ const reads = createCopyReads({
   speaksNip77,
   // Its pages left the copy: what else this device drew of them goes too.
   // why: https://github.com/estiva-app/estiva-docs/blob/main/decisions/someone-you-remove-loses-access-at-once.md
-  lostTeams: (teams) => {
-    teamsLost(teams)
+  lostTeams: () => {
     savedScreen.clear()
-    forgetLinkMemory()
+    // Not the links found unavailable: that note is what keeps a lost page's card from drawing its title.
+    cardShapes.clear()
     timesCopy.clear()
   },
+  outOfTeams,
   changedLater: caughtUpLater,
 })
 
