@@ -738,3 +738,39 @@ it('a comment sent before the relay has answered does not go to a document archi
   expect(sent).toEqual([])
   expect(commentsSent).toEqual([])
 })
+
+/** The price list's link as somebody pasted it into the plan's text, alone on its line. */
+const PRICES_LINK = `https://leaf.estiva.app/document/price-list-${PRICES}`
+const planLinksPrices = () => {
+  add(buildManifest(ME, (NOW - HOUR) * 1000, 'https://leaf.estiva.app/'))
+  saveText({ ...FIRST, b3: PRICES_LINK }, ME)
+}
+
+it('a link pasted into a document’s text is its file’s card before the relay has answered, and a save still holds the link as pasted', async () => {
+  planLinksPrices()
+  await openedBefore(DOC, 'Price list')
+  expect((await documentBox()).textContent).toContain('Price list')
+  const answer = silentUntil()
+  await open(DOC)
+  const box = await documentBox()
+  await waitFor(() => expect(box.textContent).toContain('Price list'))
+  expect(box.textContent).not.toContain('https://')
+  typeAfter(box, 'Prices stay.', ' Until June.')
+  leave(box)
+  await answer()
+  await waitFor(() => expect(savedText()).toContain('Until June.'))
+  expect(savedText()).toContain(PRICES_LINK)
+  expect(savedText()).not.toContain('nostr:')
+})
+
+it('a link in a document’s text to a page of a team the person was removed from shows no title once the relay has listed their teams', async () => {
+  planLinksPrices()
+  await openedBefore(DOC, 'Price list')
+  expect((await documentBox()).textContent).toContain('Price list')
+  events = events.filter((e) => !e.tags.some((t) => (t[0] === 'd' || t[0] === 'h') && t[1] === OTHER))
+  await open(DOC)
+  const box = await documentBox()
+  await wait(3000)
+  expect(box.textContent).not.toContain('Price list')
+  expect(box.textContent).toContain(PRICES_LINK)
+})

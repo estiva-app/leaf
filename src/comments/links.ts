@@ -24,7 +24,8 @@ export const links = linkReader({ query, manifests: declaredManifests })
 
 /**
  * The same reader over the copy on this device (LEAFO-5): what a link in a comment names until the relay has answered, so
- * a card shown before is a card at once and not its address first. Only for drawing, never for what a send carries.
+ * a card shown before is a card at once and not its address first; a page's text the same (LEAFO-7). Only for drawing,
+ * never for what a send carries.
  */
 const copiedLinks = linkReader({ query: fromCopy.query, manifests: () => readAllManifests(fromCopy.query, fromCopy.manifests), retries: 0 })
 
@@ -46,6 +47,26 @@ export function linkReferenceOf(url: string): string | undefined {
   const value = links.known(url)
   return value ? referenceOfValue(value) : undefined
 }
+
+/**
+ * {@link linkReferenceOf} for a page's text, from the copy until the relay has answered (LEAFO-7): waiting for the relay
+ * kept each pasted link its address for two seconds of a reopen, and its card's own reads behind that. A save writes the
+ * chip as the URL the page holds, never as what it names here.
+ */
+export function pageReferenceOf(url: string): string | undefined {
+  if (links.answered(url)) return linkReferenceOf(url)
+  const value = copiedLinks.known(url)
+  return value ? referenceOfValue(value) : undefined
+}
+
+/** Ask what the links in a page's text are, of the copy and the relay both. Ends when the relay has answered. */
+export function askPageLinks(urls: readonly string[]): Promise<void> {
+  void copiedLinks.ask(urls).catch(() => {})
+  return links.ask(urls)
+}
+
+/** Told when the copy has said what a link names. */
+export const onCopiedLinks = copiedLinks.changed
 
 /**
  * {@link links}' `knownIn` for one comment's `tags`, as a new function each time an answer comes back: a component that
