@@ -1,9 +1,9 @@
-import { createLoadQuery, isArchived, listFolders, resolveFolderContents, resolveForeignRoots, topLevelFolders, type ForeignObject } from '@estiva-app/interop'
+import { createLoadQuery, isArchived, listFolders, resolveFolderContents, resolveForeignRoots, topLevelFolders, type ForeignObject, type QueryFn } from '@estiva-app/interop'
 import { useEffect, useMemo, useRef } from 'react'
 import { rememberFileTeams, rememberPrivateTeams } from '../insideLinks'
 import { noteListedTeams, savedScreen } from '../lib/savedScreen'
 import { viewerPubkey } from '../relay/bridge'
-import { copied, fromCopy, pageDrawn, useCopied } from '../relay/copyReads'
+import { copied, fromCopy, pageDrawn, timesHeld, useCopied } from '../relay/copyReads'
 import { isFileKind } from '../relay/fileReads'
 import { useOutOfTeams } from '../relay/lostTeams'
 import { useRemoved } from '../relay/removed'
@@ -28,13 +28,20 @@ function noted(files: readonly ForeignObject[]): void {
 }
 
 /**
+ * The copy's answers for the tree. A page filed under one that is gone asks when that one last changed, and this device
+ * keeps only so many of those answers: one it lost must not cost the whole team its rows (LEAFO-7). The page is drawn
+ * as if it had no parent until the relay answers.
+ */
+const keptQuery: QueryFn = Object.assign((filters: Parameters<QueryFn>[0]) => fromCopy.query(filters), { times: timesHeld })
+
+/**
  * The tree read from the copy, once per page load: the same interop calls as the relay's (`workspace.ts`), answered by
  * the copy. A team whose files the copy cannot give has `contents: null`, as one still being read. Every file of every
  * team is a lot of work, so the page a person opened is drawn first.
  */
 export const copiedTree = copied(async (): Promise<CopiedTree> => {
   await pageDrawn()
-  const read = createLoadQuery(fromCopy.query)
+  const read = createLoadQuery(keptQuery)
   const every = await listFolders(read)
   // Which teams are private, before anything draws a link into one (PRI-5).
   rememberPrivateTeams(every)
@@ -55,7 +62,7 @@ export const copiedTree = copied(async (): Promise<CopiedTree> => {
   const [children, rosters] = await Promise.all([
     Promise.all(
       parents.map(async (parent) => {
-        const [file] = await resolveForeignRoots([parent.address!], fromCopy.query, fromCopy.manifests, { children: true }).catch(() => [])
+        const [file] = await resolveForeignRoots([parent.address!], keptQuery, fromCopy.manifests, { children: true }).catch(() => [])
         if (!file) return []
         noted(file.children ?? [])
         return [[parent.ref, file.children ?? []] as const]
